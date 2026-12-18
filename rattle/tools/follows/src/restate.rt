@@ -132,8 +132,8 @@ pub fn plan(authority: &Crate, implementation: &Crate) -> Plan {
             texts.push((declared.names.clone(), declared.text.clone()));
         }
         for module in &authority.modules {
-            for written in &module.uses {
-                texts.push((words_of(written), written.clone()));
+            for (written, brought) in &module.uses {
+                texts.push((brought.clone(), written.clone()));
             }
         }
         for (names, text) in texts {
@@ -373,9 +373,14 @@ pub fn write(plan: &Plan, authority: &Crate, implementation: &Crate, into: &str,
         let mut text = String::from("\n/// Written by `follows`: the authority's contracts, each over this crate's function.\npub mod restated {\n");
         text.push_str("use super::*;\n");
         if let Some(theirs) = authority.module(&module.path) {
-            for written in &theirs.uses {
-                text.push_str(&deeper(written));
-                text.push('\n');
+            // Only the imports that the restated headers name: the others serve bodies, and may name crates that the
+            // implementation doesn't depend on.
+            let named: Vec<String> = restated.iter().flat_map(|it| it.words.iter().chain(words_of(&it.owner_header).iter()).cloned().collect::<Vec<String>>()).collect();
+            for (written, brought) in &theirs.uses {
+                if brought.is_empty() || brought.iter().any(|name| named.contains(name)) {
+                    text.push_str(&deeper(written));
+                    text.push('\n');
+                }
             }
             for written in &theirs.ghost_uses {
                 text.push_str(written);

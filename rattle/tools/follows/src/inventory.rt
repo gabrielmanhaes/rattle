@@ -88,8 +88,8 @@ pub struct Module {
     pub file: usize,
     /// Where a new item can go: the end of the file, or just before an inline module's `}`.
     pub end: usize,
-    /// Its `use` items, as written.
-    pub uses: Vec<String>,
+    /// Its `use` items, as written, each with the names that it brings.
+    pub uses: Vec<(String, Vec<String>)>,
     /// Its `ghost { .. };` imports, as written.
     pub ghost_uses: Vec<String>,
     /// The names of its items, so that `restated` takes none of them.
@@ -244,8 +244,10 @@ impl Crate {
                     self.unsupported.push(format!("{module}: an extern block, whose contracts are assumed"));
                 }
                 ItemKind::Use(import) => {
-                    uses.push(String::from(whole.trim()));
-                    imported_names(import, &mut names);
+                    let mut brought = Vec::new();
+                    imported_names(import, &mut brought);
+                    names.extend(brought.iter().cloned());
+                    uses.push((String::from(whole.trim()), brought));
                 }
                 ItemKind::GhostUse(_) => ghost_uses.push(String::from(whole.trim())),
                 ItemKind::InnerAttribute(attribute) => {
