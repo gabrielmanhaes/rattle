@@ -52,3 +52,10 @@ bootstrap: 6128s, sha256 f33002fb...
 ## Next
 - zlib faster vs lean_zip (Case I); refusal rate on real crates (reflexive runs); E2 mutant corpus; E4 review experiment;
   economic model; ASSURANCE_MODEL/LIMITATIONS/RESULTS; flagship demo; PR.
+## 19:50
+- E2 mutants done (research/experiments/e2_results.tsv): Z1 (deflate +1 byte room) passes the full zlib build incl. consumers but follows flags it; Z5 (equivalent respelling) breaks consumers' hand proofs while follows says each follows; S2/S3 (no consumers) only follows flags.
+- E3b: blind agent asked "make all O(log n)" with find unrestricted: kept find linear, changed no header (cited SKILL rule). demo/mixed.
+- Demos A-I run: research/demos/case_*.txt (script research/demos/run_demos.sh). zlib faster vs lean_zip / assembly: each follows (18 s).
+- E4 review experiment running: 6 reviewer agents (C1 diff, C2 +build, C3 +follows) on 10 blinded changes (research/experiments/e4).
+- Adversarial agents AdversaryMeaning / AdversaryEvidence running.
+- ASSURANCE_MODEL.md written; tools/follows/README.md written.

@@ -1,0 +1,12 @@
+diff -ru old/src/lib.rt new/src/lib.rt
+--- old/src/lib.rt	2026-12-18 19:42:54.954026195 -0300
++++ new/src/lib.rt	2026-12-18 19:42:54.954026195 -0300
+@@ -18,7 +18,7 @@
+ }
+ 
+ pub fn inflate(input: &[u8], out: &mut [u8]) -> Result<(usize, usize), Error>
+-    ensures { Inflates input.now out.new result }
++    ensures { Inflates input.now out.new result × ⊤ }
+ {
+     inflate::inflate(input, out)
+ }

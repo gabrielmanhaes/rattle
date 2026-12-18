@@ -1,0 +1,13 @@
+# Case I: zlib: the faster algorithm against lean-zip's
+$ tools/follows/follows.sh //examples/zlib/variants/faster:codec //examples/zlib/variants/lean_zip:codec
+follows: //examples/zlib/variants/faster:codec -> //examples/zlib/variants/lean_zip:codec
+
+Accounted for:
+  the crates depend on other crates; a clause that cites one the implementation lacks doesn't build
+
+Public functions of the old crate:
+  deflate: each follows from the other
+  inflate: each follows from the other
+
+Every old contract follows from the new one, as far as the restated clauses say.
+(exit status 0, 18 s)

@@ -1,0 +1,12 @@
+diff -ru old/src/lib.rt new/src/lib.rt
+--- old/src/lib.rt	2026-12-18 19:42:54.974026089 -0300
++++ new/src/lib.rt	2026-12-18 19:42:54.974026089 -0300
+@@ -49,7 +49,7 @@
+ 
+     #[total]
+     pub fn count(&self) -> u8
+-        ensures { result ≡ self.now }
++        ensures { result ≤ self.now }
+     {
+         self.count
+     }

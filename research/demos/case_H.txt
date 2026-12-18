@@ -1,0 +1,14 @@
+# Case H: a plausible but wrong binary search (lo = mid)
+$ tools/follows/follows.sh //tools/follows/demo/binary:search //build/demos/H:search
+follows: //tools/follows/demo/binary:search -> //build/demos/H:search
+
+Public functions of the old crate:
+  lower_bound: UNKNOWN
+      old from new: the new crate doesn't prove on its own: its proofs fail at lower_bound
+  contains: UNKNOWN
+      old from new: the new crate doesn't prove on its own: its proofs fail at lower_bound
+  find: UNKNOWN
+      old from new: the new crate doesn't prove on its own: its proofs fail at lower_bound
+
+Some old contracts weren't shown to follow; see above.
+(exit status 1, 8 s)

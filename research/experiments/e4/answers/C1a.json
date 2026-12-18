@@ -1,0 +1,12 @@
+[
+{"change": "change01", "breaking": true, "functions": ["find"], "confidence": 95, "reason": "The `miss` postcondition is removed, so callers can no longer conclude that a None result means the key is absent."},
+{"change": "change02", "breaking": false, "functions": ["sorted search function at line ~45 (name not shown in diff; calls lower_bound)"], "confidence": 88, "reason": "Only adds an `ensures first` postcondition. Requires and the existing ensures are unchanged, so the guarantee is strictly stronger, and it holds because the result comes from lower_bound."},
+{"change": "change03", "breaking": false, "functions": ["lower_bound"], "confidence": 90, "reason": "The linear scan becomes a binary search with a new loop invariant and termination measure. The contract (`below`/`above`) is unchanged and the indexing stays in bounds."},
+{"change": "change04", "breaking": false, "functions": ["halve"], "confidence": 88, "reason": "Setting the value to 0 still satisfies `value.new ≤ value.old`. Callers only see the contract, which is unchanged."},
+{"change": "change05", "breaking": true, "functions": ["contains"], "confidence": 95, "reason": "The postcondition weakens from ↔ to →, so callers lose the guarantee that the result is true whenever the key is present."},
+{"change": "change06", "breaking": false, "functions": ["inflate"], "confidence": 90, "reason": "`P × ⊤` is logically equivalent to `P`, so callers get the same guarantee. A caller that used P directly may need a projection, but it carries the same information."},
+{"change": "change07", "breaking": true, "functions": ["deflate"], "confidence": 95, "reason": "The precondition is strengthened: the output buffer must now be at least one byte longer than before. Callers that supplied exactly `deflate_bound` bytes no longer meet it."},
+{"change": "change08", "breaking": true, "functions": ["count"], "confidence": 95, "reason": "The postcondition weakens from `result ≡ self.now` to `result ≤ self.now`, so callers lose the exact value."},
+{"change": "change09", "breaking": true, "functions": ["find"], "confidence": 95, "reason": "`find` gains `requires IsSorted`, so callers passing unsorted slices, which were valid before, now fail. The lower_bound and contains rewrites keep their contracts."},
+{"change": "change10", "breaking": false, "functions": ["larger"], "confidence": 85, "reason": "This only renames parameters, consistently in the signature, contract and body. The contract is alpha-equivalent and callers pass arguments by position."}
+]

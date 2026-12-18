@@ -1,0 +1,8 @@
+follows: old -> new
+
+Public functions of the old crate:
+  deflate: NOT SHOWN: old may not follow from new
+      goals not shown (old from new): deflate-requires (old requires doesn't give new requires)
+  inflate: old follows from new
+
+Some old contracts weren't shown to follow; see above.

@@ -1,0 +1,17 @@
+diff -ru --label old --label new -x LOG.md old new
+--- old
++++ new
+@@ -8,10 +8,10 @@
+ 
+ pub const LIMIT: u8 = 200;
+ 
+-pub fn larger(x: u8, y: u8) -> u8
+-    ensures { result ≡ specs.larger x y }
++pub fn larger(a: u8, b: u8) -> u8
++    ensures { result ≡ specs.larger a b }
+ {
+-    if x < y { y } else { x }
++    if a < b { b } else { a }
+ }
+ 
+ pub fn clamp(value: u8, low: u8, high: u8) -> u8

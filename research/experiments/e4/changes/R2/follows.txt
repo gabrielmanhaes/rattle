@@ -1,0 +1,10 @@
+follows: old -> new
+
+Public functions of the old crate:
+  lower_bound: each follows from the other
+  contains: each follows from the other
+      the new contract fixes the result: two calls with the same arguments return the same
+  find: NOT SHOWN: old may not follow from new
+      goals not shown (old from new): find-requires (old requires doesn't give new requires)
+
+Some old contracts weren't shown to follow; see above.

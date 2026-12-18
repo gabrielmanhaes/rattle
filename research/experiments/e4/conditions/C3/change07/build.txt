@@ -1,0 +1,2 @@
+$ bazel build (the edited crate) //examples/zlib:programs
+Build completed successfully: the new crate and its in-tree consumers prove.

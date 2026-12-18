@@ -74,7 +74,7 @@ materialize() {
     if [ "$revision" != - ]; then
         git rev-parse --verify --quiet "$revision^{commit}" > /dev/null || { echo "error: no revision $revision" >&2; exit 2; }
         local path=$(git rev-parse --show-prefix)$package
-        git archive "$revision" "$path" | tar -x -C "$into" --strip-components=$(($(tr -cd / <<< "$path" | wc -c) + 1))
+        git -C "$(git rev-parse --show-toplevel)" archive "$revision" "$path" | tar -x -C "$into" --strip-components=$(($(tr -cd / <<< "$path" | wc -c) + 1))
     else
         [ -d "$package" ] || { echo "error: no package $package" >&2; exit 2; }
         cp -r "$package/." "$into"
@@ -282,10 +282,13 @@ ask() {
         for key in "${shown[@]}"; do
             local antt
             for antt in "${!names[@]}"; do [ "${names[$antt]}" = "$key" ] && break; done
-            local values=$(awk -F'\t' -v name="${antt}__pins" '$1 == "witness" && $2 == name { print ": at " $4; exit }' "$run/$direction.pinned")
-            if grep -qF "goal"$'\t'"${antt}__pins"$'\t' "$run/$direction.pinned"; then
-                [ -z "$values" ] || printf '%s\topen\t%s\n' "$key" "$values" >> "$run/$direction.pins"
-            elif [ "$clean" ]; then
+            # Only the goal `prove` answers the question; any other goal of the probe leaves it open.
+            local values=$(awk -F'\t' -v name="${antt}__pins" '$1 == "witness" && $2 == name && $3 == "prove" { print ": at " $4; exit }' "$run/$direction.pinned")
+            if grep -qF "${antt}__pins" "$run/$direction.pinned"; then
+                if [ "$values" ] && ! awk -F'\t' -v name="${antt}__pins" '$1 == "goal" && $2 == name && $3 != "prove" { found = 1 } END { exit !found }' "$run/$direction.pinned"; then
+                    printf '%s\topen\t%s\n' "$key" "$values" >> "$run/$direction.pins"
+                fi
+            elif [ "$clean" ] && grep -rqE "fn (restated_)?${key##*::}__pins" "$run/$direction/src"; then
                 printf '%s\tfixed\t\n' "$key" >> "$run/$direction.pins"
             fi
         done
@@ -377,6 +380,7 @@ for key in $keys; do
     pins=$({ cat "$run/forward.pins" 2> /dev/null || true; } | awk -F'\t' -v key="$key" '$1 == key { print $2 "\t" $3; exit }')
     text+="  $key: $words"$'\n'
     [ -z "$fd" ] || [ "$f" = shown ] || text+="      old from new: $fd"$'\n'
+    [ "$f" = shown ] && ((${#outside[@]} == 0)) && [ -z "$fv" ] || pins=
     case ${pins%%$'\t'*} in
         fixed) text+="      the new contract fixes the result: two calls with the same arguments return the same"$'\n' ;;
         open) text+="      the new contract leaves the result open: two calls may return different results${pins#*$'\t'}"$'\n' ;;

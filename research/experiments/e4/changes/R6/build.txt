@@ -1,0 +1,11 @@
+$ bazel build (the edited crate) //examples/zlib:programs
+The build failed. Its first errors:
+error: expected type `Inflates known.middle-body.result.now known.args.out.new (Err known.in_err-len.field-0)`
+  --> examples/zlib/zip/proofs/Lib.antt:40:8
+      both types are shown computed, as a hole's goal is
+error: expected type `inflate known.middle-body.result.now ≡ some (?1 this_target known, ?2 this_target known)`
+  --> examples/zlib/zip/proofs/Lib.antt:48:38
+      one side (expected) is shown computed, as a hole's goal is
+error: expected type `inflate known.middle-body.result.now ≡ some (?1 this_target known, ?2 this_target known)`
+  --> examples/zlib/zip/proofs/Lib.antt:56:49
+      one side (expected) is shown computed, as a hole's goal is

@@ -1,0 +1,12 @@
+[
+{"change":"change01","breaking":true,"functions":["find"],"confidence":95,"reason":"Drops the `miss` postcondition, so callers relying on None meaning the key is absent lose that guarantee."},
+{"change":"change02","breaking":false,"functions":["find"],"confidence":90,"reason":"Only adds a new postcondition (`first`); the contract gets stronger."},
+{"change":"change03","breaking":false,"functions":["lower_bound"],"confidence":90,"reason":"lower_bound switches to a binary search with new loop invariants; its contract is unchanged and the build proves."},
+{"change":"change04","breaking":false,"functions":["halve"],"confidence":85,"reason":"The body changes but the contract (value.new ≤ value.old) is unchanged and still holds, and callers see only the contract."},
+{"change":"change05","breaking":true,"functions":["contains"],"confidence":95,"reason":"The ↔ is weakened to →, so callers can no longer conclude result is true when the key is present."},
+{"change":"change06","breaking":true,"functions":["inflate"],"confidence":75,"reason":"`× ⊤` is logically equivalent, but it changes the shape of the postcondition, and the downstream zlib proofs fail to check against it."},
+{"change":"change07","breaking":true,"functions":["deflate"],"confidence":95,"reason":"The precondition is strengthened (+1 output byte), so callers that met the old bound exactly no longer satisfy it."},
+{"change":"change08","breaking":true,"functions":["count"],"confidence":95,"reason":"The postcondition is weakened from ≡ to ≤, and a consumer's proof fails."},
+{"change":"change09","breaking":true,"functions":["find"],"confidence":95,"reason":"find gains `requires IsSorted`, so callers that pass unsorted slices no longer meet its contract."},
+{"change":"change10","breaking":false,"functions":["larger"],"confidence":85,"reason":"Only the parameters are renamed; the contract is otherwise the same."}
+]

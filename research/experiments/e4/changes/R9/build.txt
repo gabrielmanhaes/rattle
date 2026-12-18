@@ -1,0 +1,2 @@
+$ bazel build //build/follows/cases/renamed_parameter/new/base 
+Build completed successfully: the new crate and its in-tree consumers prove.

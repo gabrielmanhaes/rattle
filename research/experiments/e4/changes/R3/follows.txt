@@ -1,0 +1,9 @@
+follows: old -> new
+
+Public functions of the old crate:
+  lower_bound: each follows from the other
+  contains: NOT SHOWN: old may not follow from new
+      goals not shown (old from new): returns (new ensures doesn't give old ensures)
+  find: each follows from the other
+
+Some old contracts weren't shown to follow; see above.

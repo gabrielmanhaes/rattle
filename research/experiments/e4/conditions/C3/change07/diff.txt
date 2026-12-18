@@ -1,0 +1,12 @@
+diff -ru old/src/lib.rt new/src/lib.rt
+--- old/src/lib.rt	2026-12-18 19:42:54.940692929 -0300
++++ new/src/lib.rt	2026-12-18 19:42:54.944026248 -0300
+@@ -11,7 +11,7 @@
+ ghost { from Rattle.common.specs.Claims use Deflated, Inflates, deflate_bound };
+ 
+ pub fn deflate(data: &[u8], level: u8, out: &mut [u8]) -> usize
+-    requires { deflate_bound (length data.now) ≤ length out.old }
++    requires { deflate_bound (length data.now) + 1 ≤ length out.old }
+     ensures { Deflated data.now out.new result }
+ {
+     deflate::deflate(data, level, Kernels::None, out)

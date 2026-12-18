@@ -1,0 +1,2 @@
+$ bazel build //tools/follows/demo/mixed:search 
+Build completed successfully: the new crate and its in-tree consumers prove.

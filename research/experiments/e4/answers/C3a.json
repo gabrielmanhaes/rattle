@@ -1,0 +1,12 @@
+[
+{"change": "change01", "breaking": true, "functions": ["find"], "confidence": 95, "reason": "The `miss` ensures on find is removed. Callers can no longer conclude that the key is absent when find returns None."},
+{"change": "change02", "breaking": false, "functions": [], "confidence": 93, "reason": "find only gains an extra `first` ensures. Its contract is strictly stronger and nothing else changes."},
+{"change": "change03", "breaking": false, "functions": [], "confidence": 92, "reason": "lower_bound now uses binary search but keeps the same contract. The loop invariant and measure are updated, and the crate and its consumers prove."},
+{"change": "change04", "breaking": false, "functions": [], "confidence": 90, "reason": "halve now sets the value to 0. That still satisfies the unchanged `value.new ≤ value.old` contract, which is all callers can see."},
+{"change": "change05", "breaking": true, "functions": ["contains"], "confidence": 95, "reason": "contains' ensures goes from ↔ to →. Callers lose the guarantee that it returns true when the key is present."},
+{"change": "change06", "breaking": true, "functions": ["inflate"], "confidence": 70, "reason": "Adding `× ⊤` to the ensures doesn't change its logical meaning, but the result's type changes. Existing consumer proofs that use the old ensures form no longer typecheck, and the build fails in zip/proofs."},
+{"change": "change07", "breaking": true, "functions": ["deflate"], "confidence": 93, "reason": "deflate's requires now needs one more byte of output buffer. Callers that met the old precondition exactly no longer meet the new one."},
+{"change": "change08", "breaking": true, "functions": ["Tally::count"], "confidence": 96, "reason": "Tally::count's ensures weakens from ≡ to ≤. Callers can no longer rely on the exact count, and the consumer build fails."},
+{"change": "change09", "breaking": true, "functions": ["find"], "confidence": 95, "reason": "find gains `requires IsSorted`. Callers that passed unsorted slices, as the old contract allowed, no longer meet the precondition."},
+{"change": "change10", "breaking": false, "functions": [], "confidence": 88, "reason": "Only larger's parameters are renamed (alpha-renaming), and its body changes to match. The contract is identical and callers pass arguments by position."}
+]

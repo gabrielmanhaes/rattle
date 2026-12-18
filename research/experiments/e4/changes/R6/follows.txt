@@ -1,0 +1,7 @@
+follows: old -> new
+
+Public functions of the old crate:
+  deflate: old follows from new
+  inflate: old follows from new
+
+Every old contract follows from the new one, as far as the restated clauses say.

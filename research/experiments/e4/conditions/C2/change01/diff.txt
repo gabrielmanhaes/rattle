@@ -1,0 +1,11 @@
+diff -ru --label old --label new -x LOG.md old new
+--- old
++++ new
+@@ -34,7 +34,6 @@
+ /// A position of `key`, if it is among the items, which needn't be sorted.
+ pub fn find(items: &[u32], key: u32) -> Option<usize>
+     ensures hit { (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key }
+-    ensures miss { result ≡ None → ¬ specs.Has items.now key }
+ {
+     let mut i = 0;
+     while i < items.len() {

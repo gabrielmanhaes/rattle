@@ -1,0 +1,12 @@
+[
+{"change": "change01", "breaking": true, "functions": ["find"], "confidence": 97, "reason": "The `miss` postcondition is dropped, so callers can no longer conclude that the key is absent when `find` returns None."},
+{"change": "change02", "breaking": false, "functions": [], "confidence": 95, "reason": "This only adds a postcondition (`first`) to find. The contract gets stronger and every old clause still holds."},
+{"change": "change03", "breaking": false, "functions": [], "confidence": 95, "reason": "lower_bound switches to binary search with new loop invariants and measure. Its requires and ensures don't change, and termination is still proved."},
+{"change": "change04", "breaking": false, "functions": [], "confidence": 93, "reason": "Only halve's body changes. Setting the value to 0 still meets `value.new ≤ value.old`, and callers only see that contract."},
+{"change": "change05", "breaking": true, "functions": ["contains"], "confidence": 97, "reason": "The postcondition goes from ↔ to →. Callers lose the guarantee that `contains` returns true when the key is present."},
+{"change": "change06", "breaking": true, "functions": ["inflate"], "confidence": 80, "reason": "`× ⊤` is logically equivalent but changes the shape of the postcondition. In-tree consumer proofs (zip) that used the old shape now fail to type-check, so existing callers fail to prove."},
+{"change": "change07", "breaking": true, "functions": ["deflate"], "confidence": 97, "reason": "The precondition gets stricter (needs `deflate_bound + 1 ≤ length out`). Callers that passed a buffer of exactly `deflate_bound` no longer meet it."},
+{"change": "change08", "breaking": true, "functions": ["Tally::count"], "confidence": 98, "reason": "The postcondition weakens from `result ≡ self.now` to `result ≤ self.now`. The follows tool found a counterexample and consumer crate b fails to prove."},
+{"change": "change09", "breaking": true, "functions": ["find"], "confidence": 96, "reason": "find gains `requires IsSorted`, so callers that pass unsorted slices (which the old contract allowed) no longer meet the precondition. The lower_bound and contains rewrites keep their contracts."},
+{"change": "change10", "breaking": false, "functions": [], "confidence": 92, "reason": "This only renames larger's parameters, consistently in the contract and the body. The contract is unchanged up to renaming, and Rattle calls are positional."}
+]

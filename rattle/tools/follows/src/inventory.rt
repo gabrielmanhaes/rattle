@@ -44,6 +44,9 @@ pub struct Function_ {
     /// What a call passes: each parameter's name, with `self` first for a method that has it.
     pub arguments: Vec<String>,
     pub has_receiver: bool,
+    /// Whether calling it twice with the same arguments is possible and leaves them as they were: each parameter is a
+    /// shared reference or a number, and a receiver is `&self`.
+    pub repeatable: bool,
     /// The parts of the signature that the two sides have to share: generics, types, result and bounds.
     pub signature: String,
     pub mark: Option<Mark>,
@@ -350,6 +353,7 @@ fn read_function(item: Item<'_>, function: Function<'_>, module: &str, owner: Op
 
     let mut arguments = Vec::new();
     let mut has_receiver = false;
+    let mut repeatable = true;
     // The generics are what comes before the parameters' `(`.
     let mut signature = match after_name.find('(') {
         Some(open) => squeeze(&after_name[..open]),
@@ -359,7 +363,8 @@ fn read_function(item: Item<'_>, function: Function<'_>, module: &str, owner: Op
     let parameters = function.parameters();
     for index in 0..parameters.len() {
         match parameters.element(index) {
-            Parameter::Receiver { .. } => {
+            Parameter::Receiver { access, .. } => {
+                repeatable &= !access.is_mutable() && !access.is_pinned();
                 has_receiver = true;
                 arguments.push(String::from("self"));
                 signature.push_str("self");
@@ -370,7 +375,13 @@ fn read_function(item: Item<'_>, function: Function<'_>, module: &str, owner: Op
                     None => refuse("a parameter is a pattern"),
                 }
                 if let Some(ty) = ty {
-                    signature.push_str(&squeeze(span_text(text, ty.span())));
+                    let written = squeeze(span_text(text, ty.span()));
+                    let number = ["u8", "u16", "u32", "u64", "usize", "i8", "i16", "i32", "i64", "isize", "bool", "char"]
+                        .contains(&written.as_str());
+                    repeatable &= number || (written.starts_with('&') && !written.starts_with("&mut") && !written.starts_with("& mut"));
+                    signature.push_str(&written);
+                } else {
+                    repeatable = false;
                 }
             }
         }
@@ -414,6 +425,7 @@ fn read_function(item: Item<'_>, function: Function<'_>, module: &str, owner: Op
         preconditions,
         arguments,
         has_receiver,
+        repeatable,
         signature,
         mark,
         refusal,

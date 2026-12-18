@@ -1,0 +1,10 @@
+# Case I2: zlib: the faster algorithm against inline assembly
+$ tools/follows/follows.sh //examples/zlib/variants/faster:codec //examples/zlib/variants/assembly:codec
+follows: //examples/zlib/variants/faster:codec -> //examples/zlib/variants/assembly:codec
+
+Public functions of the old crate:
+  deflate: each follows from the other
+  inflate: each follows from the other
+
+Every old contract follows from the new one, as far as the restated clauses say.
+(exit status 0, 18 s)

@@ -1,0 +1,53 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! Searching a sorted slice of numbers.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use get_elem? as item_at };
+
+/// The first position whose item is at least `key`, or the length if there is none.
+pub fn lower_bound(items: &[u32], key: u32) -> usize
+    requires { specs.IsSorted items.now }
+    ensures within { result ≤ length items.now }
+    ensures below { specs.AllBelow items.now key result }
+    ensures above { specs.NoneBelow items.now key result }
+{
+    let mut low = 0;
+    let mut high = items.len();
+    while low < high {
+        let mid = low + (high - low) / 2;
+        if items[mid] < key {
+            low = mid + 1;
+        } else {
+            high = mid;
+        }
+    }
+    low
+}
+
+/// Whether `key` is among the items.
+pub fn contains(items: &[u32], key: u32) -> bool
+    requires { specs.IsSorted items.now }
+    ensures { (result ≡ true) ↔ specs.Has items.now key }
+{
+    let at = lower_bound(items, key);
+    at < items.len() && items[at] == key
+}
+
+/// A position of `key`, if it is among the items, which needn't be sorted.
+pub fn find(items: &[u32], key: u32) -> Option<usize>
+    ensures hit { (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key }
+    ensures miss { result ≡ None → ¬ specs.Has items.now key }
+{
+    let mut i = 0;
+    while i < items.len() {
+        if items[i] == key {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}

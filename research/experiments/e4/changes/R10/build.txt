@@ -1,0 +1,2 @@
+$ bazel build //build/e4/R10/new:search 
+Build completed successfully: the new crate and its in-tree consumers prove.

@@ -1,0 +1,17 @@
+# Case E: an unchanged header over a changed definition (IsSorted)
+$ tools/follows/follows.sh //tools/follows/demo/binary:search //build/demos/E:search
+follows: //tools/follows/demo/binary:search -> //build/demos/E:search
+
+Refused for every function:
+  the specs differ, in specs/Lib.antt
+
+Public functions of the old crate:
+  lower_bound: REFUSED
+      old from new: see the refusals above
+  contains: REFUSED
+      old from new: see the refusals above
+  find: REFUSED
+      old from new: see the refusals above
+
+Some old contracts weren't shown to follow; see above.
+(exit status 1, 4 s)

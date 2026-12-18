@@ -1,0 +1,12 @@
+[
+{"change": "change01", "breaking": true, "functions": ["find"], "confidence": 95, "reason": "Removes the `miss` ensures, so callers can no longer conclude that a None result means the key is absent."},
+{"change": "change02", "breaking": false, "functions": ["binary_search"], "confidence": 92, "reason": "Only adds an ensures clause, which strengthens the guarantee. The requires is unchanged."},
+{"change": "change03", "breaking": false, "functions": ["lower_bound"], "confidence": 90, "reason": "Only the implementation changes, from a linear scan to a bisection. The contract is unchanged, the new loop has invariant and measure, and the build proves."},
+{"change": "change04", "breaking": false, "functions": ["halve"], "confidence": 85, "reason": "Behaviour changes but still satisfies the unchanged contract `value.new ≤ value.old`. Callers only see the contract."},
+{"change": "change05", "breaking": true, "functions": ["contains"], "confidence": 95, "reason": "Weakens the ensures from ↔ to →, so callers lose the guarantee that the result is true when the key is present."},
+{"change": "change06", "breaking": true, "functions": ["inflate"], "confidence": 70, "reason": "Logically equivalent (× ⊤), but the ensures type changes shape. Existing consumer proofs in examples/zlib/zip no longer check, so callers fail to prove."},
+{"change": "change07", "breaking": true, "functions": ["deflate"], "confidence": 93, "reason": "Strengthens the requires by one byte, so callers that supplied exactly deflate_bound bytes no longer meet the precondition."},
+{"change": "change08", "breaking": true, "functions": ["count"], "confidence": 95, "reason": "Weakens the ensures from ≡ to ≤. Consumer tests/programs/separate/b fails to prove."},
+{"change": "change09", "breaking": true, "functions": ["find"], "confidence": 92, "reason": "`find` gains `requires IsSorted`, so callers that passed unsorted slices can no longer prove the call. The lower_bound and contains changes are implementation-only."},
+{"change": "change10", "breaking": false, "functions": ["larger"], "confidence": 80, "reason": "Only the parameters are renamed. The contract is the same up to renaming, and the build proves."}
+]

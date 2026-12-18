@@ -1,0 +1,4 @@
+$ bazel build (the edited crate) //tests/programs/separate/b //tests/programs/separate/c
+The build failed. Its first errors:
+error: computed as far as they go, the two types are `◌≡◌ {?ℓ0} {A = ?2 this_target hidden known ready} (?3 this_target hidden known ready) (?4 this_target hidden known ready)`
+  --> tests/programs/separate/b/proofs/Lib.antt:50:40

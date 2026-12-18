@@ -1,0 +1,14 @@
+# Case C: a stronger ensures: find returns the first position
+$ tools/follows/follows.sh //tools/follows/demo/binary:search //build/demos/C:search
+follows: //tools/follows/demo/binary:search -> //build/demos/C:search
+
+Public functions of the old crate:
+  lower_bound: each follows from the other
+  contains: each follows from the other
+      the new contract fixes the result: two calls with the same arguments return the same
+  find: new is at least as strong
+      the new contract fixes the result: two calls with the same arguments return the same
+      goals not shown (new from old): returns-clause-first 
+
+Every old contract follows from the new one, as far as the restated clauses say.
+(exit status 0, 15 s)

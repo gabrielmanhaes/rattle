@@ -302,6 +302,9 @@ pub enum Mode {
 }
 
 fn pins_text(function: &Function_) -> String {
+    if !function.repeatable {
+        return String::new();
+    }
     let conditions = function.preconditions.join("\n    ");
     let arguments = function.arguments.join(", ");
     let (prefix, call) = match &function.owner {

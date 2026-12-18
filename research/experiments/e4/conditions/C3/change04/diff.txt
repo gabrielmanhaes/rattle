@@ -1,0 +1,12 @@
+diff -ru --label old --label new -x LOG.md old new
+--- old
++++ new
+@@ -37,7 +37,7 @@
+ pub fn halve(value: &mut u8)
+     ensures { value.new ≤ value.old }
+ {
+-    *value = *value / 2;
++    *value = 0;
+ }
+ 
+ #[derive(Drop)]

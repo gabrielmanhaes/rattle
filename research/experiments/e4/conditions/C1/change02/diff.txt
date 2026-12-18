@@ -1,0 +1,11 @@
+diff -ru --label old --label new -x LOG.md old new
+--- old
++++ new
+@@ -46,6 +46,7 @@
+     requires { specs.IsSorted items.now }
+     ensures hit { (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key }
+     ensures miss { result ≡ None → ¬ specs.Has items.now key }
++    ensures first { (i : ℕ) → result ≡ Some i → specs.AllBelow items.now key i }
+ {
+     let at = lower_bound(items, key);
+     if at < items.len() {

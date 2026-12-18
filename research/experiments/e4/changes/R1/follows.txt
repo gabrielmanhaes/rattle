@@ -1,0 +1,9 @@
+follows: old -> new
+
+Public functions of the old crate:
+  lower_bound: each follows from the other
+  contains: each follows from the other
+      the new contract fixes the result: two calls with the same arguments return the same
+  find: each follows from the other
+
+Every old contract follows from the new one, as far as the restated clauses say.

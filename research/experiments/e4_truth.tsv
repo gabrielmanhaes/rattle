@@ -1,0 +1,11 @@
+id	breaking	function	what
+R1	no	-	agent rewrite (binary search), contracts unchanged
+R2	yes	find	find requires sorted items now
+R3	yes	contains	contains: ↔ became → (false negatives allowed)
+R4	no	-	find: stronger ensures (first position)
+R5	yes	deflate	deflate requires one more byte of room
+R6	no	-	inflate ensures respelled with × ⊤ (equivalent)
+R7	yes	Tally::count	count: ≡ became ≤
+R8	no	-	halve: body returns 0 under the same weak contract (behaviour differs, contract same)
+R9	no	-	larger: parameters renamed
+R10	yes	find	find: miss clause dropped

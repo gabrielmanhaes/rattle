@@ -1,0 +1,19 @@
+follows: old -> new
+
+Accounted for:
+  the methods of traits and of their impls aren't compared: their clauses are the trait's, which the items above cover
+
+Public functions of the old crate:
+  best: old follows from new
+      the new contract fixes the result: two calls with the same arguments return the same
+  max: old follows from new
+      the new contract fixes the result: two calls with the same arguments return the same
+  Tally::new: old follows from new
+      the new contract fixes the result: two calls with the same arguments return the same
+  Tally::count: DOES NOT FOLLOW: AnTT found values that meet the new contract and break the old
+      goals not shown (old from new): returns (new ensures doesn't give old ensures)
+      values (old from new) at returns: `known.args.self.now` = `1`, `known.count.result` = `0`
+  ready: REFUSED
+      old from new: it is async, in the authority
+
+Some old contracts weren't shown to follow; see above.

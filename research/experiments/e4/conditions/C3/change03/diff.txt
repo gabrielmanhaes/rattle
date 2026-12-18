@@ -1,0 +1,55 @@
+diff -ru --label old --label new -x LOG.md old new
+--- old
++++ new
+@@ -4,16 +4,21 @@
+ from RattleGenerated.Prelude use ThisTarget
+ mod invariants ⦃this_target : ThisTarget⦄ where
+ 
+-from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌-◌
+-from RattleGenerated.Prelude use Some, length, ◌≢◌
+ from Rattle.search.crate.given use find-given, lower_bound-given
+-from Rattle.search.specs use AllBelow
++from Rattle.search.specs use AllBelow, NoneBelow
++from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌-◌
++from RattleGenerated.Prelude use Some, length
+ from native.List use get_elem?
++from std.Path use ◌≡◌
++from std.Logic use ◌≢◌
+ 
+ abbrev pub lower_bound {𝓁} : lower_bound-given {𝓁, _}
+ lower_bound = record {
+-  loop-i = λ now. (now.i ≤ length now.items.now) × AllBelow now.items.now now.key now.i;
+-  loop-i-measure = λ now. length now.items - now.i;
++  loop-low = λ now.
++    (now.low ≤ now.high) × (now.high ≤ length now.items.now)
++    × AllBelow now.items.now now.key now.low
++    × NoneBelow now.items.now now.key now.high;
++  loop-low-measure = λ now. now.high - now.low;
+ }
+ 
+ abbrev pub find {𝓁} : find-given {𝓁, _}
+diff -ru --label old --label new -x LOG.md old new
+--- old
++++ new
+@@ -15,11 +15,17 @@
+     ensures below { specs.AllBelow items.now key result }
+     ensures above { specs.NoneBelow items.now key result }
+ {
+-    let mut i = 0;
+-    while i < items.len() && items[i] < key {
+-        i += 1;
++    let mut low = 0;
++    let mut high = items.len();
++    while low < high {
++        let mid = low + (high - low) / 2;
++        if items[mid] < key {
++            low = mid + 1;
++        } else {
++            high = mid;
++        }
+     }
+-    i
++    low
+ }
+ 
+ /// Whether `key` is among the items.

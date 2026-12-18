@@ -1,0 +1,90 @@
+diff -ru --label old --label new -x LOG.md old new
+--- old
++++ new
+@@ -1,23 +1,13 @@
+--- Copyright 2026 Anthropic PBC
+--- SPDX-License-Identifier: Apache-2.0
+-
+ from RattleGenerated.Prelude use ThisTarget
+ mod invariants ⦃this_target : ThisTarget⦄ where
+ 
+-from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌-◌
+-from RattleGenerated.Prelude use Some, length, ◌≢◌
+-from Rattle.search.crate.given use find-given, lower_bound-given
+-from Rattle.search.specs use AllBelow
+-from native.List use get_elem?
++from Rattle.search.crate.given use lower_bound-given
++from Rattle.search.specs use AllBelow, NoneBelow
++from RattleGenerated.Prelude use length, ℕ, ◌-◌, ◌≤◌
+ 
+ abbrev pub lower_bound {𝓁} : lower_bound-given {𝓁, _}
+ lower_bound = record {
+-  loop-i = λ now. (now.i ≤ length now.items.now) × AllBelow now.items.now now.key now.i;
+-  loop-i-measure = λ now. length now.items - now.i;
+-}
+-
+-abbrev pub find {𝓁} : find-given {𝓁, _}
+-find = record {
+-  loop-i = λ now. (now.i ≤ length now.items.now) × ((j : ℕ) → j < now.i → get_elem? now.items.now j ≢ Some now.key);
+-  loop-i-measure = λ now. length now.items - now.i;
++  loop-lo = λ now. (now.lo ≤ now.hi) × (now.hi ≤ length now.items.now)
++    × AllBelow now.items.now now.key now.lo × NoneBelow now.items.now now.key now.hi;
++  loop-lo-measure = λ now. now.hi - now.lo;
+ }
+diff -ru --label old --label new -x LOG.md old new
+--- old
++++ new
+@@ -15,11 +15,17 @@
+     ensures below { specs.AllBelow items.now key result }
+     ensures above { specs.NoneBelow items.now key result }
+ {
+-    let mut i = 0;
+-    while i < items.len() && items[i] < key {
+-        i += 1;
++    let mut lo: usize = 0;
++    let mut hi: usize = items.len();
++    while lo < hi {
++        let mid = lo + (hi - lo) / 2;
++        if items[mid] < key {
++            lo = mid + 1;
++        } else {
++            hi = mid;
++        }
+     }
+-    i
++    lo
+ }
+ 
+ /// Whether `key` is among the items.
+@@ -28,20 +34,24 @@
+     ensures { (result ≡ true) ↔ specs.Has items.now key }
+ {
+     let at = lower_bound(items, key);
+-    at < items.len() && items[at] == key
++    if at < items.len() {
++        items[at] == key
++    } else {
++        false
++    }
+ }
+ 
+-/// A position of `key`, if it is among the items, which needn't be sorted.
++/// A position of `key`, if it is among the items.
+ pub fn find(items: &[u32], key: u32) -> Option<usize>
++    requires { specs.IsSorted items.now }
+     ensures hit { (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key }
+     ensures miss { result ≡ None → ¬ specs.Has items.now key }
+ {
+-    let mut i = 0;
+-    while i < items.len() {
+-        if items[i] == key {
+-            return Some(i);
++    let at = lower_bound(items, key);
++    if at < items.len() {
++        if items[at] == key {
++            return Some(at);
+         }
+-        i += 1;
+     }
+     None
+ }
