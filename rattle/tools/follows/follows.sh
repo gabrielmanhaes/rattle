@@ -104,9 +104,25 @@ generator=bazel-bin/tools/follows/follows
 
 # ---- What the contracts read from outside the crate
 
-outside=()
-if ! diff -q <(relabel "$run/old/BUILD.bazel" "$old_package") <(relabel "$run/new/BUILD.bazel" "$new_package") > /dev/null; then
-    outside+=("the BUILD files differ: $({ diff <(relabel "$run/old/BUILD.bazel" "$old_package") <(relabel "$run/new/BUILD.bazel" "$new_package") || true; } | grep '^[<>]' | tr '\n' ' ')")
+# trust BUILD: the attributes of a BUILD file that change what a proof may assume, one to a line.
+trust() {
+    awk '
+        /^[ \t]*(axioms|proved|unproved|unproved_tests|logic|processor|needs_type_depth|cc_deps|rust_deps|const_eval|proves_on_build)[ \t]*=/ { take = 1; text = "" }
+        take { text = text $0; depth += gsub(/\[/, "[", $0) - gsub(/\]/, "]", $0); if (depth <= 0) { gsub(/[ \t]+/, " ", text); print text; take = 0; depth = 0 } }
+    ' "$1" | sort
+}
+outside=() accounted=()
+if ! diff -q <(trust "$run/old/BUILD.bazel") <(trust "$run/new/BUILD.bazel") > /dev/null; then
+    outside+=("what the BUILD files let proofs assume differs: $({ diff <(trust "$run/old/BUILD.bazel") <(trust "$run/new/BUILD.bazel") || true; } | grep '^[<>]' | tr '\n' ' ')")
+fi
+for side in old new; do
+    if trust "$run/$side/BUILD.bazel" | grep -qE '^ ?(proved = False|unproved|cc_deps|rust_deps)'; then
+        outside+=("the $side crate's BUILD leaves proofs out or assumes foreign code: $(trust "$run/$side/BUILD.bazel" | grep -E '^ ?(proved|unproved|cc_deps|rust_deps)' | tr '\n' ' ')")
+    fi
+done
+if ! diff -q <(relabel "$run/old/BUILD.bazel" "$old_package" | grep -o '"//[^"]*"' | sort -u) \
+    <(relabel "$run/new/BUILD.bazel" "$new_package" | grep -o '"//[^"]*"' | sort -u) > /dev/null; then
+    accounted+=("the crates depend on other crates; a clause that cites one the implementation lacks doesn't build")
 fi
 if [ "$old_revision" != - ] || [ "$new_revision" != - ]; then
     # The crates below, the logic and the compiler are those of the working tree for both sides.
@@ -254,13 +270,42 @@ ask() {
             done
         done
     fi
+
+    # Whether the implementation's contract fixes each result: one function calls it twice and asks for equal results.
+    # Shown means fixed, AnTT's values mean open, anything else says nothing.
+    if [ "$direction" = forward ] && ((${#shown[@]})); then
+        lay_out --only "${shown[@]}" --pins > /dev/null
+        build "$direction" || true
+        parse "$run/$direction.log" > "$run/$direction.pinned"
+        local clean=1
+        grep -q '^other' "$run/$direction.pinned" && clean=
+        for key in "${shown[@]}"; do
+            local antt
+            for antt in "${!names[@]}"; do [ "${names[$antt]}" = "$key" ] && break; done
+            local values=$(awk -F'\t' -v name="${antt}__pins" '$1 == "witness" && $2 == name { print ": at " $4; exit }' "$run/$direction.pinned")
+            if grep -qF "goal"$'\t'"${antt}__pins"$'\t' "$run/$direction.pinned"; then
+                [ -z "$values" ] || printf '%s\topen\t%s\n' "$key" "$values" >> "$run/$direction.pins"
+            elif [ "$clean" ]; then
+                printf '%s\tfixed\t\n' "$key" >> "$run/$direction.pins"
+            fi
+        done
+    fi
 }
 
+if printf '%s\n' "${outside[@]+"${outside[@]}"}" | grep -q 'leaves proofs out'; then
+    # A build that skips proofs shows nothing, so nothing is asked.
+    : > "$run/forward.results"
+    cp -r "$run/new" "$run/scratch"
+    "$generator" restate --authority "$run/old" $(files_of "$run/old") --implementation "$run/new" $(files_of "$run/new") \
+        --into "$run/scratch" > "$run/forward.plan" 2> /dev/null || true
+    one_way=1
+else
 log "follows: asking whether the old contracts follow from the new"
 ask forward old new
 if [ ! "$one_way" ]; then
     log "follows: asking whether the new contracts follow from the old"
     ask reverse new old
+fi
 fi
 
 # ---- The report
@@ -271,10 +316,10 @@ goals_of() { { cat "$run/$1.goals" 2> /dev/null || true; } | awk -F'\t' -v key="
 witness_of() { { cat "$run/$1.witnesses" 2> /dev/null || true; } | awk -F'\t' -v key="$2" '$1 == key { print $2 ": " $3 }' | head -3; }
 vacuous_of() { { cat "$run/$1.results" 2> /dev/null || true; } | awk -F'\t' -v key="$2" '$1 == key && $2 == "vacuous" { print $3 }' | tr '\n' ' '; }
 
-keys=$(awk -F'\t' '$1 == "restated" || $1 == "refused" || $1 == "removed" { print $2 }' "$run/forward.plan")
-global=$(awk -F'\t' '$1 == "refused-all" { print $2 }' "$run/forward.plan" "$run/reverse.plan" 2> /dev/null | sort -u)
-notes=$(awk -F'\t' '$1 == "note" { print $2 }' "$run/forward.plan" | sort -u)
-added=$(awk -F'\t' '$1 == "added" { print $2 }' "$run/forward.plan")
+keys=$({ awk -F'\t' '$1 == "restated" || $1 == "refused" || $1 == "removed" { print $2 }' "$run/forward.plan"; } || true)
+global=$({ awk -F'\t' '$1 == "refused-all" { print $2 }' "$run/forward.plan" "$run/reverse.plan" 2> /dev/null | sort -u; } || true)
+notes=$({ awk -F'\t' '$1 == "note" { print $2 }' "$run/forward.plan" | sort -u; } || true)
+added=$({ awk -F'\t' '$1 == "added" { print $2 }' "$run/forward.plan"; } || true)
 
 # What each goal asks, in words: the call's requires, the old ensures, ending, panics and effects.
 kinds() {
@@ -294,8 +339,10 @@ kinds() {
 
 verdict() {
     # The words for one function, from what each direction showed.
-    local f=$1 r=$2 fw=$3 rw=$4 fv=$5
-    if [ "$fv" ]; then echo "vacuous: old's goals are shown only because ${fv% }can't hold"; return; fi
+    local f=$1 r=$2 fw=$3 rw=$4 fv=$5 fu=$6
+    if [ "$fv" ]; then echo "VACUOUS: old's goals are shown only because ${fv% } can't hold"; return; fi
+    if [ "$fu" ] && [ "$f" = shown ]; then echo "UNKNOWN: shown, but its vacuity wasn't checked: $fu"; return; fi
+    if ((${#outside[@]})) && [ "$f" != refused ] && [ "$f" != removed ]; then echo "UNKNOWN: no result counts while what the proofs assume differs (see above)"; return; fi
     case $f in
         shown)
             case $r in
@@ -304,7 +351,7 @@ verdict() {
                 "") echo "old follows from new" ;;
                 *) echo "old follows from new; the other way: $r" ;;
             esac ;;
-        not-shown) if [ "$fw" ]; then echo "BREAKS CALLERS: old doesn't follow from new"; else echo "NOT SHOWN: old may not follow from new"; fi ;;
+        not-shown) if [ "$fw" ]; then echo "DOES NOT FOLLOW: AnTT found values that meet the new contract and break the old"; else echo "NOT SHOWN: old may not follow from new"; fi ;;
         limit) echo "NOT SHOWN: the proof met AnTT's limit" ;;
         unknown) echo "UNKNOWN" ;;
         refused) echo "REFUSED" ;;
@@ -324,10 +371,16 @@ for key in $keys; do
     [ "$one_way" ] || IFS=$'\t' read -r r rd <<< "$(status_of reverse "$key")" || true
     fw=$(witness_of forward "$key") rw=$([ "$one_way" ] || witness_of reverse "$key")
     fv=$(vacuous_of forward "$key")
-    words=$(verdict "$f" "$r" "$fw" "$rw" "$fv")
-    [ "$f" = shown ] && [ -z "$fv" ] || failing=1
+    fu=$({ cat "$run/forward.results" 2> /dev/null || true; } | awk -F'\t' -v key="$key" '$1 == key && $2 == "vacuity-unchecked" { print $3; exit }')
+    words=$(verdict "$f" "$r" "$fw" "$rw" "$fv" "$fu")
+    [ "$f" = shown ] && [ -z "$fv" ] && [ -z "$fu" ] || failing=1
+    pins=$({ cat "$run/forward.pins" 2> /dev/null || true; } | awk -F'\t' -v key="$key" '$1 == key { print $2 "\t" $3; exit }')
     text+="  $key: $words"$'\n'
     [ -z "$fd" ] || [ "$f" = shown ] || text+="      old from new: $fd"$'\n'
+    case ${pins%%$'\t'*} in
+        fixed) text+="      the new contract fixes the result: two calls with the same arguments return the same"$'\n' ;;
+        open) text+="      the new contract leaves the result open: two calls may return different results${pins#*$'\t'}"$'\n' ;;
+    esac
     fg=$(goals_of forward "$key"); [ -z "$fg" ] || text+="      goals not shown (old from new): $fg($(kinds "$fg"))"$'\n'
     [ -z "$fw" ] || text+="$(sed 's/^/      values (old from new) at /' <<< "$fw")"$'\n'
     if [ ! "$one_way" ] && [ "$r" != shown ] && [ -n "$r" ] && [ "$f" = shown ]; then
@@ -352,7 +405,11 @@ else
     echo "follows: $1 -> $2"
     if [ "$global" ]; then echo; echo "Refused for every function:"; sed 's/^/  /' <<< "$global"; fi
     if ((${#outside[@]})); then echo; echo "Differs outside the crate, so no result counts:"; printf '  %s\n' "${outside[@]}"; fi
-    if [ "$notes" ]; then echo; echo "Accounted for:"; sed 's/^/  /' <<< "$notes"; fi
+    if [ "$notes" ] || ((${#accounted[@]})); then
+        echo; echo "Accounted for:"
+        [ -z "$notes" ] || sed 's/^/  /' <<< "$notes"
+        ((${#accounted[@]} == 0)) || printf '  %s\n' "${accounted[@]}"
+    fi
     echo
     echo "Public functions of the old crate:"
     printf '%s' "$text"

@@ -8,7 +8,7 @@
 //! the authority's crate either is written out on the function, as its mark is, or refuses the functions that read
 //! it.
 
-use crate::inventory::{Crate, Function_, Mark, join, squeeze};
+use crate::inventory::{Crate, Function_, Mark, join, squeeze, words_of};
 
 pub enum Outcome {
     /// Restated, with the name of the restated function in AnTT.
@@ -103,32 +103,64 @@ pub fn plan(authority: &Crate, implementation: &Crate) -> Plan {
         ));
     }
 
-    // Types, models, constants, traits and their impls: a header that names a changed one means something else here.
-    let mut changed: Vec<String> = Vec::new();
-    let mut types_changed = false;
+    // What the authority's text may read that the implementation's crate supplies: its types, models, constants,
+    // traits and their impls. One that differs, or that the implementation lacks, taints its names; so does any item
+    // or `use` whose text names a tainted one, until nothing changes, since a constant may be defined by another
+    // and a type may hold another. A constant that calls the crate's functions is tainted from the start, since a
+    // body may change its value. Items that only the implementation has can't change what the authority's text says.
+    let mut tainted: Vec<String> = Vec::new();
+    let mut differing: Vec<String> = Vec::new();
+    let functions: Vec<&str> = authority.functions.iter().map(|it| it.name.as_str()).collect();
     for declared in &authority.declared {
-        match implementation.declared.iter().find(|it| it.key == declared.key) {
-            Some(other) if other.text == declared.text => {}
-            _ => {
-                changed.extend(declared.names.iter().cloned());
-                types_changed |= declared.is_type;
-            }
+        let computed = (declared.key.contains(": const ") || declared.key.contains(": static "))
+            && words_of(&declared.text).iter().any(|word| functions.contains(&word.as_str()));
+        let why = match implementation.declared.iter().find(|it| it.key == declared.key) {
+            Some(other) if other.text == declared.text && !computed => None,
+            Some(_) if computed => Some(format!("{} calls functions of the crate", declared.key)),
+            Some(_) => Some(format!("{} differs", declared.key)),
+            None => Some(format!("only the authority has {}", declared.key)),
+        };
+        if let Some(why) = why {
+            differing.push(why);
+            tainted.extend(declared.names.iter().cloned());
         }
     }
-    for declared in &implementation.declared {
-        if !authority.declared.iter().any(|it| it.key == declared.key) {
-            changed.extend(declared.names.iter().cloned());
-            types_changed |= declared.is_type;
+    loop {
+        let before = tainted.len();
+        let mut texts: Vec<(Vec<String>, String)> = Vec::new();
+        for declared in &authority.declared {
+            texts.push((declared.names.clone(), declared.text.clone()));
         }
-    }
-    // A type's values may hold another's, so once any type differs, so may any that a header names.
-    let mut types: Vec<String> = Vec::new();
-    if types_changed {
-        for declared in authority.declared.iter().chain(implementation.declared.iter()) {
-            if declared.is_type {
-                types.extend(declared.names.iter().cloned());
+        for module in &authority.modules {
+            for written in &module.uses {
+                texts.push((words_of(written), written.clone()));
             }
         }
+        for (names, text) in texts {
+            if words_of(&text).iter().any(|word| tainted.contains(word)) {
+                for name in names {
+                    if !tainted.contains(&name) {
+                        tainted.push(name);
+                    }
+                }
+            }
+        }
+        if tainted.len() == before {
+            break;
+        }
+    }
+    if !differing.is_empty() {
+        notes.push(format!("these differ, so functions whose headers read them are refused: {}", differing.join("; ")));
+        if authority.specs.iter().any(|it| it.text.contains(".types")) {
+            refusals.push(String::from("the specs read the crate's types, and the crate's items differ"));
+        }
+    }
+    if authority.declared.iter().any(|it| it.key.contains(": impl") && it.key.contains(" for "))
+        || authority.declared.iter().any(|it| it.key.contains(": trait "))
+    {
+        notes.push(String::from(
+            "the methods of traits and of their impls aren't compared: their clauses are the trait's, which the items above cover",
+        ));
     }
     let macro_changed = authority
         .declared
@@ -137,12 +169,6 @@ pub fn plan(authority: &Crate, implementation: &Crate) -> Plan {
         .any(|it| it.names.is_empty() && !both_have(authority, implementation, &it.key));
     if macro_changed {
         refusals.push(String::from("an item that a macro writes differs, and it may write functions"));
-    }
-    if !changed.is_empty() && authority.specs.iter().any(|it| reads_types(&it.text)) {
-        refusals.push(format!(
-            "the specs read the crate's types, and these differ: {}",
-            changed.join(", ")
-        ));
     }
 
     let mut outcomes = Vec::new();
@@ -153,6 +179,7 @@ pub fn plan(authority: &Crate, implementation: &Crate) -> Plan {
         let key = function.key();
         let outcome = match implementation.function(&key) {
             None => Outcome::Removed,
+            Some(other) if !other.is_public => Outcome::Refused(String::from("the implementation's function isn't public")),
             Some(other) => {
                 if let Some(reason) = &function.refusal {
                     Outcome::Refused(format!("{reason}, in the authority"))
@@ -165,16 +192,13 @@ pub fn plan(authority: &Crate, implementation: &Crate) -> Plan {
                         "its signature differs: `{}` against `{}`",
                         function.signature, other.signature
                     ))
-                } else if let Some(name) = function.words.iter().find(|word| changed.contains(word)) {
-                    Outcome::Refused(format!("its header names `{name}`, which differs"))
                 } else if let Some(name) = function
                     .words
                     .iter()
-                    .chain(function.owner.iter())
-                    .chain(crate::inventory::words_of(&function.owner_header).iter())
-                    .find(|word| types.contains(word) || changed.contains(word))
+                    .chain(words_of(&function.owner_header).iter())
+                    .find(|word| tainted.contains(word))
                 {
-                    Outcome::Refused(format!("it reads the crate's type `{name}`, and the crate's types differ"))
+                    Outcome::Refused(format!("its header reads `{name}`, which differs or depends on what differs"))
                 } else if function.owner.is_some() && function.owner_header != other.owner_header {
                     Outcome::Refused(String::from("its impl's header differs"))
                 } else if implementation.module(&function.module).is_none() {
@@ -199,10 +223,6 @@ pub fn plan(authority: &Crate, implementation: &Crate) -> Plan {
 
 fn both_have(authority: &Crate, implementation: &Crate, key: &str) -> bool {
     authority.declared.iter().any(|it| it.key == key) && implementation.declared.iter().any(|it| it.key == key)
-}
-
-fn reads_types(text: &str) -> bool {
-    text.contains(".types")
 }
 
 fn mark_name(mark: Option<Mark>) -> &'static str {
@@ -276,6 +296,23 @@ pub enum Mode {
     /// Two functions whose one goal is `⊥`: from the authority's `requires`, and from that and the implementation's
     /// `ensures`. Either one shown means that the restated function's goals are shown vacuously.
     Canaries,
+    /// One function that calls the implementation's function twice and asks that the results be equal: whether its
+    /// contract leaves the result open.
+    Pins,
+}
+
+fn pins_text(function: &Function_) -> String {
+    let conditions = function.preconditions.join("\n    ");
+    let arguments = function.arguments.join(", ");
+    let (prefix, call) = match &function.owner {
+        None => ("", format!("super::{}({arguments})", function.name)),
+        Some(_) => ("restated_", format!("Self::{}({arguments})", function.name)),
+    };
+    format!(
+        "#[partial]\npub fn {prefix}{name}__pins{after}\n    {conditions}\n{{\n    let first = {call};\n    let second = {call};\n    prove! {{ first ≡ second }};\n    first\n}}\n",
+        name = function.name,
+        after = function.after_name,
+    )
 }
 
 fn canary_text(function: &Function_) -> String {
@@ -354,6 +391,7 @@ pub fn write(plan: &Plan, authority: &Crate, implementation: &Crate, into: &str,
                     text.push_str(&match mode {
                         Mode::Restate => restated_text(function, authority, implementation),
                         Mode::Canaries => canary_text(function),
+                        Mode::Pins => pins_text(function),
                     });
                 }
                 Some(_) => {
@@ -369,6 +407,7 @@ pub fn write(plan: &Plan, authority: &Crate, implementation: &Crate, into: &str,
                 text.push_str(&match mode {
                     Mode::Restate => restated_text(function, authority, implementation),
                     Mode::Canaries => canary_text(function),
+                    Mode::Pins => pins_text(function),
                 });
             }
             text.push_str("}\n");

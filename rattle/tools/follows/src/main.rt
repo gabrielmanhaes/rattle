@@ -53,6 +53,10 @@ fn run(arguments: &[String]) -> Result<(), String> {
             mode = restate::Mode::Canaries;
             continue;
         }
+        if flag == "--pins" {
+            mode = restate::Mode::Pins;
+            continue;
+        }
         if flag == "--only" {
             while index < arguments.len() && !arguments[index].starts_with("--") {
                 only.push(arguments[index].clone());

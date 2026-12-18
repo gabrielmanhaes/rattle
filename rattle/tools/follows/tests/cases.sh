@@ -6,7 +6,7 @@
 # and checks what it says of each function. Run it from Rattle's folder. Each case's edits and expectations are
 # written before its run; a case passes only if every expectation holds.
 #
-# The expectations name the summary that follows.sh prints for a function. "BREAKS" needs values that AnTT printed;
+# The expectations name the summary that follows.sh prints for a function. "DOES NOT FOLLOW" needs values that AnTT printed;
 # "NOT SHOWN" and "UNKNOWN" are honest answers where the tactic or the tool can't decide, and are never "follows".
 
 set -euo pipefail
@@ -92,7 +92,7 @@ run
 # ---- 4. A weaker ensures, one character
 case_ weaker_ensures
 edit new src/lib.rt 'ensures { result ≡ self.now }' 'ensures { result ≤ self.now }'
-expect Counter::get "BREAKS CALLERS"
+expect Counter::get "DOES NOT FOLLOW"
 expect larger "each follows from the other"
 expect exit 1
 run
@@ -100,7 +100,7 @@ run
 # ---- 5. A stronger requires
 case_ stronger_requires
 edit new src/lib.rt 'requires { low ≤ high }' 'requires { low < high }'
-expect clamp "BREAKS CALLERS"
+expect clamp "DOES NOT FOLLOW"
 expect exit 1
 run
 
@@ -123,7 +123,7 @@ edit new src/lib.rt 'requires { low ≤ high }' 'requires { ⊤ }'
 edit new src/lib.rt '    } else if value > high {
         high' '    } else if value > high {
         if low <= high { high } else { low }'
-expect clamp "BREAKS CALLERS"
+expect clamp "DOES NOT FOLLOW"
 expect exit 1
 run
 
@@ -164,7 +164,7 @@ case_ lost_crate_mark
 edit new src/lib.rt '#![total]' '#![never_panics]'
 # Labelled "NOT" before the first run; the tool refuted it with values instead, which is the stronger, true answer:
 # a partial function's contract says nothing of ending, so `-ends` fails at any argument.
-expect larger "BREAKS CALLERS"
+expect larger "DOES NOT FOLLOW"
 expect '*' "new may not end"
 expect '*' "the crate's mark is #![total] in the authority and #![never_panics] in the implementation"
 expect exit 1
@@ -174,7 +174,7 @@ run
 case_ lost_function_mark
 edit new src/lib.rt 'pub fn capped(value: u8) -> u8' '#[partial]
 pub fn capped(value: u8) -> u8'
-expect capped "BREAKS CALLERS"
+expect capped "DOES NOT FOLLOW"
 expect '*' "new may not end"
 expect larger "each follows from the other"
 expect exit 1
@@ -193,7 +193,7 @@ run
 case_ new_axiom
 edit new BUILD.bazel 'name = "base",' 'name = "base",
     axioms = ["Prim.Axiom.lem"],'
-expect '*' "the BUILD files differ"
+expect '*' "what the BUILD files let proofs assume differs"
 expect exit 1
 run
 
@@ -211,7 +211,7 @@ edit old src/lib.rt 'pub fn halve(value: &mut u8)
     requires { value.old < 0 }
     ensures { value.new ≡ value.old / 2 }'
 edit new src/lib.rt 'ensures { value.new ≡ value.old / 2 }' 'ensures { value.new ≤ value.old }'
-expect halve "vacuous"
+expect halve "VACUOUS"
 expect exit 1
 run
 
@@ -279,6 +279,42 @@ edit new src/lib.rt 'pub fn larger(x: u8, y: u8) -> u8
     if a < b { b } else { a }
 }'
 expect larger "each follows from the other"
+expect exit 0
+run
+
+# ---- 22. A constant defined by a changed one (found by review: the gate wasn't transitive)
+case_ transitive_constant
+edit old src/lib.rt 'pub const LIMIT: u8 = 200;' 'pub const BASE: u8 = 200;
+pub const LIMIT: u8 = BASE;'
+edit new src/lib.rt 'pub const LIMIT: u8 = 200;' 'pub const BASE: u8 = 250;
+pub const LIMIT: u8 = BASE;'
+expect capped "REFUSED"
+expect exit 1
+run
+
+# ---- 23. A function that is no longer public (found by review)
+case_ made_private
+edit new src/lib.rt 'pub fn larger(x: u8, y: u8) -> u8' 'fn larger(x: u8, y: u8) -> u8'
+expect larger "REFUSED"
+expect exit 1
+run
+
+# ---- 24. Crates whose proofs are skipped (found by review)
+case_ unproved_crates
+edit old BUILD.bazel 'name = "base",' 'name = "base",
+    proved = False,'
+edit new BUILD.bazel 'name = "base",' 'name = "base",
+    proved = False,'
+edit new src/lib.rt 'ensures { result ≡ self.now }' 'ensures { result ≤ self.now }'
+expect '*' "leaves proofs out"
+expect Counter::get "UNKNOWN"
+expect exit 1
+run
+
+# ---- 25. What a contract leaves open: `larger` fixes its result, `halve`'s weaker contract wouldn't
+case_ leaves_open
+edit new src/lib.rt 'ensures { result ≤ types.LIMIT }' 'ensures { (result ≤ types.LIMIT) × (result ≤ value) }'
+expect '*' "the new contract fixes the result"
 expect exit 0
 run
 
