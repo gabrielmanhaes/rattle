@@ -1,0 +1,12 @@
+id	description	label	crate_builds	consumers_build	follows_exit	follows_summary	build_s	follows_s
+Z1	deflate: stronger requires (+1 byte of room)	breaking	pass	pass	1	deflate: NOT SHOWN: old may not follow from new;	8	9
+Z2	deflate: ensures dropped	breaking	pass	fail	1	deflate: NOT SHOWN: old may not follow from new;	5	9
+Z3	inflate: nothing promised on errors	breaking	pass	fail	1	inflate: NOT SHOWN: old may not follow from new;	3	20
+Z4	crate mark #![total] dropped	breaking	pass	fail	1	deflate: NOT SHOWN: old may not follow from new;inflate: NOT SHOWN: old may not follow from new;	5	4
+Z5	inflate: respelled with × ⊤ (control)	equivalent	pass	fail	0	all follow	5	8
+S1	lower_bound: ensures above dropped	breaking	fail	none	1	lower_bound: UNKNOWN;contains: UNKNOWN;find: UNKNOWN;	2	1
+S2	find: miss clause dropped	breaking	pass	none	1	find: NOT SHOWN: old may not follow from new;	2	8
+S3	lower_bound: within weakened to ≤ length + 1	breaking	pass	none	1	lower_bound: NOT SHOWN: old may not follow from new;	2	10
+S4	no change (control)	unchanged	pass	none	0	all follow	4	9
+A1	Tally::count: ≡ weakened to ≤	breaking	pass	fail	1	Tally::count: DOES NOT FOLLOW: AnTT found values that meet the new contract and break the old;ready: REFUSED;	3	11
+A2	Tally::new: ensures dropped	breaking	fail	fail	1	best: UNKNOWN;max: UNKNOWN;Tally::new: UNKNOWN;Tally::count: UNKNOWN;ready: REFUSED;	4	2
