@@ -1,0 +1,15 @@
+diff --git a/old/src/lib.rt b/new/src/lib.rt
+index d694e2c..bfc1375 100644
+--- a/old/src/lib.rt
++++ b/new/src/lib.rt
+@@ -58,8 +58,8 @@ impl Counter {
+     }
+ 
+     pub fn bump(&mut self)
+-        requires { self.old < 255 }
+-        ensures { self.new ≡ self.old + 1 }
++        requires { self.old ≤ 254 }
++        ensures { self.new ≡ 1 + self.old }
+     {
+         self.count += 1;
+     }

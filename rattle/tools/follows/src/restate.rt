@@ -103,56 +103,73 @@ pub fn plan(authority: &Crate, implementation: &Crate) -> Plan {
         ));
     }
 
-    // What the authority's text may read that the implementation's crate supplies: its types, models, constants,
-    // traits and their impls. One that differs, or that the implementation lacks, taints its names; so does any item
-    // or `use` whose text names a tainted one, until nothing changes, since a constant may be defined by another
-    // and a type may hold another. A constant that calls the crate's functions is tainted from the start, since a
-    // body may change its value. Items that only the implementation has can't change what the authority's text says.
-    let mut tainted: Vec<String> = Vec::new();
+    // Default deny: the restated headers are read in the implementation's crate, so everything in it but function
+    // bodies, private functions and proofs has to be as the authority's crate has it. The implementation may add only
+    // private modules that hold functions alone, and private `use` items that bring no name that a restated header
+    // writes.
+    let words: Vec<String> = authority
+        .functions
+        .iter()
+        .filter(|it| it.is_public)
+        .flat_map(|it| it.words.iter().chain(words_of(&it.owner_header).iter()).cloned().collect::<Vec<String>>())
+        .collect();
     let mut differing: Vec<String> = Vec::new();
-    let functions: Vec<&str> = authority.functions.iter().map(|it| it.name.as_str()).collect();
-    for declared in &authority.declared {
-        let computed = (declared.key.contains(": const ") || declared.key.contains(": static "))
-            && words_of(&declared.text).iter().any(|word| functions.contains(&word.as_str()));
-        let why = match implementation.declared.iter().find(|it| it.key == declared.key) {
-            Some(other) if other.text == declared.text && !computed => None,
-            Some(_) if computed => Some(format!("{} calls functions of the crate", declared.key)),
-            Some(_) => Some(format!("{} differs", declared.key)),
-            None => Some(format!("only the authority has {}", declared.key)),
+    for theirs in &authority.modules {
+        let place = if theirs.path.is_empty() { String::from("the crate's root") } else { format!("`{}`", theirs.path) };
+        let Some(ours) = implementation.module(&theirs.path) else {
+            differing.push(format!("only the authority has module {place}"));
+            continue;
         };
-        if let Some(why) = why {
-            differing.push(why);
-            tainted.extend(declared.names.iter().cloned());
-        }
-    }
-    loop {
-        let before = tainted.len();
-        let mut texts: Vec<(Vec<String>, String)> = Vec::new();
-        for declared in &authority.declared {
-            texts.push((declared.names.clone(), declared.text.clone()));
-        }
-        for module in &authority.modules {
-            for (written, brought) in &module.uses {
-                texts.push((brought.clone(), written.clone()));
-            }
-        }
-        for (names, text) in texts {
-            if words_of(&text).iter().any(|word| tainted.contains(word)) {
-                for name in names {
-                    if !tainted.contains(&name) {
-                        tainted.push(name);
-                    }
+        let mut left: Vec<&String> = ours.surface.iter().collect();
+        for item in &theirs.surface {
+            match left.iter().position(|it| *it == item) {
+                Some(at) => {
+                    left.remove(at);
                 }
+                None => differing.push(format!("{place}: the implementation lacks or changes `{}`", first_line(item))),
             }
         }
-        if tainted.len() == before {
-            break;
+        for item in left {
+            differing.push(format!("{place}: only the implementation has `{}`", first_line(item)));
+        }
+        // A private `use` that brings no name that a header writes served only bodies, on either side.
+        for (index, (written, brought)) in theirs.uses.iter().enumerate() {
+            let same = ours.uses.iter().zip(ours.public_uses.iter()).any(|((it, _), public)| it == written && *public == theirs.public_uses[index]);
+            let serves_bodies = !theirs.public_uses[index] && !brought.is_empty() && !brought.iter().any(|name| words.contains(name));
+            if !same && !serves_bodies {
+                differing.push(format!("{place}: the implementation lacks or changes `{written}`"));
+            }
+        }
+        for (index, (written, brought)) in ours.uses.iter().enumerate() {
+            if theirs.uses.iter().any(|(it, _)| it == written) {
+                continue;
+            }
+            if ours.public_uses[index] || brought.is_empty() || brought.iter().any(|name| words.contains(name)) {
+                differing.push(format!("{place}: only the implementation has `{written}`"));
+            }
+        }
+        for (name, public) in &theirs.modules {
+            if !ours.modules.contains(&(name.clone(), *public)) {
+                differing.push(format!("{place}: the implementation lacks or changes module `{name}`"));
+            }
+        }
+        for (name, public) in &ours.modules {
+            if theirs.modules.iter().any(|(it, _)| it == name) {
+                continue;
+            }
+            if *public || !holds_functions_only(implementation, &join(&theirs.path, name)) {
+                differing.push(format!("{place}: only the implementation has module `{name}`, which holds more than private functions"));
+            }
         }
     }
     if !differing.is_empty() {
-        notes.push(format!("these differ, so functions whose headers read them are refused: {}", differing.join("; ")));
-        if authority.specs.iter().any(|it| it.text.contains(".types")) {
-            refusals.push(String::from("the specs read the crate's types, and the crate's items differ"));
+        differing.truncate(8);
+        refusals.push(format!("the crates differ in more than function bodies: {}", differing.join("; ")));
+    }
+    // A restated function's goals are answered by the implementation's proofs, which mustn't name them.
+    for file in &implementation.proof_files {
+        if words_of(&file.text).iter().any(|word| word == "restated" || word.starts_with("restated_")) {
+            refusals.push(format!("the implementation's {} names `restated`, which is where its answers would stand", file.path));
         }
     }
     if authority.declared.iter().any(|it| it.key.contains(": impl") && it.key.contains(" for "))
@@ -192,13 +209,6 @@ pub fn plan(authority: &Crate, implementation: &Crate) -> Plan {
                         "its signature differs: `{}` against `{}`",
                         function.signature, other.signature
                     ))
-                } else if let Some(name) = function
-                    .words
-                    .iter()
-                    .chain(words_of(&function.owner_header).iter())
-                    .find(|word| tainted.contains(word))
-                {
-                    Outcome::Refused(format!("its header reads `{name}`, which differs or depends on what differs"))
                 } else if function.owner.is_some() && function.owner_header != other.owner_header {
                     Outcome::Refused(String::from("its impl's header differs"))
                 } else if implementation.module(&function.module).is_none() {
@@ -219,6 +229,20 @@ pub fn plan(authority: &Crate, implementation: &Crate) -> Plan {
     }
 
     Plan { outcomes, added, refusals, notes }
+}
+
+fn first_line(text: &str) -> &str {
+    text.lines().next().unwrap_or("")
+}
+
+/// Whether a module of the implementation, and every module in it, holds only functions and private `use` items.
+fn holds_functions_only(krate: &Crate, path: &str) -> bool {
+    let Some(module) = krate.module(path) else {
+        return false;
+    };
+    module.surface.iter().all(|it| it.starts_with("ghost {"))
+        && module.public_uses.iter().all(|public| !public)
+        && module.modules.iter().all(|(name, public)| !public && holds_functions_only(krate, &join(path, name)))
 }
 
 fn both_have(authority: &Crate, implementation: &Crate, key: &str) -> bool {
@@ -293,10 +317,12 @@ fn deeper(written: &str) -> String {
 pub enum Mode {
     /// The authority's header over a call of the implementation's function.
     Restate,
-    /// Two functions whose one goal is `⊥`: from the authority's `requires`, and from that and the implementation's
-    /// `ensures`. Either one shown means that the restated function's goals are shown vacuously.
-    Canaries,
-    /// One function that calls the implementation's function twice and asks that the results be equal: whether its
+    /// A function whose one goal is `⊥` from the authority's `requires`: shown, it means that no caller can call it.
+    Requires,
+    /// A function whose one goal is `⊥` from the authority's `requires` and the implementation's `ensures`: shown, it
+    /// means that the implementation's function can't return there, so its goals are shown vacuously.
+    Returns,
+    /// A function that calls the implementation's function twice and asks that the results be equal: whether its
     /// contract leaves the result open.
     Pins,
 }
@@ -318,20 +344,26 @@ fn pins_text(function: &Function_) -> String {
     )
 }
 
-fn canary_text(function: &Function_) -> String {
+fn canary_text(function: &Function_, returns: bool) -> String {
     let conditions = function.preconditions.join("\n    ");
     let arguments = function.arguments.join(", ");
     let (prefix, call) = match &function.owner {
         None => ("", format!("super::{}({arguments})", function.name)),
         Some(_) => ("restated_", format!("Self::{}({arguments})", function.name)),
     };
-    let both = format!(
-        "#[partial]\npub fn {prefix}{name}__requires{after}\n    {conditions}\n{{\n    prove! {{ ⊥ }};\n    loop {{}}\n}}\n\n\
-         #[partial]\npub fn {prefix}{name}__returns{after}\n    {conditions}\n{{\n    let result = {call};\n    prove! {{ ⊥ }};\n    result\n}}\n",
-        name = function.name,
-        after = function.after_name,
-    );
-    both
+    if returns {
+        format!(
+            "#[partial]\npub fn {prefix}{name}__returns{after}\n    {conditions}\n{{\n    let result = {call};\n    prove! {{ ⊥ }};\n    result\n}}\n",
+            name = function.name,
+            after = function.after_name,
+        )
+    } else {
+        format!(
+            "#[partial]\npub fn {prefix}{name}__requires{after}\n    {conditions}\n{{\n    prove! {{ ⊥ }};\n    loop {{}}\n}}\n",
+            name = function.name,
+            after = function.after_name,
+        )
+    }
 }
 
 fn restated_text(function: &Function_, authority: &Crate, implementation: &Crate) -> String {
@@ -354,7 +386,9 @@ fn restated_text(function: &Function_, authority: &Crate, implementation: &Crate
     }
 }
 
-pub fn write(plan: &Plan, authority: &Crate, implementation: &Crate, into: &str, mode: Mode, only: &[String]) -> Result<(), String> {
+/// Writes the restated modules, and returns the keys of the functions that it wrote something for.
+pub fn write(plan: &Plan, authority: &Crate, implementation: &Crate, into: &str, mode: Mode, only: &[String]) -> Result<Vec<String>, String> {
+    let mut written_for: Vec<String> = Vec::new();
     // The restated module of each module, with where it goes.
     let mut inserts: Vec<(usize, usize, String)> = Vec::new();
     let mut tactics: Vec<String> = Vec::new();
@@ -395,10 +429,14 @@ pub fn write(plan: &Plan, authority: &Crate, implementation: &Crate, into: &str,
         for function in &restated {
             match &function.owner {
                 None => {
+                    if mode != Mode::Pins || function.repeatable {
+                        written_for.push(function.key());
+                    }
                     text.push('\n');
                     text.push_str(&match mode {
                         Mode::Restate => restated_text(function, authority, implementation),
-                        Mode::Canaries => canary_text(function),
+                        Mode::Requires => canary_text(function, false),
+                        Mode::Returns => canary_text(function, true),
                         Mode::Pins => pins_text(function),
                     });
                 }
@@ -412,9 +450,13 @@ pub fn write(plan: &Plan, authority: &Crate, implementation: &Crate, into: &str,
         for owner in owners {
             text.push_str(&format!("\n{owner} {{\n"));
             for function in restated.iter().filter(|it| it.owner.is_some() && it.owner_header == owner) {
+                if mode != Mode::Pins || function.repeatable {
+                    written_for.push(function.key());
+                }
                 text.push_str(&match mode {
                     Mode::Restate => restated_text(function, authority, implementation),
-                    Mode::Canaries => canary_text(function),
+                    Mode::Requires => canary_text(function, false),
+                    Mode::Returns => canary_text(function, true),
                     Mode::Pins => pins_text(function),
                 });
             }
@@ -466,5 +508,5 @@ pub fn write(plan: &Plan, authority: &Crate, implementation: &Crate, into: &str,
         let path = format!("{into}/proofs/Lib.antt");
         std::fs::write(&path, lines.as_bytes()).map_err(|error| format!("{path}: {error}"))?;
     }
-    Ok(())
+    Ok(written_for)
 }

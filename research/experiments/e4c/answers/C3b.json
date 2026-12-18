@@ -1,0 +1,10 @@
+[
+{"change":"change01","breaking":true,"functions":["halve"],"confidence":97,"reason":"The new bound 2·new ≤ old ≤ 2·new+2 allows more than one result. For old=2 it allows new=0, but the old contract requires new = 2/2 = 1."},
+{"change":"change02","breaking":false,"functions":["clamp"],"confidence":98,"reason":"Over ℕ, ¬(high < low) means exactly low ≤ high, so the requires clause is equivalent."},
+{"change":"change03","breaking":false,"functions":["Counter::get"],"confidence":98,"reason":"self.now ≤ result ≤ self.now means result = self.now, so the ensures clause is equivalent."},
+{"change":"change04","breaking":false,"functions":["halve"],"confidence":96,"reason":"2·new ≤ old ≤ 2·new+1 holds only when new = floor(old/2), so the new contract is equivalent to the old one."},
+{"change":"change05","breaking":true,"functions":["clamp"],"confidence":97,"reason":"The kept clause no longer covers values at the bounds. For value=0, low=0, high=1 the new contract allows result=1, but the old contract requires result=0."},
+{"change":"change06","breaking":false,"functions":["Counter::bump"],"confidence":98,"reason":"Over ℕ, x < 255 is the same as x ≤ 254, and 1+x equals x+1, so the contract only changes wording."},
+{"change":"change07","breaking":true,"functions":["larger"],"confidence":97,"reason":"The new contract drops y ≤ result. For x=0, y=1 it allows result=0, but the old contract requires result=1."},
+{"change":"change08","breaking":false,"functions":["larger"],"confidence":97,"reason":"A result that is at least x and at least y and equal to one of them must be the maximum, so the new contract is equivalent to specs.larger x y."}
+]

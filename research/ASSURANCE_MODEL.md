@@ -23,7 +23,11 @@ bodies"). The goals it had to show are the classic ones, in Rattle's general for
 - `-ends`, `-allowed`/`-effects`: I's `f` ends and does no more than A allows.
 
 So any caller proved against A's contract stays proved when it calls `w` — which runs I's `f` with one more stack
-frame (and every Rattle contract already allows a stack overflow). That is the claim, and the evidence is a library
+frame (and every Rattle contract already allows a stack overflow). It does **not** say that a caller's existing proof
+text still checks when it calls I's `f` directly: Rattle links a call to its callee's exact contract (`refl`,
+`logic/statements/src/Linking/Crates.antt`), and a hand-written caller proof may depend on the clause's form. E2's
+mutant Z5 shows this: `Inflates … × ⊤` follows both ways from `Inflates …`, yet zlib's `zip` proofs stop checking.
+Such a caller can always be re-proved (at worst by calling `w`), but may need editing. That is the claim, and the evidence is a library
 theorem checked by the same compiler and AnTT that check ordinary Rattle code; the generated crate is an ordinary crate
 that anyone can rebuild (`follows.sh --keep`).
 
@@ -58,21 +62,17 @@ and proved. It is trusted to ask the right question, which it can get wrong in e
    only a method's name. A wrong span almost always fails to parse or type check, which gives *UNKNOWN*.
 2. **Letting the new crate change what A's text means.** A's clauses are read inside I's crate, so `specs.x`,
    `types.LIMIT`, a type's model, a trait's ghost members, a `use`, a crate's mark or `specs/Allows.antt` would mean
-   I's version. Hence:
-   - A's and I's `specs/` must have the same bytes; else every function is refused.
-   - Every non-function item of A (types, models, traits, impls of traits, constants, statics, aliases, macros) is
-     compared by text with I's; any that differs or is missing taints its names, and taint spreads through every
-     item and `use` whose text names a tainted one, to a fixed point. A constant that calls the crate's functions
-     is tainted from the start (a body may change its value). A function whose header (or impl header) names a
-     tainted word is refused. If anything differs and A's specs read the crate's `types`, every function is refused.
-   - A's effective mark is written on each restated function; crate attributes other than marks must match.
-   - `specs/Allows.antt`, thread locals (whose use a total contract reads from bodies), a returned `impl Trait`,
-     `async`, `unsafe`, `asm`, `extern`, starred and IO clauses, ghost parameters and `spec` clauses are refused.
-   - The BUILD files must allow the same assumptions (`axioms`, `proved`, `unproved`, `logic`, foreign code ...);
-     a crate that skips proofs isn't asked at all.
-   - For git revisions, the crates below, the logic and the compiler must be the same in both revisions.
-   Two review passes found two holes in an earlier, non-transitive version of this gate (research/notes/
-   review-Astra-progress.md, P1 and P2); both are regression cases in `tests/cases.sh`.
+   I's version. Name-based gates failed review twice (research/notes/review-Astra-progress.md; adversarial-*.md:
+   19 false certifications across two rounds), so the gate is now **default deny**: the two crates may differ only in
+   function bodies and headers, proofs, private `use` items that bring no name a restated header writes, and private
+   modules that hold only functions. Per module, every other item's text (types, models, traits and impls with
+   their functions' bodies left out, constants, statics, aliases, `use`, `ghost` imports, attributes, the module
+   tree) must be the same. `specs/` and `lemmas/` must have the same bytes. Constants that code computes, macro calls
+   among items, the Rust dialect and `specs/Allows.antt` are refused outright. The crates' rules are read through
+   Bazel (`bazel query --output=build`): the same assumptions, root `src/lib.rt`, no other rule in the package, no
+   dependency outside the library that is unproved or lists axioms or foreign code, and one crate per dependency
+   name. Only the crate's own proof steps' output is parsed. The new crate's proofs may not name `restated`.
+   Each attack is a regression case in `tools/follows/tests/attacks/`.
 
 ## Distinctions kept apart
 

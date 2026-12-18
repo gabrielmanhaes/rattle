@@ -84,7 +84,7 @@ materialize() {
 
 # What the generator reads: the crate's sources, its specs and its proofs' root.
 files_of() {
-    (cd "$1" && find src specs proofs/Lib.antt -type f \( -name '*.rt' -o -name '*.rs' -o -name '*.antt' \) 2> /dev/null | sort)
+    cat "$1.files"
 }
 
 # relabel BUILD PACKAGE: a BUILD file with each label of its own package made whole, to be read from elsewhere.
@@ -104,26 +104,53 @@ generator=bazel-bin/tools/follows/follows
 
 # ---- What the contracts read from outside the crate
 
-# trust BUILD: the attributes of a BUILD file that change what a proof may assume, one to a line.
-trust() {
-    awk '
-        /^[ \t]*(axioms|proved|unproved|unproved_tests|logic|processor|needs_type_depth|cc_deps|rust_deps|const_eval|proves_on_build)[ \t]*=/ { take = 1; text = "" }
-        take { text = text $0; depth += gsub(/\[/, "[", $0) - gsub(/\]/, "]", $0); if (depth <= 0) { gsub(/[ \t]+/, " ", text); print text; take = 0; depth = 0 } }
-    ' "$1" | sort
+# rule SIDE: the crate's rule as Bazel reads it, one attribute to a line, with its own package's labels as `:x`.
+rule() {
+    bazel query --output=build "//$run/$1:$name" 2> /dev/null | awk '/^  [a-z_]+ = /' | sed "s#//$run/$1:#:#g"
+}
+# files SIDE: its sources, specs and proofs, as paths below its folder.
+files() {
+    rule "$1" | awk '/^  (srcs|specs|proofs) = /' | grep -o '":[^"]*"' | tr -d '":' | sort
 }
 outside=() accounted=()
-if ! diff -q <(trust "$run/old/BUILD.bazel") <(trust "$run/new/BUILD.bazel") > /dev/null; then
-    outside+=("what the BUILD files let proofs assume differs: $({ diff <(trust "$run/old/BUILD.bazel") <(trust "$run/new/BUILD.bazel") || true; } | grep '^[<>]' | tr '\n' ' ')")
+for side in old new; do
+    rule "$side" > "$run/$side.rule"
+    [ -s "$run/$side.rule" ] || { echo "error: Bazel can't read the $side crate's rule" >&2; exit 2; }
+    grep -q '^  root = ":src/lib.rt",$' "$run/$side.rule" || outside+=("the $side crate's root isn't src/lib.rt")
+    # Only the rules that rattle_library writes may stand beside it, since any other could change what is built.
+    others=$(bazel query "//$run/$side:*" --output=label_kind 2> /dev/null | grep -vE '^(source file|_[a-z_]+ rule|filegroup rule) ' || true)
+    [ -z "$others" ] || outside+=("the $side package has other rules: $(tr '\n' ' ' <<< "$others")")
+done
+# Everything that the crate's rule says, but what the sources, the dependencies and the generated targets are.
+assumed() { grep -vE '^  (name|visibility|generator_[a-z_]+|srcs|specs|proofs|deps|with_tests) = ' "$run/$1.rule"; }
+if ! diff -q <(assumed old) <(assumed new) > /dev/null; then
+    outside+=("what the crates' rules let proofs assume differs: $({ diff <(assumed old) <(assumed new) || true; } | grep '^[<>]' | tr -s ' ' | tr '\n' ' ')")
 fi
 for side in old new; do
-    if trust "$run/$side/BUILD.bazel" | grep -qE '^ ?(proved = False|unproved|cc_deps|rust_deps)'; then
-        outside+=("the $side crate's BUILD leaves proofs out or assumes foreign code: $(trust "$run/$side/BUILD.bazel" | grep -E '^ ?(proved|unproved|cc_deps|rust_deps)' | tr '\n' ' ')")
+    if grep -qE '^  (proved = False|unproved = |cc_deps|rust_deps|axioms = )' "$run/$side.rule"; then
+        outside+=("the $side crate leaves proofs out, assumes foreign code or lists axioms: $(grep -E '^  (proved|unproved|cc_deps|rust_deps|axioms) = ' "$run/$side.rule" | tr -s ' ' | tr '\n' ' ')")
     fi
 done
-if ! diff -q <(relabel "$run/old/BUILD.bazel" "$old_package" | grep -o '"//[^"]*"' | sort -u) \
-    <(relabel "$run/new/BUILD.bazel" "$new_package" | grep -o '"//[^"]*"' | sort -u) > /dev/null; then
-    accounted+=("the crates depend on other crates; a clause that cites one the implementation lacks doesn't build")
-fi
+# A dependency's specs are read by name, so one name has to be one crate on both sides.
+deps() { grep '^  deps = ' "$run/$1.rule" | grep -o '"[^"]*"' | tr -d '"' | sed 's#^:#//'"${package_of[$1]}"':#' | sort; }
+declare -A dep_of=()
+for side in old new; do
+    for label in $(deps $side); do
+        crate=${label##*:}
+        if [ "${dep_of[$crate]:-}" ] && [ "${dep_of[$crate]}" != "$label" ]; then
+            outside+=("the crates depend on two crates named $crate: ${dep_of[$crate]} and $label")
+        fi
+        dep_of[$crate]=$label
+    done
+done
+diff -q <(deps old) <(deps new) > /dev/null || accounted+=("the crates depend on different crates; a clause that cites one the implementation lacks doesn't build")
+# Code below either crate that isn't proved, or that assumes axioms or foreign code. The library's own unproved
+# modules are part of every program's trusted base, so those are only listed.
+for side in old new; do
+    query="deps(//$run/$side:$name) except //$run/$side:*"
+    flagged=$(bazel query "attr('unproved', '\[.+\]', $query) + attr('axioms', '\[.+\]', $query) + attr('cc_deps', '.+', $query) + attr('proved', 0, $query)" 2> /dev/null | grep -vE '^//library/|\.tests$' || true)
+    [ -z "$flagged" ] || outside+=("the $side crate depends on code that isn't proved or assumes more: $(tr '\n' ' ' <<< "$flagged")")
+done
 if [ "$old_revision" != - ] || [ "$new_revision" != - ]; then
     # The crates below, the logic and the compiler are those of the working tree for both sides.
     below=$(bazel query "kind('rattle_library|_library', deps(//$new_package:$name)) except //$new_package:*" \
@@ -137,6 +164,9 @@ if [ "$old_revision" != - ] || [ "$new_revision" != - ]; then
         fi
     done
 fi
+
+files old > "$run/old.files"
+files new > "$run/new.files"
 
 # ---- Asking
 
@@ -168,7 +198,14 @@ parse() {
 
 # build DIRECTION: builds its crate; the log goes to $run/DIRECTION.log.
 build() {
-    bazel build --keep_going "//$run/$1:$name" > "$run/$1.log" 2>&1
+    bazel build --keep_going "//$run/$1:$name" > "$run/$1.all.log" 2>&1
+    local status=$?
+    # Only what the crate's own proof steps print counts: from Bazel's line about a step of this crate to its next line.
+    awk -v crate="//$run/$1:$name" '
+        /^(ERROR|INFO|WARNING|Target|DEBUG): / { inside = (index($0, crate " failed") > 0); next }
+        inside
+    ' "$run/$1.all.log" > "$run/$1.log"
+    return $status
 }
 
 # ask DIRECTION AUTHORITY IMPLEMENTATION: fills $run/DIRECTION.results with lines `KEY STATUS DETAIL`.
@@ -190,10 +227,10 @@ ask() {
     # The implementation has to prove on its own first, so that a failure below is the restated functions' own.
     local alone=$run/$implementation.alone
     if [ ! -f "$alone" ]; then
-        if bazel build --keep_going "//$run/$implementation:$name" > "$run/$implementation.build.log" 2>&1; then
+        if build "$implementation"; then
             echo ok > "$alone"
         else
-            { parse "$run/$implementation.build.log" || true; } | awk -F'\t' '$1 == "goal" || $1 == "limit" { print "its proofs fail at " $2; exit } $1 == "other" { print $2 " at " $3; exit }' > "$alone" || true
+            { parse "$run/$implementation.log" || true; } | awk -F'\t' '$1 == "goal" || $1 == "limit" { print "its proofs fail at " $2; exit } $1 == "other" { print $2 " at " $3; exit }' > "$alone" || true
             [ -s "$alone" ] || echo "it doesn't build" > "$alone"
         fi
     fi
@@ -246,52 +283,67 @@ ask() {
         printf '%s\t%s\n' "$key" "${fate[$key]}" >> "$run/$direction.results"
     done
 
-    # Canaries: a restated function shown only because no call can meet the authority's `requires`, or because the
-    # implementation's `ensures` can't hold, is vacuous.
-    local shown=()
+    # Probes, each answered only by a build that passes: `requires` and `returns` (shown: the function's goals were
+    # shown vacuously) for the shown functions, and `pins` (shown: two calls return the same) for the old-from-new
+    # direction. A probe whose `prove` goal fails with values says the opposite; any other failure says nothing.
+    local shown=() key
     for key in "${!fate[@]}"; do [ "${fate[$key]}" = shown ] && shown+=("$key"); done
-    if ((${#shown[@]})); then
-        lay_out --only "${shown[@]}" --canaries > /dev/null
-        build "$direction" || true
-        parse "$run/$direction.log" > "$run/$direction.canaries"
-        for key in "${shown[@]}"; do
-            local antt
-            for antt in "${!names[@]}"; do [ "${names[$antt]}" = "$key" ] && break; done
-            for which in requires returns; do
-                local canary=${antt}__$which
-                if ! grep -qF "goal"$'\t'"$canary"$'\t' "$run/$direction.canaries"; then
-                    # Not refused, so either it was shown or the build stopped before it.
-                    if grep -q '^other' "$run/$direction.canaries"; then
-                        printf '%s\tvacuity-unchecked\t%s\n' "$key" "$(grep -m1 '^other' "$run/$direction.canaries" | cut -f2-)" >> "$run/$direction.results"
-                    else
-                        printf '%s\tvacuous\t%s\n' "$key" "$which" >> "$run/$direction.results"
-                    fi
+    probe() {
+        local kind=$1 left=("${@:2}") antt failing
+        local -A probe_of=()
+        for antt in "${!names[@]}"; do probe_of[${names[$antt]}]=${antt}__$kind; done
+        while ((${#left[@]})); do
+            # Only the functions that got a probe: a probe with nothing in it would pass.
+            local written=() line
+            while IFS=$'\t' read -r line key; do [ "$line" = written ] && written+=("$key"); done \
+                < <(lay_out --only "${left[@]}" --probe "$kind")
+            left=("${written[@]+"${written[@]}"}")
+            ((${#left[@]})) || return 0
+            lay_out --only "${left[@]}" --probe "$kind" > /dev/null
+            if build "$direction"; then
+                for key in "${left[@]}"; do printf '%s\tproved\t\n' "$key"; done
+                return 0
+            fi
+            parse "$run/$direction.log" > "$run/$direction.$kind.errors"
+            failing=()
+            for key in "${left[@]}"; do
+                if grep -qF $'\t'"${probe_of[$key]}"$'\t' "$run/$direction.$kind.errors"; then
+                    failing+=("$key")
+                    local values=$(awk -F'\t' -v name="${probe_of[$key]}" '$1 == "witness" && $2 == name && $3 == "prove" { print ": at " $4; exit }' "$run/$direction.$kind.errors")
+                    local others=$(awk -F'\t' -v name="${probe_of[$key]}" '$1 == "goal" && $2 == name && $3 != "prove" { print; exit }' "$run/$direction.$kind.errors")
+                    [ -z "$values" ] || [ "$others" ] || printf '%s\trefuted\t%s\n' "$key" "$values"
                 fi
             done
-        done
-    fi
-
-    # Whether the implementation's contract fixes each result: one function calls it twice and asks for equal results.
-    # Shown means fixed, AnTT's values mean open, anything else says nothing.
-    if [ "$direction" = forward ] && ((${#shown[@]})); then
-        lay_out --only "${shown[@]}" --pins > /dev/null
-        build "$direction" || true
-        parse "$run/$direction.log" > "$run/$direction.pinned"
-        local clean=1
-        grep -q '^other' "$run/$direction.pinned" && clean=
-        for key in "${shown[@]}"; do
-            local antt
-            for antt in "${!names[@]}"; do [ "${names[$antt]}" = "$key" ] && break; done
-            # Only the goal `prove` answers the question; any other goal of the probe leaves it open.
-            local values=$(awk -F'\t' -v name="${antt}__pins" '$1 == "witness" && $2 == name && $3 == "prove" { print ": at " $4; exit }' "$run/$direction.pinned")
-            if grep -qF "${antt}__pins" "$run/$direction.pinned"; then
-                if [ "$values" ] && ! awk -F'\t' -v name="${antt}__pins" '$1 == "goal" && $2 == name && $3 != "prove" { found = 1 } END { exit !found }' "$run/$direction.pinned"; then
-                    printf '%s\topen\t%s\n' "$key" "$values" >> "$run/$direction.pins"
-                fi
-            elif [ "$clean" ] && grep -rqE "fn (restated_)?${key##*::}__pins" "$run/$direction/src"; then
-                printf '%s\tfixed\t\n' "$key" >> "$run/$direction.pins"
+            # A failure that names no probe ends the rounds: nothing more is known.
+            if grep -q '^other' "$run/$direction.$kind.errors" || ((${#failing[@]} == 0)); then
+                for key in "${left[@]}"; do
+                    [[ " ${failing[*]} " == *" $key "* ]] || printf '%s\tunchecked\t%s\n' "$key" "$(grep -m1 '^other' "$run/$direction.$kind.errors" | cut -f2-)"
+                done
+                return 0
             fi
+            local next=()
+            for key in "${left[@]}"; do [[ " ${failing[*]} " == *" $key "* ]] || next+=("$key"); done
+            left=("${next[@]+"${next[@]}"}")
         done
+    }
+    if ((${#shown[@]})); then
+        local kind
+        for kind in requires returns; do
+            probe "$kind" "${shown[@]}" | while IFS=$'\t' read -r key verdict detail; do
+                case $verdict in
+                    proved) printf '%s\tvacuous\t%s\n' "$key" "$kind" ;;
+                    unchecked) printf '%s\tvacuity-unchecked\t%s\n' "$key" "$detail" ;;
+                esac
+            done >> "$run/$direction.results"
+        done
+        if [ "$direction" = forward ]; then
+            probe pins "${shown[@]}" | while IFS=$'\t' read -r key verdict detail; do
+                case $verdict in
+                    proved) printf '%s\tfixed\t\n' "$key" ;;
+                    refuted) printf '%s\topen\t%s\n' "$key" "$detail" ;;
+                esac
+            done >> "$run/$direction.pins"
+        fi
     fi
 }
 

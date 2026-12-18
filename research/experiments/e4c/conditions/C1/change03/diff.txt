@@ -1,0 +1,13 @@
+diff --git a/old/src/lib.rt b/new/src/lib.rt
+index d694e2c..225d142 100644
+--- a/old/src/lib.rt
++++ b/new/src/lib.rt
+@@ -65,7 +65,7 @@ impl Counter {
+     }
+ 
+     pub fn get(&self) -> u8
+-        ensures { result ≡ self.now }
++        ensures { (self.now ≤ result) × (result ≤ self.now) }
+     {
+         self.count
+     }

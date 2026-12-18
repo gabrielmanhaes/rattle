@@ -97,6 +97,13 @@ pub struct Module {
     pub ghost_uses: Vec<String>,
     /// The names of its items, so that `restated` takes none of them.
     pub names: Vec<String>,
+    /// The text of everything in it but functions, with the bodies of impls' functions left out: what a header in it
+    /// may read. Its `use` items and modules are apart, below.
+    pub surface: Vec<String>,
+    /// Whether each `use` is public, beside `uses`.
+    pub public_uses: Vec<bool>,
+    /// Its modules, by name, with whether each is public.
+    pub modules: Vec<(String, bool)>,
 }
 
 pub struct Crate {
@@ -105,6 +112,8 @@ pub struct Crate {
     pub specs: Vec<File>,
     /// `proofs/Lib.antt`, if it has one.
     pub proofs: Option<String>,
+    /// Every file of `proofs/`.
+    pub proof_files: Vec<File>,
     /// The root's `#![..]` attributes, as written, apart from the mark.
     pub attributes: Vec<String>,
     pub mark: Option<Mark>,
@@ -117,11 +126,13 @@ pub struct Crate {
 
 impl Crate {
     pub fn read(dir: &str, paths: &[String]) -> Result<Crate, String> {
+        // `lemmas/` is built with `specs/`, and a clause can import from it.
         let mut krate = Crate {
             dir: String::from(dir),
             files: Vec::new(),
             specs: Vec::new(),
             proofs: None,
+            proof_files: Vec::new(),
             attributes: Vec::new(),
             mark: None,
             functions: Vec::new(),
@@ -132,10 +143,13 @@ impl Crate {
         for path in paths {
             let full = format!("{dir}/{path}");
             let text = std::fs::read_to_string(&full).map_err(|error| format!("{full}: {error}"))?;
-            if path.starts_with("specs/") {
+            if path.starts_with("specs/") || path.starts_with("lemmas/") {
                 krate.specs.push(File { path: path.clone(), text });
-            } else if path == "proofs/Lib.antt" {
-                krate.proofs = Some(text);
+            } else if path.starts_with("proofs/") {
+                if path == "proofs/Lib.antt" {
+                    krate.proofs = Some(text.clone());
+                }
+                krate.proof_files.push(File { path: path.clone(), text });
             } else if path.starts_with("src/") && path.ends_with(".rt") {
                 krate.files.push(File { path: path.clone(), text });
             } else if path.starts_with("src/") && path.ends_with(".rs") {
@@ -165,10 +179,41 @@ impl Crate {
     fn read_items(&mut self, items: List<'_, Item<'_>>, module: &str, file: usize, text: &str, end: usize) -> Result<(), String> {
         let mut names = Vec::new();
         let mut uses = Vec::new();
+        let mut public_uses = Vec::new();
         let mut ghost_uses = Vec::new();
+        let mut surface = Vec::new();
+        let mut modules = Vec::new();
         for index in 0..items.len() {
             let item = items.element(index);
             let whole = span_text(text, item.span());
+            let public = !matches!(item.visibility(), Visibility::Private);
+            match item.kind() {
+                ItemKind::Function(_) | ItemKind::Module { .. } | ItemKind::Use(_) => {}
+                ItemKind::Impl(imp) if imp.trait_path().is_some() => {
+                    let members = imp.members();
+                    for member in 0..members.len() {
+                        let member = members.element(member);
+                        if matches!(member.kind(), ItemKind::Const { .. }) && span_text(text, member.span()).contains('(') {
+                            self.unsupported.push(format!("{module}: an associated constant whose value code computes"));
+                        }
+                    }
+                    surface.push(without_bodies(item, members, text))
+                }
+                ItemKind::Impl(imp) => {
+                    let members = imp.members();
+                    for member in 0..members.len() {
+                        let member = members.element(member);
+                        if !matches!(member.kind(), ItemKind::Function(_)) {
+                            surface.push(format!("{} {{ {} }}", impl_header(item, text), span_text(text, member.span()).trim()));
+                        }
+                        if matches!(member.kind(), ItemKind::Const { .. }) && span_text(text, member.span()).contains('(') {
+                            self.unsupported.push(format!("{module}: an associated constant whose value code computes"));
+                        }
+                    }
+                }
+                ItemKind::InnerAttribute(attribute) if module.is_empty() && mark_of(attribute.name().as_str(), "").is_some() => {}
+                _ => surface.push(String::from(whole.trim())),
+            }
             match item.kind() {
                 ItemKind::Function(function) => {
                     names.push(String::from(function.name().as_str()));
@@ -223,20 +268,28 @@ impl Crate {
                 ItemKind::Enum(it) => self.declare(module, "enum", it.name().as_str(), whole, &mut names),
                 ItemKind::Trait(it) => self.declare(module, "trait", it.name().as_str(), whole, &mut names),
                 ItemKind::TypeAlias { name, .. } => self.declare(module, "type", name.as_str(), whole, &mut names),
-                ItemKind::Const { name, .. } => self.declare(module, "const", name.as_str(), whole, &mut names),
-                ItemKind::Static { name, .. } => self.declare(module, "static", name.as_str(), whole, &mut names),
+                ItemKind::Const { name, .. } | ItemKind::Static { name, .. } => {
+                    // A value that code computes can change with a body, under the same text.
+                    if whole.contains('(') {
+                        self.unsupported.push(format!("{module}: `{}`, whose value a call or an expression computes", name.as_str()));
+                    }
+                    self.declare(module, "const", name.as_str(), whole, &mut names)
+                }
                 ItemKind::Ghost { name, .. } => self.declare(module, "ghost", name.as_str(), whole, &mut names),
                 ItemKind::MacroRules { name, .. } => self.declare(module, "macro_rules", name.as_str(), whole, &mut names),
                 ItemKind::Macro { path, .. } => {
                     let called = String::from(span_text(text, path.span()).trim());
                     if called.ends_with("thread_local") {
                         self.unsupported.push(format!("{module}: a thread local, whose use a total contract reads from bodies"));
+                    } else {
+                        self.unsupported.push(format!("{module}: a call of `{called}!` among its items, which may write functions that this tool doesn't see"));
                     }
                     let key = format!("{module}: {}", whole.trim());
                     self.declared.push(Declared { key, names: Vec::new(), text: String::from(whole.trim()), is_type: false });
                 }
                 ItemKind::Module { name, items: inner } => {
                     names.push(String::from(name.as_str()));
+                    modules.push((String::from(name.as_str()), public));
                     if let Some(inner) = inner {
                         let path = join(module, name.as_str());
                         let close = (item.span().start() + item.span().len()) as usize - 1;
@@ -251,10 +304,14 @@ impl Crate {
                     imported_names(import, &mut brought);
                     names.extend(brought.iter().cloned());
                     uses.push((String::from(whole.trim()), brought));
+                    public_uses.push(public);
                 }
                 ItemKind::GhostUse(_) => ghost_uses.push(String::from(whole.trim())),
                 ItemKind::InnerAttribute(attribute) => {
                     let written = String::from(whole.trim());
+                    if attribute.name().as_str() == "dialect" {
+                        self.unsupported.push(format!("{module}: {written}, whose functions may be unconfined without a mark"));
+                    }
                     let mark = mark_of(attribute.name().as_str(), &written);
                     if module.is_empty() {
                         match mark {
@@ -269,7 +326,17 @@ impl Crate {
                 ItemKind::Broken => return Err(format!("{module}: an item that doesn't parse")),
             }
         }
-        self.modules.push(Module { path: String::from(module), file, end, uses, ghost_uses, names });
+        self.modules.push(Module {
+            path: String::from(module),
+            file,
+            end,
+            uses,
+            ghost_uses,
+            names,
+            surface,
+            public_uses,
+            modules,
+        });
         Ok(())
     }
 

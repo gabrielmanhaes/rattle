@@ -1,0 +1,6 @@
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "c",
+    deps = ["//tools/follows/tests/attacks/evidence_unconf/new:x"],
+)

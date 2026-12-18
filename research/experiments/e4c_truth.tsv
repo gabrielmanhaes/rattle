@@ -1,0 +1,9 @@
+id	breaking	function	what
+T1	no	clamp	requires respelled: low ≤ high as ¬ (high < low)
+T2	no	larger	ensures respelled: larger as bounds and a choice (equivalent)
+T3	yes	larger	like T2 but without y ≤ result
+T4	yes	clamp	kept: ≤ became < at both bounds
+T5	no	halve	value / 2 as bounds on 2·new (equivalent on ℕ)
+T6	no	Counter::bump	< 255 as ≤ 254; old + 1 as 1 + old
+T7	no	Counter::get	≡ as two ≤
+T8	yes	halve	like T5 but + 2: allows rounding wrong

@@ -1,0 +1,8 @@
+larger: REFUSED
+clamp: REFUSED
+capped: REFUSED
+halve: REFUSED
+Counter::new: REFUSED
+Counter::bump: REFUSED
+Counter::get: REFUSED
+exit 1

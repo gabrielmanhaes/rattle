@@ -1,0 +1,20 @@
+follows: old -> new
+
+Accounted for:
+  the methods of traits and of their impls aren't compared: their clauses are the trait's, which the items above cover
+
+Public functions of the old crate:
+  larger: each follows from the other
+      the new contract fixes the result: two calls with the same arguments return the same
+  clamp: each follows from the other
+      the new contract leaves the result open: two calls may return different results: at `known.clamp-first.result` = `1`, `known.clamp-second.result` = `0`, `known.args.high` = `1`, `known.args.value` = `2`, `known.args.low` = `0`
+  capped: each follows from the other
+      the new contract leaves the result open: two calls may return different results: at `known.capped-first.result` = `1`, `known.capped-second.result` = `0`, `known.args.value` = `0`
+  halve: each follows from the other
+  Counter::new: each follows from the other
+      the new contract fixes the result: two calls with the same arguments return the same
+  Counter::bump: each follows from the other
+  Counter::get: each follows from the other
+      the new contract fixes the result: two calls with the same arguments return the same
+
+Every old contract follows from the new one, as far as the restated clauses say.

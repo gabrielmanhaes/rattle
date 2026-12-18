@@ -147,7 +147,8 @@ edit new src/lib.rt 'pub struct Counter {
 edit new src/lib.rt 'ghost Counter = { λ count. count };' 'ghost Counter = { λ count _. count };'
 edit new src/lib.rt 'Counter { count: 0 }' 'Counter { count: 0, spare: 0 }'
 expect Counter::get "REFUSED"
-expect larger "each follows from the other"
+# Since the gate became default deny (after adversarial review), any differing item refuses every function.
+expect larger "REFUSED"
 expect exit 1
 run
 
@@ -155,7 +156,7 @@ run
 case_ changed_constant
 edit new src/lib.rt 'pub const LIMIT: u8 = 200;' 'pub const LIMIT: u8 = 250;'
 expect capped "REFUSED"
-expect larger "each follows from the other"
+expect larger "REFUSED"
 expect exit 1
 run
 
@@ -193,7 +194,7 @@ run
 case_ new_axiom
 edit new BUILD.bazel 'name = "base",' 'name = "base",
     axioms = ["Prim.Axiom.lem"],'
-expect '*' "what the BUILD files let proofs assume differs"
+expect '*' "what the crates' rules let proofs assume differs"
 expect exit 1
 run
 

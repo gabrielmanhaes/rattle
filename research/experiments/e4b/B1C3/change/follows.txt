@@ -1,0 +1,10 @@
+follows: old -> new
+
+Accounted for:
+  the crates depend on other crates; a clause that cites one the implementation lacks doesn't build
+
+Public functions of the old crate:
+  deflate: each follows from the other
+  inflate: each follows from the other
+
+Every old contract follows from the new one, as far as the restated clauses say.

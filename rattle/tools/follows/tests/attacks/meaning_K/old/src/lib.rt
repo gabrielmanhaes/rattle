@@ -1,0 +1,14 @@
+#![targets("x86_64-linux")]
+#![total]
+
+#[derive(Drop)]
+pub struct Pair {
+    pub a: u8,
+    pub b: u8,
+}
+
+pub fn keep(p: Pair) -> Pair
+    ensures { result ≡ p }
+{
+    p
+}

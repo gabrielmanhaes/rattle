@@ -42,22 +42,29 @@ unknown.
 
 ## What it refuses
 
-The old header is read in the new crate, so whatever it reads there has to mean what it meant in the old crate.
+The old header is read in the new crate, so whatever it reads there has to mean what it meant in the old crate. So the
+two crates may differ only in their functions, their proofs, and their private modules that hold just functions.
 
-- The two crates' `specs/` have to have the same bytes.
-- A type, model, trait, impl of a trait, constant, static, alias or macro of the old crate that differs, or that the
-  new crate lacks, refuses each function whose header names it, or names an item that names it, and so on. A constant
-  that calls a function of the crate refuses those that name it, since a body may change its value.
+- Their `specs/` and `lemmas/` have to have the same bytes.
+- In each module, everything but functions has to be the same: types, models, traits and their impls (but for their
+  functions' bodies), constants, statics, aliases, `use` items, `ghost` imports, attributes and modules. The new crate
+  may add a private `use` that brings no name that a header writes, and a private module that holds only functions.
 - Each restated function states the old crate's mark, such as `#![total]`, as its own.
-- The BUILD files have to allow the same assumptions: `axioms`, `logic`, `proved`, `unproved` and foreign code. A crate
-  that skips proofs isn't asked. For a git revision, the crates below, the logic and the compiler have to be the same.
-- This version refuses `specs/Allows.antt`, thread locals, a returned `impl Trait`, `async`, `unsafe` and `asm`
-  functions, starred and IO clauses, ghost parameters, `spec` clauses, generic impls, and parameters that are patterns.
-  It doesn't compare the methods of traits, whose clauses are the trait's.
+- Their rules, as Bazel reads them, have to allow the same assumptions, with the root at `src/lib.rt` and no other rule
+  in the package. A crate that skips proofs, assumes foreign code or lists axioms isn't asked, nor is one that depends
+  on such a crate outside the library. Two dependencies with one crate name have to be one crate. For a git revision,
+  the crates below, the logic and the compiler have to be the same.
+- The new crate's proofs may not name `restated`, where the restated functions' answers would stand.
+- This version refuses `specs/Allows.antt`, macro calls among items (which may write functions), the Rust dialect,
+  thread locals, constants that code computes, a returned `impl Trait`, `async`, `unsafe` and `asm` functions, starred
+  and IO clauses, ghost parameters, `spec` clauses, generic impls, and parameters that are patterns. It doesn't compare
+  the methods of traits, whose clauses are the trait's.
 
 ## Known limits
 
 - A weak contract follows from much. Every contract allows running out of stack, and of heap unless a limit bans it.
+- A caller can be proved against the new contract, but its proof as written may not check: a proof by hand can depend
+  on how a clause is written, as zlib's `zip` does on `Inflates`. The restated function itself is such a proof.
 - It covers direct calls. A function passed by name as a closure, or called through a pointer or a `dyn`, reads its
   clauses as bare predicates, which the restated function's goals may not match.
 - Values that refute a goal ignore type invariants that the clauses don't state.

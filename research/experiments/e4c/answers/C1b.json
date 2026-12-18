@@ -1,0 +1,10 @@
+[
+{"change":"change01","breaking":true,"functions":["halve"],"confidence":95,"reason":"The new bound allows value.new to be one less than value.old/2. For example, value.old=2 and value.new=0 satisfies 0≤2≤2, but the old contract requires value.new=1."},
+{"change":"change02","breaking":false,"functions":["clamp"],"confidence":97,"reason":"¬(high<low) is the same as low≤high on ℕ, so the precondition is unchanged."},
+{"change":"change03","breaking":false,"functions":["Counter::get"],"confidence":97,"reason":"self.now≤result together with result≤self.now is the same as result=self.now, because ≤ is antisymmetric."},
+{"change":"change04","breaking":false,"functions":["halve"],"confidence":95,"reason":"2n≤o≤2n+1 holds exactly when n=o/2 with rounding down, so the contract is equivalent."},
+{"change":"change05","breaking":true,"functions":["clamp"],"confidence":95,"reason":"The kept guarantee no longer covers values at the bounds. With value=0, low=0, high=5 the new contract allows result=3, while the old one requires result=0."},
+{"change":"change06","breaking":false,"functions":["Counter::bump"],"confidence":97,"reason":"old<255 is the same as old≤254 on ℕ, and 1+old equals old+1."},
+{"change":"change07","breaking":true,"functions":["larger"],"confidence":95,"reason":"The y≤result bound is gone. For x=1, y=5 the new contract allows result=1, but the old one requires 5."},
+{"change":"change08","breaking":false,"functions":["larger"],"confidence":95,"reason":"A result that is at least x and y and equal to one of them must be their maximum, which is what specs.larger x y returns."}
+]

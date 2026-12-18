@@ -1,0 +1,7 @@
+#![targets("x86_64-linux")]
+
+pub fn use_it() -> u8
+    ensures { result ≡ 3 }
+{
+    x::same(3)
+}

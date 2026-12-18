@@ -1,0 +1,10 @@
+[
+{"change":"change01","breaking":true,"functions":["halve"],"confidence":96,"reason":"2·new ≤ old ≤ 2·new+2 admits two results when old is even: value.old=2 allows value.new=0 (0 ≤ 2 ≤ 2), whereas the old contract forces value.new = 1."},
+{"change":"change02","breaking":false,"functions":["clamp"],"confidence":97,"reason":"On ℕ, ¬(high < low) is equivalent to low ≤ high, so the precondition is the same."},
+{"change":"change03","breaking":false,"functions":["Counter::get"],"confidence":97,"reason":"self.now ≤ result and result ≤ self.now together give result = self.now (antisymmetry), so the postcondition is equivalent."},
+{"change":"change04","breaking":false,"functions":["halve"],"confidence":95,"reason":"2·new ≤ old ≤ 2·new+1 holds exactly when new = old / 2 (rounded down), so the postcondition is equivalent."},
+{"change":"change05","breaking":true,"functions":["clamp"],"confidence":95,"reason":"The kept clause now covers only strict inequalities, so it promises less: value=0, low=0, high=10 lets result=3 under the new contract, while the old one forces result=0."},
+{"change":"change06","breaking":false,"functions":["Counter::bump"],"confidence":97,"reason":"self.old ≤ 254 is equivalent to self.old < 255 on ℕ, and 1 + self.old = self.old + 1, so the contract is unchanged."},
+{"change":"change07","breaking":true,"functions":["larger"],"confidence":96,"reason":"The y ≤ result bound is gone: x=3, y=5 lets result=3 under the new contract (3 ≤ 3 and result = x), while the old one requires result = 5."},
+{"change":"change08","breaking":false,"functions":["larger"],"confidence":96,"reason":"A result that is ≥ x, ≥ y and equal to one of them is exactly the maximum, so the postcondition is equivalent to result ≡ specs.larger x y."}
+]

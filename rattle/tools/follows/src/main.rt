@@ -11,8 +11,9 @@
 //!
 //! It prints one line for each function of the authority, and one for each difference in what the contracts may read.
 //!
-//! `--only KEY..` restates just those functions, as `m::f` or `m::Pile::push`. `--canaries` writes, in place of each
-//! restated function, two whose only goal is `⊥`, which show when that function's goals would be shown vacuously.
+//! `--only KEY..` restates just those functions, as `m::f` or `m::Pile::push`. `--probe` writes, in place of each
+//! restated function, one that asks something else: `requires` and `returns` ask for `⊥`, which shows that the
+//! function's goals would be shown vacuously; `pins` asks whether two calls with the same arguments return the same.
 
 #![targets("x86_64-linux")]
 #![dialect(Rust)]
@@ -34,7 +35,7 @@ fn main() -> ExitCode {
 }
 
 const USAGE: &str =
-    "usage: follows restate --authority DIR FILE.. --implementation DIR FILE.. --into DIR [--only KEY..] [--canaries]";
+    "usage: follows restate --authority DIR FILE.. --implementation DIR FILE.. --into DIR [--only KEY..] [--probe requires|returns|pins]";
 
 fn run(arguments: &[String]) -> Result<(), String> {
     if arguments.first().map(|it| it.as_str()) != Some("restate") {
@@ -49,12 +50,14 @@ fn run(arguments: &[String]) -> Result<(), String> {
     while index < arguments.len() {
         let flag = arguments[index].as_str();
         index += 1;
-        if flag == "--canaries" {
-            mode = restate::Mode::Canaries;
-            continue;
-        }
-        if flag == "--pins" {
-            mode = restate::Mode::Pins;
+        if flag == "--probe" {
+            mode = match arguments.get(index).map(|it| it.as_str()) {
+                Some("requires") => restate::Mode::Requires,
+                Some("returns") => restate::Mode::Returns,
+                Some("pins") => restate::Mode::Pins,
+                _ => return Err(String::from(USAGE)),
+            };
+            index += 1;
             continue;
         }
         if flag == "--only" {
@@ -100,7 +103,10 @@ fn run(arguments: &[String]) -> Result<(), String> {
     let authority = inventory::Crate::read(&authority_dir, &authority_files)?;
     let implementation = inventory::Crate::read(&implementation_dir, &implementation_files)?;
     let plan = restate::plan(&authority, &implementation);
-    restate::write(&plan, &authority, &implementation, &into, mode, &only)?;
+    let written = restate::write(&plan, &authority, &implementation, &into, mode, &only)?;
     print!("{}", plan.report());
+    for key in written {
+        println!("written\t{key}");
+    }
     Ok(())
 }

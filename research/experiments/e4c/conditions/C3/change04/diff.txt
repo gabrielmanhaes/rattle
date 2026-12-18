@@ -1,0 +1,13 @@
+diff --git a/old/src/lib.rt b/new/src/lib.rt
+index d694e2c..c058db5 100644
+--- a/old/src/lib.rt
++++ b/new/src/lib.rt
+@@ -35,7 +35,7 @@ pub fn capped(value: u8) -> u8
+ }
+ 
+ pub fn halve(value: &mut u8)
+-    ensures { value.new ≡ value.old / 2 }
++    ensures { (value.new + value.new ≤ value.old) × (value.old ≤ value.new + value.new + 1) }
+ {
+     *value = *value / 2;
+ }

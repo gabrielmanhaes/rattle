@@ -1,0 +1,13 @@
+diff --git a/old/src/lib.rt b/new/src/lib.rt
+index d694e2c..1483b82 100644
+--- a/old/src/lib.rt
++++ b/new/src/lib.rt
+@@ -9,7 +9,7 @@
+ pub const LIMIT: u8 = 200;
+ 
+ pub fn larger(x: u8, y: u8) -> u8
+-    ensures { result ≡ specs.larger x y }
++    ensures { (x ≤ result) × (y ≤ result) × ((result ≡ x) ⊎ (result ≡ y)) }
+ {
+     if x < y { y } else { x }
+ }

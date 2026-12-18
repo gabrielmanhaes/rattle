@@ -1,0 +1,12 @@
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod m {
+    #![dialect(Rust)]
+
+    pub fn id<T>(x: T) -> T
+        ensures { result ≡ x }
+    {
+        x
+    }
+}

@@ -1,0 +1,12 @@
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from Rattle.x.specs use big as bound };
+
+pub mod m {
+    pub fn f(x: u8) -> u8
+        ensures { result ≤ bound }
+    {
+        if x < 200 { x } else { 200 }
+    }
+}

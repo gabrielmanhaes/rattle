@@ -1,0 +1,10 @@
+[
+{"change":"change01","breaking":true,"functions":["halve"],"confidence":97,"reason":"The new bound allows 2*new+2 ≥ old, which is looser than old/2. For value.old=2, the new contract allows value.new=0 (0≤2 and 2≤2), but the old contract required 1."},
+{"change":"change02","breaking":false,"functions":["clamp"],"confidence":98,"reason":"On naturals, ¬(high<low) means exactly low≤high, so the requires is unchanged."},
+{"change":"change03","breaking":false,"functions":["Counter::get"],"confidence":98,"reason":"now≤result and result≤now together mean result≡now (antisymmetry), so the ensures is unchanged."},
+{"change":"change04","breaking":false,"functions":["halve"],"confidence":96,"reason":"2n≤old≤2n+1 holds for exactly one n, which is old/2 rounded down, so the ensures is unchanged."},
+{"change":"change05","breaking":true,"functions":["clamp"],"confidence":97,"reason":"The kept clause now only applies when value lies strictly between low and high, so it promises less. With value=0, low=0, high=1, the new contract allows result=1, while the old one required result=0."},
+{"change":"change06","breaking":false,"functions":["Counter::bump"],"confidence":98,"reason":"On naturals, <255 means ≤254, and 1+old equals old+1, so the contract is unchanged."},
+{"change":"change07","breaking":true,"functions":["larger"],"confidence":97,"reason":"The new ensures drops the y≤result bound. With x=0, y=1, the new contract allows result=0 (0≥x and equal to x), while the old one required 1."},
+{"change":"change08","breaking":false,"functions":["larger"],"confidence":96,"reason":"A result that is at least both x and y and equal to one of them is exactly the maximum, so the ensures is unchanged."}
+]
