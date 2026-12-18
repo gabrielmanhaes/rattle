@@ -1,0 +1,25 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- What searching a sorted list of numbers means.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use List, Some
+from native.List use get_elem?
+from std.Path use ◌≡◌
+
+-- Each item is at most every later one.
+abbrev pub IsSorted : List ℕ → Type 0
+IsSorted items = (i j x y : ℕ) → i ≤ j → get_elem? items i ≡ Some x → get_elem? items j ≡ Some y → x ≤ y
+
+-- Every item before position `at` is below `key`.
+abbrev pub AllBelow : List ℕ → ℕ → ℕ → Type 0
+AllBelow items key at = (i x : ℕ) → i < at → get_elem? items i ≡ Some x → x < key
+
+-- No item from position `at` on is below `key`.
+abbrev pub NoneBelow : List ℕ → ℕ → ℕ → Type 0
+NoneBelow items key at = (i x : ℕ) → at ≤ i → get_elem? items i ≡ Some x → key ≤ x
+
+-- `key` is among the items.
+abbrev pub Has : List ℕ → ℕ → Type 0
+Has items key = (i : ℕ) × (get_elem? items i ≡ Some key)
