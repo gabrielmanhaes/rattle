@@ -288,13 +288,14 @@ while IFS=$'\t' read -r kind key place mark repeat support signature calls; do
             *returns*) lines+=("  NO RESULT: no implementation can return under the contract, so any that never returns meets it (proved)"); j_vacuous=returns ;;
         esac
         pins=$(awk -F'\t' -v key="$key" '$1 == key { print $2 "\t" $3; exit }' "$run/forward.pins" 2> /dev/null || true)
+        unfixed=
         [ -z "$j_vacuous" ] || pins=vacuous
         case ${pins%%$'\t'*} in
             vacuous) j_result=vacuous ;;
             fixed) lines+=("  Result: fixed by the contract: two calls with the same arguments return the same (proved)"); j_result=fixed ;;
             open) lines+=("  Result: not fixed: AnTT's values meet the contract with two results${pins#*$'\t'}"); j_result=open-values ;;
             *) [ "$status" = shown ] || lines+=("  not asked: ${status:-the crate does not prove on its own}")
-               if [ "$repeat" = repeatable ]; then lines+=("  Result: not shown to be fixed: the proof that two calls return the same failed, without values")
+               if [ "$repeat" = repeatable ]; then unfixed=${#lines[@]}; lines+=("  Result: not shown to be fixed: the proof that two calls return the same failed, without values")
                else lines+=("  Result: not asked whether the contract fixes it (the probe calls it twice, which needs each argument to be a number or a shared reference)"); fi ;;
         esac
         if [ "$support" != yes ]; then
@@ -314,6 +315,8 @@ while IFS=$'\t' read -r kind key place mark repeat support signature calls; do
             failures=()
             if ((shown_others)); then
                 [ "$j_result" = fixed ] || j_result=open
+                # Verified alternatives answer what the pins probe couldn't: one Result line, not two.
+                [ -z "$unfixed" ] || unset 'lines[unfixed]'
                 lines+=("  Result: OPEN: other verified implementations differ from this one; $shown_others of $tried tried were proved against this contract:")
             elif ((ran)); then
                 lines+=("  Other verified implementations: none of the $tried tried proved")
