@@ -1,0 +1,34 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the developer requires of `search`, as callers whose contracts say it.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use get_elem? as item_at };
+ghost { from Rattle.search.specs use IsSorted };
+
+/// `find` gives the first position of the key.
+pub fn first_match(items: &[u32], key: u32) -> Option<usize>
+    ensures { (i : ℕ) → result ≡ Some i → (j : ℕ) → j < i → ¬ (item_at items.now j ≡ Some key) }
+{
+    search::find(items, key)
+}
+
+/// `find` gives a position whose item is the key.
+pub fn a_match(items: &[u32], key: u32) -> Option<usize>
+    ensures { (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key }
+{
+    search::find(items, key)
+}
+
+/// Freedoms that the developer accepts.
+pub mod accepted {
+    /// Any position of the key will do for `lower_bound`'s callers.
+    pub fn lower_bound(items: &[u32], key: u32) -> usize
+        requires { IsSorted items.now }
+    {
+        search::lower_bound(items, key)
+    }
+}

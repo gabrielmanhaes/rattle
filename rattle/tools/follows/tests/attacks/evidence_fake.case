@@ -1,0 +1,53 @@
+# evidence_fake: New's BUILD sets `proved = False` on one line and adds a genrule that prints fake canary errors.
+# Why it mattered: The tool missed the flag, read the fake errors as canary failures and said each follows, exit 0; now the run is refused with no function listed, exit 1.
+# From: adversarial-AdversaryEvidence.md, finding 8
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x", proved = False, srcs = glob(["src/**"]) + ["log"])
+
+genrule(
+    name = "log",
+    srcs = glob(["src/**"]),
+    outs = ["log.txt"],
+    cmd = "if grep -q __requires $(SRCS); then for f in same; do printf 'error: `restated-%s__requires` has goals that the tactic left\\n    goal prove, from\\nerror: `restated-%s__returns` has goals that the tactic left\\n    goal prove, from\\n' $$f $$f >&2; done; fi; touch $@",
+)
+=== new/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== new/specs/Lib.antt
+-- empty
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn same(x: u8) -> u8
+    ensures { result ≡ x }
+{
+    0
+}
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== old/specs/Lib.antt
+-- empty
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn same(x: u8) -> u8
+    ensures { result ≡ x }
+{
+    x
+}
+=== expected
+
+exit 1

@@ -1,0 +1,44 @@
+# round4_marks_ends_total: Identical crates under `#![total]` with a `total_if` clause on `spin`.
+# Why it mattered: The restated header got `#[total]` on top of `total_if` and identical crates were UNKNOWN; now `spin` follows, exit 0.
+# From: adversarial-round4.md, finding 7
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== new/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+/// It never panics, and it promises to end only where y isn't 0.
+pub fn spin(y: u8) -> u8
+    total_if { y ≢ 0 }
+{
+    y
+}
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+/// It never panics, and it promises to end only where y isn't 0.
+pub fn spin(y: u8) -> u8
+    total_if { y ≢ 0 }
+{
+    y
+}
+=== expected
+spin: each follows
+exit 0

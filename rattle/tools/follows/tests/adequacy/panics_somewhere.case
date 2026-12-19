@@ -1,0 +1,31 @@
+# panics_somewhere: a partial function that panics at 0. Its case panics alone; the other inputs still run, and the
+# report says where it panics.
+=== run
+//build/follows/adequacy-tests/panics_somewhere/crate:x
+=== crate/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== crate/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub ruleset default_tactic = (auto)
+=== crate/src/lib.rt
+#![targets("x86_64-linux")]
+
+#[partial]
+pub fn predecessor(x: u8) -> u8
+    ensures { result + 1 ≡ x }
+{
+    if x == 0 {
+        panic!("no predecessor");
+    }
+    x - 1
+}
+=== expected
++ Observed: this implementation panics at (0)
++ Ran at 4 of 5 inputs
++ nothing rules out a panic

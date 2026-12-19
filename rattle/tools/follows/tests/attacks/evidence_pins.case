@@ -1,0 +1,63 @@
+# evidence_pins: Two functions named `get` live in different modules; the root one takes `&mut` and has no pins probe.
+# Why it mattered: The pins check matched on the last path segment and claimed "fixes the result" for the root `get`; now both report each follows, exit 0.
+# From: adversarial-AdversaryEvidence.md, finding 10
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== new/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== new/specs/Lib.antt
+-- empty
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn get(x: &mut u8) -> u8
+    ensures { result ≤ x.old }
+{
+    0
+}
+
+pub mod m {
+    pub fn get(x: u8) -> u8
+        ensures { result ≡ x }
+    {
+        x
+    }
+}
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== old/specs/Lib.antt
+-- empty
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn get(x: &mut u8) -> u8
+    ensures { result ≤ x.old }
+{
+    0
+}
+
+pub mod m {
+    pub fn get(x: u8) -> u8
+        ensures { result ≡ x }
+    {
+        x
+    }
+}
+=== expected
+get: each follows
+m::get: each follows
+exit 0

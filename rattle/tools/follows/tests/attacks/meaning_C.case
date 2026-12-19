@@ -1,0 +1,84 @@
+# meaning_C: `LIMIT = h()` with `use self::helper as h`, and new's `helper` returns 250 instead of 200.
+# Why it mattered: The alias hid the call from the computed-constant check and `capped` was said to follow, exit 0; now `capped` is UNKNOWN, exit 1.
+# From: adversarial-AdversaryMeaning.md, finding C
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== new/proofs/Lib.antt
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== new/specs/Lib.antt
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use ℕ
+from native.Bool use ltb
+from std.Bool use cond
+
+abbrev pub larger : ℕ → ℕ → ℕ
+larger x y = cond (ltb x y) y x
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+use self::helper as h;
+
+const fn helper() -> u8 {
+    250
+}
+
+pub const LIMIT: u8 = h();
+
+pub fn capped(value: u8) -> u8
+    ensures { result ≤ types.LIMIT }
+{
+    if value > LIMIT { LIMIT } else { value }
+}
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/proofs/Lib.antt
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== old/specs/Lib.antt
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use ℕ
+from native.Bool use ltb
+from std.Bool use cond
+
+abbrev pub larger : ℕ → ℕ → ℕ
+larger x y = cond (ltb x y) y x
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+use self::helper as h;
+
+const fn helper() -> u8 {
+    200
+}
+
+pub const LIMIT: u8 = h();
+
+pub fn capped(value: u8) -> u8
+    ensures { result ≤ types.LIMIT }
+{
+    if value > LIMIT { LIMIT } else { value }
+}
+=== expected
+capped: UNKNOWN
+exit 1

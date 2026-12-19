@@ -1,0 +1,26 @@
+# no_caller: a requires that no input meets, by an off-by-one.
+=== run
+//build/follows/adequacy-tests/no_caller/crate:x
+=== crate/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== crate/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub ruleset default_tactic = (auto)
+=== crate/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn inside(x: u8, lo: u8) -> u8
+    requires { lo < x × x < lo + 1 }
+    ensures { result ≡ x }
+{
+    x
+}
+=== expected
++ NO CALLER

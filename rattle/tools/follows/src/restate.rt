@@ -144,7 +144,8 @@ fn antt_name(function: &Function_, implementation: &Crate) -> String {
 
 /// The mark to write before a restated function, so that it says what the authority's crate made it say.
 fn marks_for(function: &Function_, authority: &Crate, implementation: &Crate) -> &'static str {
-    if function.mark.is_some() {
+    // A `total_if` or `panics_only_if` clause takes the place of the crate's mark, and a mark beside it is refused.
+    if function.mark.is_some() || function.says_when_it_ends {
         return "";
     }
     match authority.mark {

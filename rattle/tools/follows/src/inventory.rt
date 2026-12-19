@@ -48,6 +48,15 @@ pub struct Function_ {
     pub after_name: String,
     /// Its `requires` clauses, as written, each with its keyword.
     pub preconditions: Vec<String>,
+    /// What its `ensures` clauses say, each without its keyword and braces.
+    pub postconditions: Vec<String>,
+    /// Each parameter's name and type, as written with white space squeezed; a receiver is `self` with `&self`,
+    /// `&mut self` or `self`.
+    pub parameters: Vec<(String, String)>,
+    /// The result's type, squeezed, or empty.
+    pub result: String,
+    /// Whether it has a `total_if` or `panics_only_if` clause, which takes the place of a mark.
+    pub says_when_it_ends: bool,
     /// What a call passes: each parameter's name, with `self` first for a method that has it.
     pub arguments: Vec<String>,
     /// Whether calling it twice with the same arguments is possible and leaves them as they were: each parameter is a
@@ -61,6 +70,22 @@ pub struct Function_ {
 }
 
 impl Function_ {
+    /// `m::Pile::push` as code names it from outside the crate `krate`: `krate::m::Pile::push`.
+    pub fn path_from(&self, krate: &str, name: &str) -> String {
+        let mut path = String::from(krate);
+        if !self.module.is_empty() {
+            path.push_str("::");
+            path.push_str(&self.module);
+        }
+        if let Some(owner) = &self.owner {
+            path.push_str("::");
+            path.push_str(owner);
+        }
+        path.push_str("::");
+        path.push_str(name);
+        path
+    }
+
     pub fn key(&self) -> String {
         let mut key = self.module.clone();
         if let Some(owner) = &self.owner {
@@ -214,6 +239,13 @@ impl Crate {
     pub fn function(&self, key: &str) -> Option<&Function_> {
         self.functions.iter().find(|it| it.key() == key)
     }
+
+    /// Where a function's item starts, as `src/lib.rt:12`.
+    pub fn place(&self, function: &Function_) -> String {
+        let text = &self.files[function.file].text;
+        let line = text[..function.start].matches('\n').count() + 1;
+        format!("{}:{line}", self.files[function.file].path)
+    }
 }
 
 fn read_function(
@@ -268,6 +300,8 @@ fn read_function(
     let clauses_start = if clauses.len() > 0 { clauses.element(0).keyword().span().start() as usize } else { header_end };
     let after_name = String::from(text[name_end..clauses_start].trim_end());
     let mut preconditions = Vec::new();
+    let mut postconditions = Vec::new();
+    let mut says_when_it_ends = false;
     for index in 0..clauses.len() {
         let clause = clauses.element(index);
         let keyword = clause.keyword().as_str();
@@ -275,6 +309,10 @@ fn read_function(
             let name = clause.name().map(|it| format!(" {}", it.as_str())).unwrap_or_default();
             preconditions.push(format!("requires{name} {{ {} }}", clause.text().as_str()));
         }
+        if keyword == "ensures" {
+            postconditions.push(String::from(clause.text().as_str().trim()));
+        }
+        says_when_it_ends |= keyword == "total_if" || keyword == "panics_only_if";
         if clause.has_star() {
             refuse("it has a starred clause");
         } else if clause.name().map(|it| it.as_str()) == Some("io") {
@@ -285,6 +323,7 @@ fn read_function(
     }
 
     let mut arguments = Vec::new();
+    let mut typed = Vec::new();
     let mut repeatable = true;
     // The generics are what comes before the parameters' `(`.
     let mut signature = match after_name.find('(') {
@@ -298,15 +337,18 @@ fn read_function(
             Parameter::Receiver { access, .. } => {
                 repeatable &= !access.is_mutable() && !access.is_pinned();
                 arguments.push(String::from("self"));
+                typed.push((String::from("self"), String::from(if access.is_mutable() { "&mut self" } else { "&self" })));
                 signature.push_str("self");
             }
             Parameter::Pattern { pattern, ty } => {
-                match simple_name(pattern, text) {
-                    Some(name) => arguments.push(name),
+                let bound = simple_name(pattern, text);
+                match &bound {
+                    Some(name) => arguments.push(name.clone()),
                     None => refuse("a parameter is a pattern"),
                 }
                 if let Some(ty) = ty {
                     let written = squeeze(span_text(text, ty.span()));
+                    typed.push((bound.unwrap_or_default(), written.clone()));
                     let number = ["u8", "u16", "u32", "u64", "usize", "i8", "i16", "i32", "i64", "isize", "bool", "char"]
                         .contains(&written.as_str());
                     repeatable &= number || (written.starts_with('&') && !written.starts_with("&mut") && !written.starts_with("& mut"));
@@ -330,6 +372,10 @@ fn read_function(
     if rest_start < clauses_start {
         signature.push_str(&squeeze(&text[rest_start..clauses_start]));
     }
+    let result = match function.result() {
+        Some(result) => squeeze(span_text(text, result.span())),
+        None => String::new(),
+    };
 
     let written = item.attributes();
     let mut mark = None;
@@ -366,6 +412,10 @@ fn read_function(
         name_at,
         after_name,
         preconditions,
+        postconditions,
+        parameters: typed,
+        result,
+        says_when_it_ends,
         arguments,
         repeatable,
         signature,

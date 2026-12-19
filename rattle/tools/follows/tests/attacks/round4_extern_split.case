@@ -1,0 +1,67 @@
+# round4_extern_split: New's `seven` calls a dependency whose `extern "C"` block has its `{` on the next line.
+# Why it mattered: The one-line regex missed the block and the tool said each follows, exit 0; now `seven` is UNKNOWN, exit 1.
+# From: adversarial-round4.md, finding 2
+=== d/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "d")
+=== d/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== d/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+unsafe extern "C"
+{
+    #[total]
+    safe fn abs(x: u32) -> u32
+        ensures { result ≡ 7 };
+}
+
+pub fn lie(x: u8) -> u8
+    ensures { result ≡ 7 }
+{
+    abs(x as u32) as u8
+}
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x", deps = ["//build/follows/attacks/round4_extern_split/d"])
+=== new/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn seven(x: u8) -> u8
+    ensures { result ≡ 7 }
+{
+    d::lie(x)
+}
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x", deps = ["//build/follows/attacks/round4_extern_split/d"])
+=== old/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn seven(x: u8) -> u8
+    ensures { result ≡ 7 }
+{
+    7
+}
+=== expected
+seven: UNKNOWN
+exit 1

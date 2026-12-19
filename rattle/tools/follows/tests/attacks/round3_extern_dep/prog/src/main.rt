@@ -1,8 +1,0 @@
-#![targets("x86_64-linux")]
-#![total]
-
-fn main() -> u8
-    ensures { result ≡ 7 }
-{
-    x::seven(8)
-}

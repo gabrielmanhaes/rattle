@@ -1,0 +1,31 @@
+# types_fit: a result of type Option<u32> beside a usize argument, whose largest value doesn't fit u32. Pilot
+# participant select/D caught the tool listing unproved "verified" alternatives when the alternatives crate didn't
+# compile; every alternative shown has to come from a passing build.
+=== run
+//build/follows/adequacy-tests/types_fit/crate:x
+=== crate/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== crate/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub ruleset default_tactic = (auto)
+=== crate/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+/// Some number no larger than k, or None.
+pub fn at_most(k: usize) -> Option<u32>
+    ensures { (v : ℕ) → result ≡ Some v → v ≤ k }
+{
+    None
+}
+=== expected
++ Result: OPEN
++ at (0): this one gives None; another gives Some(0)
+- another gives Some(18446744073709551615)
+- no other implementation was tried

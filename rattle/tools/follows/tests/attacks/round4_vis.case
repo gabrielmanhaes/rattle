@@ -1,0 +1,42 @@
+# round4_vis: New's rule sets `visibility` to the tool's work folder only.
+# Why it mattered: Visibility was not compared and the tool said each follows while real callers could not build, exit 0; now `seven` is UNKNOWN, exit 1.
+# From: adversarial-round4.md, finding 6
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x", visibility = ["//build/follows/work:__subpackages__"])
+=== new/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn seven(x: u8) -> u8
+    ensures { result ≡ 7 }
+{
+    7
+}
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn seven(x: u8) -> u8
+    ensures { result ≡ 7 }
+{
+    7
+}
+=== expected
+seven: UNKNOWN
+exit 1

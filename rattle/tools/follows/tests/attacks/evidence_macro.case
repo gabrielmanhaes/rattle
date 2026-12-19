@@ -1,0 +1,74 @@
+# evidence_macro: A `macro_rules!` writes the public function `same`, and new's macro gives it a weaker contract and body.
+# Why it mattered: The macro-written function was never listed and the tool exited 0; now the run is refused (`other` is UNKNOWN), exit 1.
+# From: adversarial-AdversaryEvidence.md, finding 1
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "x",
+)
+=== new/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== new/specs/Lib.antt
+-- empty
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+macro_rules! make {
+    ($name:ident) => {
+        pub fn $name(x: u8) -> u8
+            ensures { result ≤ 255 }
+        {
+            0
+        }
+    };
+}
+
+make!(same);
+
+pub fn other(x: u8) -> u8
+    ensures { result ≡ x }
+{
+    x
+}
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "x",
+)
+=== old/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== old/specs/Lib.antt
+-- empty
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+macro_rules! make {
+    ($name:ident) => {
+        pub fn $name(x: u8) -> u8
+            ensures { result ≡ x }
+        {
+            x
+        }
+    };
+}
+
+make!(same);
+
+pub fn other(x: u8) -> u8
+    ensures { result ≡ x }
+{
+    x
+}
+=== expected
+other: UNKNOWN
+exit 1

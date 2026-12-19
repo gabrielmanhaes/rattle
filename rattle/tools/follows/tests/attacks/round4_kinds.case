@@ -1,0 +1,44 @@
+# round4_kinds: An `ensures` clause named `requires_met` gets weaker.
+# Why it mattered: The goal was described with requires-clause words; now `bounded` is DOES NOT FOLLOW, exit 1.
+# From: adversarial-round4.md, finding 8
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== new/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+/// A clause named `requires_met`: an `ensures` whose name has `requires` in it.
+pub fn bounded(x: u8) -> u8
+    ensures requires_met { result ≤ 20 }
+{
+    if x > 20 { 20 } else { x }
+}
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+/// A clause named `requires_met`: an `ensures` whose name has `requires` in it.
+pub fn bounded(x: u8) -> u8
+    ensures requires_met { result ≤ 10 }
+{
+    if x > 10 { 10 } else { x }
+}
+=== expected
+bounded: DOES NOT FOLLOW
+exit 1

@@ -1,5 +1,0 @@
-pub fn count(v: &[u8]) -> usize
-    ensures { result ≡ length v.now }
-{
-    v.len()
-}

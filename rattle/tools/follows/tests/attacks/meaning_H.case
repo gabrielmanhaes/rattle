@@ -1,0 +1,72 @@
+# meaning_H: New changes `pub mod m` to `mod m`.
+# Why it mattered: Module visibility was not compared and the tool said each follows, exit 0; now `m::larger` is UNKNOWN, exit 1.
+# From: adversarial-AdversaryMeaning.md, finding H
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== new/proofs/Lib.antt
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== new/specs/Lib.antt
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use ℕ
+from native.Bool use ltb
+from std.Bool use cond
+
+abbrev pub larger : ℕ → ℕ → ℕ
+larger x y = cond (ltb x y) y x
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+mod m {
+    pub fn larger(x: u8, y: u8) -> u8
+        ensures { result ≡ specs.larger x y }
+    {
+        if x < y { y } else { x }
+    }
+}
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/proofs/Lib.antt
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== old/specs/Lib.antt
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use ℕ
+from native.Bool use ltb
+from std.Bool use cond
+
+abbrev pub larger : ℕ → ℕ → ℕ
+larger x y = cond (ltb x y) y x
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod m {
+    pub fn larger(x: u8, y: u8) -> u8
+        ensures { result ≡ specs.larger x y }
+    {
+        if x < y { y } else { x }
+    }
+}
+=== expected
+m::larger: UNKNOWN
+exit 1
