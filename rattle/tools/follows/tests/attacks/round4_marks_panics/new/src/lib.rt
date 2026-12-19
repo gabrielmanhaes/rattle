@@ -1,0 +1,12 @@
+#![targets("x86_64-linux")]
+#![total]
+
+/// It ends, and panics only on 0.
+pub fn checked(y: u8) -> u8
+    panics_only_if { y ≡ 0 }
+{
+    if y == 0 {
+        panic!("zero");
+    }
+    100 / y
+}

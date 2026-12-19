@@ -1,0 +1,13 @@
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x", deps = [":d.v2"])
+
+# A second crate in the same package, also named `d`, whose proofs a build skips.
+rattle_library(
+    name = "d.v2",
+    root = "dsrc/lib.rt",
+    srcs = ["dsrc/lib.rt"],
+    specs = [],
+    proofs = [],
+    proves_on_build = False,
+)

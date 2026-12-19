@@ -1,0 +1,30 @@
+#![targets("x86_64-linux")]
+#![total]
+
+use core::sync::atomic::{AtomicU8, Ordering};
+
+static CALLS: AtomicU8 = AtomicU8::new(0);
+
+/// A token: clauses see only its `id`.
+#[derive(Drop)]
+pub struct Token {
+    id: u8,
+    salt: u8,
+}
+
+impl core::marker::Model for Token {
+    ghost Value = { ℕ };
+    ghost Token = { λ id salt. id };
+}
+
+impl Token {
+    pub fn salt(&self) -> u8 {
+        self.salt
+    }
+}
+
+pub fn make(id: u8) -> Token
+    ensures { result ≡ id }
+{
+    Token { id, salt: 0 }
+}

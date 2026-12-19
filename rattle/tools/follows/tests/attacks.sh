@@ -5,12 +5,13 @@
 # tools/follows/tests/attacks.sh [--update] [CASE..]: each folder of attacks/ holds an old and a new crate `x`, made by
 # adversarial review to get follows.sh to certify a change that breaks a caller, or to miss an assumption. Each has
 # `expected`: what the tool says of each function, and its exit status, as reviewed by hand. Each has to exit 1 or 2,
-# but for the few that turned out to be no attack, in `harmless`.
+# but for the few that turned out to be no attack, in `harmless`: those, and round 4's false negatives (`marks_*`) and
+# probe wording (`pins_*`), which have to keep exiting 0.
 set -uo pipefail
 export LC_ALL=C
 cd "$(dirname "$0")/../../.."
 update= failed=()
-harmless=(evidence_pins round2_private_inherent round2_comments)
+harmless=(evidence_pins round2_private_inherent round2_comments round4_marks_ends round4_marks_ends_total round4_pins_model round4_pins_open)
 [ "${1:-}" = --update ] && { update=1; shift; }
 for dir in tools/follows/tests/attacks/*/; do
     case=$(basename "$dir")

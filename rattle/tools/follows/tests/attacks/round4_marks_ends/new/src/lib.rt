@@ -1,0 +1,9 @@
+#![targets("x86_64-linux")]
+#![never_panics]
+
+/// It never panics, and it promises to end only where y isn't 0.
+pub fn spin(y: u8) -> u8
+    total_if { y ≢ 0 }
+{
+    y
+}

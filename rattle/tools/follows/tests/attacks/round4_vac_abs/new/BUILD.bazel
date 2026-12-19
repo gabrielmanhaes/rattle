@@ -1,0 +1,6 @@
+load("//bazel:rules.bzl", "rattle_library")
+
+exports_files(["proofs/Lib.antt"])
+
+# The package's own proofs, by a whole label.
+rattle_library(name = "x", proofs = ["//tools/follows/tests/attacks/round4_vac_abs/new:proofs/Lib.antt"])

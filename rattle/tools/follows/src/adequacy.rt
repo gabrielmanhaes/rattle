@@ -1,0 +1,642 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! The text for asking what a crate's contracts leave open: inputs to try, a program that runs them, other
+//! implementations of a contract, and a requirement's claims at one input. The compiler proves or refutes all of it.
+
+use crate::inventory::{Crate, Function_, Mark};
+
+/// The types whose values this version writes, as parameters or results.
+#[derive(Clone, PartialEq)]
+pub enum Shape {
+    /// An integer type, such as `u32`, with whether it is signed.
+    Number(String, bool),
+    Bool,
+    /// `&[T]` for a number type `T`.
+    Slice(String),
+    /// `&mut [T]` for a number type `T`.
+    MutSlice(String),
+    /// `Option<T>` for a number type `T`, as a result.
+    Optional(String),
+    /// No result.
+    Unit,
+}
+
+const UNSIGNED: [&str; 5] = ["u8", "u16", "u32", "u64", "usize"];
+const SIGNED: [&str; 5] = ["i8", "i16", "i32", "i64", "isize"];
+
+fn number(ty: &str) -> Option<Shape> {
+    if UNSIGNED.contains(&ty) {
+        Some(Shape::Number(String::from(ty), false))
+    } else if SIGNED.contains(&ty) {
+        Some(Shape::Number(String::from(ty), true))
+    } else {
+        None
+    }
+}
+
+/// The element type of `&[T]` or `&mut [T]`, if `T` is a number type.
+fn element(ty: &str, prefix: &str) -> Option<String> {
+    let inner = ty.strip_prefix(prefix)?.trim_start().strip_prefix('[')?.strip_suffix(']')?.trim();
+    number(inner).map(|_| String::from(inner))
+}
+
+pub fn shape(ty: &str) -> Option<Shape> {
+    let ty = ty.trim();
+    if ty.is_empty() || ty == "()" {
+        return Some(Shape::Unit);
+    }
+    if ty == "bool" {
+        return Some(Shape::Bool);
+    }
+    if let Some(found) = number(ty) {
+        return Some(found);
+    }
+    if let Some(inner) = element(ty, "&mut") {
+        return Some(Shape::MutSlice(inner));
+    }
+    if let Some(inner) = element(ty, "&") {
+        return Some(Shape::Slice(inner));
+    }
+    let inner = ty.strip_prefix("Option<").and_then(|it| it.strip_suffix('>')).map(|it| it.trim());
+    if let Some(inner) = inner {
+        if number(inner).is_some() {
+            return Some(Shape::Optional(String::from(inner)));
+        }
+    }
+    None
+}
+
+fn largest(ty: &str) -> &'static str {
+    match ty {
+        "u8" => "255",
+        "u16" => "65535",
+        "u32" => "4294967295",
+        "i8" => "127",
+        "i16" => "32767",
+        "i32" => "2147483647",
+        "i64" | "isize" => "9223372036854775807",
+        _ => "18446744073709551615",
+    }
+}
+
+/// What this version can try for a function: why not, or each parameter's shape and the result's.
+pub fn shapes(function: &Function_) -> Result<(Vec<Shape>, Shape), String> {
+    if function.owner.is_some() {
+        return Err(String::from("it is a method; this version tries only free functions"));
+    }
+    if function.after_name.trim_start().starts_with('<') {
+        return Err(String::from("it is generic"));
+    }
+    if let Some(refusal) = &function.refusal {
+        return Err(refusal.clone());
+    }
+    let mut parameters = Vec::new();
+    for (name, ty) in &function.parameters {
+        match shape(ty) {
+            Some(Shape::Optional(_)) | Some(Shape::Unit) | None => {
+                return Err(format!("this version can't write a value of `{name}`'s type, `{ty}`"));
+            }
+            Some(found) => parameters.push(found),
+        }
+    }
+    match shape(&function.result) {
+        Some(Shape::Slice(_)) | Some(Shape::MutSlice(_)) | None => {
+            Err(format!("this version can't write a value of its result's type, `{}`", function.result))
+        }
+        Some(result) => Ok((parameters, result)),
+    }
+}
+
+/// Values of a parameter, simplest first.
+fn values(shape: &Shape) -> Vec<String> {
+    match shape {
+        Shape::Bool => vec![String::from("false"), String::from("true")],
+        Shape::Number(ty, signed) => {
+            let mut all: Vec<String> = ["0", "1", "2", "3"].iter().map(|it| String::from(*it)).collect();
+            if *signed {
+                all.insert(1, String::from("-1"));
+            }
+            all.push(String::from(largest(ty)));
+            all
+        }
+        Shape::Slice(_) | Shape::MutSlice(_) => {
+            // Lists of up to three items: those of 0 and 1 first, by length, then those with a 2 too.
+            let mut all = Vec::new();
+            for digits in [["0", "1"].as_slice(), ["0", "1", "2"].as_slice()] {
+                let mut previous: Vec<Vec<&str>> = vec![Vec::new()];
+                if digits.len() == 2 {
+                    all.push(String::from("[]"));
+                }
+                for _ in 0..3 {
+                    let mut next = Vec::new();
+                    for items in &previous {
+                        for digit in digits {
+                            let mut longer = items.clone();
+                            longer.push(*digit);
+                            let written = format!("[{}]", longer.join(", "));
+                            if !all.contains(&written) {
+                                all.push(written);
+                            }
+                            next.push(longer);
+                        }
+                    }
+                    previous = next;
+                }
+            }
+            all
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Up to `count` inputs, each a list of argument values: those whose values are simplest first.
+pub fn inputs(function: &Function_, count: usize) -> Result<Vec<Vec<String>>, String> {
+    let (parameters, _) = shapes(function)?;
+    let lists: Vec<Vec<String>> = parameters.iter().map(values).collect();
+    let most: usize = lists.iter().map(|it| it.len() - 1).sum();
+    let mut found = Vec::new();
+    for sum in 0..=most {
+        let mut ranks = Vec::new();
+        with_sum(&lists, sum, &mut ranks, &mut found, count);
+        if found.len() >= count {
+            break;
+        }
+    }
+    Ok(found)
+}
+
+fn with_sum(lists: &[Vec<String>], left: usize, ranks: &mut Vec<usize>, found: &mut Vec<Vec<String>>, count: usize) {
+    if found.len() >= count {
+        return;
+    }
+    let at = ranks.len();
+    if at == lists.len() {
+        if left == 0 {
+            found.push(ranks.iter().enumerate().map(|(index, rank)| lists[index][*rank].clone()).collect());
+        }
+        return;
+    }
+    for rank in 0..lists[at].len().min(left + 1) {
+        ranks.push(rank);
+        with_sum(lists, left - rank, ranks, found, count);
+        ranks.pop();
+    }
+}
+
+/// Results to try in place of `ran`, the value that a run returned: each differs from it.
+pub fn other_results(result: &Shape, ran: &str, inputs: &[String]) -> Vec<String> {
+    let mut all: Vec<String> = Vec::new();
+    match result {
+        Shape::Bool => all.push(String::from(if ran == "true" { "false" } else { "true" })),
+        Shape::Number(ty, signed) => {
+            if let Ok(value) = ran.parse::<i128>() {
+                for other in [value + 1, value - 1, 0, 1] {
+                    if (*signed || other >= 0) && other <= largest(ty).parse::<i128>().unwrap_or(0) {
+                        all.push(format!("{other}"));
+                    }
+                }
+            }
+        }
+        Shape::Optional(_) => {
+            all.push(String::from("None"));
+            // Small values, and each value or length in the input: the likeliest positions and items.
+            let mut seen: Vec<String> = ["0", "1", "2", "3"].iter().map(|it| String::from(*it)).collect();
+            for input in inputs {
+                for word in input.split(|c: char| !c.is_ascii_digit() && c != '-') {
+                    if !word.is_empty() && !seen.iter().any(|it| it == word) {
+                        seen.push(String::from(word));
+                    }
+                }
+            }
+            for value in seen {
+                all.push(format!("Some({value})"));
+            }
+        }
+        _ => {}
+    }
+    let mut unique: Vec<String> = Vec::new();
+    for value in all {
+        if value != ran && !unique.contains(&value) {
+            unique.push(value);
+        }
+    }
+    unique
+}
+
+/// Final values to try for a `&mut [T]` argument in place of `ran`: reversed, as it came in, and each item but one
+/// as it ran.
+pub fn other_states(ran: &str, came: &str) -> Vec<String> {
+    let items: Vec<&str> = ran.trim_start_matches('[').trim_end_matches(']').split(',').map(|it| it.trim()).filter(|it| !it.is_empty()).collect();
+    let mut all = Vec::new();
+    let mut reversed = items.clone();
+    reversed.reverse();
+    all.push(format!("[{}]", reversed.join(", ")));
+    all.push(String::from(came));
+    if let Some(first) = items.first() {
+        let bumped = match first.parse::<u128>() {
+            Ok(value) => format!("{}", value + 1),
+            Err(_) => String::from(*first),
+        };
+        let mut changed = items.clone();
+        changed[0] = &bumped;
+        all.push(format!("[{}]", changed.join(", ")));
+    }
+    let mut unique: Vec<String> = Vec::new();
+    for value in all {
+        if value != ran && !unique.contains(&value) {
+            unique.push(value);
+        }
+    }
+    unique
+}
+
+/// `[1, 2]` as a list of its items.
+fn items_of(value: &str) -> Vec<String> {
+    value.trim().trim_start_matches('[').trim_end_matches(']').split(',').map(|it| String::from(it.trim())).filter(|it| !it.is_empty()).collect()
+}
+
+/// The code that tests whether the arguments are these values.
+fn is_input(function: &Function_, parameters: &[Shape], values: &[String]) -> String {
+    let mut tests = Vec::new();
+    for (index, shape) in parameters.iter().enumerate() {
+        let name = &function.parameters[index].0;
+        match shape {
+            Shape::Slice(_) | Shape::MutSlice(_) => {
+                let items = items_of(&values[index]);
+                tests.push(format!("{name}.len() == {}", items.len()));
+                for (at, item) in items.iter().enumerate() {
+                    tests.push(format!("{name}[{at}] == {item}"));
+                }
+            }
+            _ => tests.push(format!("{name} == {}", values[index])),
+        }
+    }
+    if tests.is_empty() { String::from("true") } else { tests.join(" && ") }
+}
+
+/// One row of a table: an identifier, a key, and then fields.
+pub struct Row {
+    pub id: String,
+    pub key: String,
+    pub fields: Vec<String>,
+}
+
+pub fn rows(text: &str) -> Vec<Row> {
+    let mut all = Vec::new();
+    for line in text.lines() {
+        let mut fields: Vec<String> = line.split('\t').map(String::from).collect();
+        if fields.len() < 2 {
+            continue;
+        }
+        let id = fields.remove(0);
+        let key = fields.remove(0);
+        all.push(Row { id, key, fields });
+    }
+    all
+}
+
+/// A program that runs each row `ID KEY CRATE CALLEE ARGS..`: `CRATE`'s function `CALLEE`, in the module and with
+/// the parameters of `function(KEY)`, on those arguments. It prints `ID`, a tab and what the call returned, with each
+/// `&mut` argument's final value. Each case is a function of its own, so that the compiler has to prove that the
+/// arguments meet the contract's `requires` before the case is run.
+pub fn cases(krate: &Crate, table: &str) -> Result<String, String> {
+    let mut functions = String::new();
+    let mut calls = String::new();
+    for row in rows(table) {
+        let function = krate.function(&row.key).ok_or_else(|| format!("no public function {}", row.key))?;
+        let (parameters, result) = shapes(function)?;
+        if row.fields.len() != 2 + parameters.len() {
+            return Err(format!("row {} has {} arguments; {} has {}", row.id, row.fields.len() - 2, row.key, parameters.len()));
+        }
+        let (callee_crate, callee) = (&row.fields[0], &row.fields[1]);
+        let mut lets = String::new();
+        let mut passed = Vec::new();
+        let mut returned_types = vec![if result == Shape::Unit { String::from("()") } else { function.result.clone() }];
+        let mut returned = vec![String::from("result")];
+        for (index, shape) in parameters.iter().enumerate() {
+            let value = &row.fields[2 + index];
+            let (name, ty) = (format!("a{index}"), &function.parameters[index].1);
+            match shape {
+                Shape::MutSlice(inner) => {
+                    let length = items_of(value).len();
+                    lets.push_str(&format!("    let mut {name}: [{inner}; {length}] = {value};\n"));
+                    passed.push(format!("&mut {name}"));
+                    returned_types.push(format!("[{inner}; {length}]"));
+                    returned.push(name);
+                }
+                Shape::Slice(_) => {
+                    lets.push_str(&format!("    let {name}: {ty} = &{value};\n"));
+                    passed.push(name);
+                }
+                _ => {
+                    lets.push_str(&format!("    let {name}: {ty} = {value};\n"));
+                    passed.push(name);
+                }
+            }
+        }
+        let path = function.path_from(callee_crate, callee);
+        functions.push_str(&format!(
+            "#[partial]\nfn case_{}() -> ({},) {{\n{lets}    let result = {path}({});\n    ({},)\n}}\n\n",
+            row.id,
+            returned_types.join(", "),
+            passed.join(", "),
+            returned.join(", "),
+        ));
+        calls.push_str(&format!("    println!(\"{}\\t{{:?}}\", case_{}());\n", row.id, row.id));
+    }
+    Ok(format!(
+        "//! Written by `follows`: each case calls a function on one input.\n\n#![targets(\"x86_64-linux\")]\n\n{functions}#[unconfined]\nfn main() {{\n{calls}}}\n"
+    ))
+}
+
+/// The function's header with another name.
+fn renamed(function: &Function_, name: &str) -> String {
+    format!("{}{name}{}", &function.header[..function.name_at], &function.header[function.name_at + function.name.len()..])
+}
+
+/// The mark that a written function needs to be held to what `function` is held to.
+fn mark_for(function: &Function_, krate: &Crate) -> &'static str {
+    if function.mark.is_some() || function.says_when_it_ends {
+        return "";
+    }
+    match krate.mark {
+        Some(Mark::Total) => "#[total]\n",
+        Some(Mark::NeverPanics) => "#[never_panics]\n",
+        _ => "",
+    }
+}
+
+/// Other implementations of contracts, one for each row `ID KEY KIND EFFECT ARGS..`. Each has the header of the
+/// function `KEY`, as `NAME__other_ID`, and its body does what the function does but at one input: there, `KIND`
+/// `value` returns `EFFECT` (`result=EXPRESSION`, then `;NAME=[..]` for each `&mut` argument's final value), `panic`
+/// panics, and `loop` never returns. A build that proves one shows that the contract allows another implementation
+/// to do that at that input. Returns each file's new text.
+pub fn others(krate: &Crate, table: &str) -> Result<Vec<(usize, String)>, String> {
+    let mut edits: Vec<(usize, usize, usize, String)> = Vec::new();
+    for row in rows(table) {
+        let function = krate.function(&row.key).ok_or_else(|| format!("no public function {}", row.key))?;
+        let (parameters, result) = shapes(function)?;
+        if row.fields.len() != 2 + parameters.len() {
+            return Err(format!("row {} has {} arguments; {} has {}", row.id, row.fields.len() - 2, row.key, parameters.len()));
+        }
+        let (kind, effect) = (row.fields[0].as_str(), row.fields[1].as_str());
+        let at = is_input(function, &parameters, &row.fields[2..]);
+        let mut instead = String::new();
+        match kind {
+            "panic" => instead.push_str("        panic!(\"another implementation\");\n"),
+            "loop" => instead.push_str("        loop {}\n"),
+            _ => {
+                let mut value = String::new();
+                for part in effect.split(';') {
+                    let (name, written) = part.split_once('=').ok_or_else(|| format!("row {}: {part} isn't NAME=VALUE", row.id))?;
+                    if name == "result" {
+                        value = String::from(written);
+                    } else {
+                        for (index, item) in items_of(written).iter().enumerate() {
+                            instead.push_str(&format!("        {name}[{index}] = {item};\n"));
+                        }
+                    }
+                }
+                if result == Shape::Unit {
+                    instead.push_str("        return;\n");
+                } else {
+                    instead.push_str(&format!("        return {value};\n"));
+                }
+            }
+        }
+        let arguments = function.arguments.join(", ");
+        let text = format!(
+            "\n\n// Written by `follows`: another implementation of `{}`'s contract.\n{}{}\n{{\n    if {at} {{\n{instead}    }}\n    {}({arguments})\n}}\n",
+            function.name,
+            mark_for(function, krate),
+            renamed(function, &format!("{}__other_{}", function.name, row.id)),
+            function.name,
+        );
+        edits.push((function.file, function.end, function.end, text));
+    }
+    Ok(apply(krate, edits))
+}
+
+/// A requirement's claims at one input, one for each row `ID KEY CLAIM RESULT ARGS..`: a function with the
+/// requirement `KEY`'s header, as `NAME__holds_ID` or `NAME__breaks_ID`, that requires the arguments to be those values
+/// and returns `RESULT`. `holds` ensures the requirement's `ensures`, and `breaks` ensures that they don't all hold. A
+/// build that proves it shows that the requirement holds, or fails, for that result at that input. A row `ID KEY never`
+/// writes `NAME__never_ID`, with the requirement's body and `requires`, which ensures that its `ensures` don't all hold:
+/// proved, the contracts that it calls rule the requirement out. The functions
+/// `dropped` leave the crate.
+pub fn claims(krate: &Crate, table: &str, dropped: &[String]) -> Result<Vec<(usize, String)>, String> {
+    let mut edits: Vec<(usize, usize, usize, String)> = Vec::new();
+    // The requirements that weren't shown leave, so that the crate can prove without them.
+    for key in dropped {
+        let function = krate.function(key).ok_or_else(|| format!("no public function {key}"))?;
+        edits.push((function.file, function.start, function.end, String::new()));
+    }
+    let mut files_with_claims: Vec<usize> = Vec::new();
+    for row in rows(table) {
+        let function = krate.function(&row.key).ok_or_else(|| format!("no public function {}", row.key))?;
+        let claim = row.fields.first().map(|it| it.as_str()).unwrap_or("");
+        if claim == "never" {
+            // Over every input, with the requirement's own body: whether the contracts imply that it never holds.
+            let all: Vec<String> = function.postconditions.iter().map(|it| format!("({it})")).collect();
+            let body = &krate.files[function.file].text[function.start + function.header.len()..function.end];
+            let header = format!(
+                "#[partial]\npub fn {}__never_{}{}\n    {}\n    ensures {{ ¬ ({}) }}",
+                function.name,
+                row.id,
+                function.after_name,
+                function.preconditions.join("\n    "),
+                all.join(" × "),
+            );
+            edits.push((function.file, function.end, function.end, format!("\n\n// Written by `follows`: whether a requirement never holds.\n{header}{body}\n")));
+            continue;
+        }
+        let (parameters, _) = shapes(function)?;
+        if row.fields.len() != 2 + parameters.len() {
+            return Err(format!("row {} has {} arguments; {} has {}", row.id, row.fields.len() - 2, row.key, parameters.len()));
+        }
+        let result = row.fields[1].as_str();
+        let mut facts = Vec::new();
+        for (index, shape) in parameters.iter().enumerate() {
+            let name = &function.parameters[index].0;
+            let value = &row.fields[2 + index];
+            match shape {
+                Shape::Slice(_) => {
+                    let items = items_of(value);
+                    facts.push(format!("requires {{ length {name}.now ≡ {} }}", items.len()));
+                    for (at, item) in items.iter().enumerate() {
+                        facts.push(format!("requires {{ follows_item {name}.now {at} ≡ Some {item} }}"));
+                    }
+                }
+                Shape::Number(_, false) => facts.push(format!("requires {{ {name} ≡ {value} }}")),
+                Shape::Bool => facts.push(format!("requires {{ {name} ≡ {value} }}")),
+                _ => return Err(format!("this version can't state a value of `{name}` in a clause")),
+            }
+        }
+        let promised = if claim == "holds" {
+            function.postconditions.iter().map(|it| format!("ensures {{ {it} }}")).collect::<Vec<_>>().join("\n    ")
+        } else {
+            let all: Vec<String> = function.postconditions.iter().map(|it| format!("({it})")).collect();
+            format!("ensures {{ ¬ ({}) }}", all.join(" × "))
+        };
+        let header = format!(
+            "#[partial]\npub fn {}__{claim}_{}{}\n    {}\n    {}\n    {promised}",
+            function.name,
+            row.id,
+            function.after_name,
+            function.preconditions.join("\n    "),
+            facts.join("\n    "),
+        );
+        let text = format!("\n\n// Written by `follows`: a requirement's claim at one input.\n{header}\n{{\n    {result}\n}}\n");
+        edits.push((function.file, function.end, function.end, text));
+        if !files_with_claims.contains(&function.file) {
+            files_with_claims.push(function.file);
+        }
+    }
+    for file in files_with_claims {
+        let end = krate.files[file].text.len();
+        edits.push((file, end, end, String::from("\n// Written by `follows`.\nghost { from native.List use get_elem? as follows_item };\n")));
+    }
+    Ok(apply(krate, edits))
+}
+
+/// Each file's text with the insertions, later places first so that earlier ones stay where they were.
+fn apply(krate: &Crate, mut edits: Vec<(usize, usize, usize, String)>) -> Vec<(usize, String)> {
+    edits.sort_by(|a, b| (b.0, b.1).cmp(&(a.0, a.1)));
+    let mut written: Vec<(usize, String)> = Vec::new();
+    for (file, from, to, text) in edits {
+        let current = match written.iter().position(|(index, _)| *index == file) {
+            Some(found) => written.remove(found).1,
+            None => krate.files[file].text.clone(),
+        };
+        written.push((file, format!("{}{}{}", &current[..from], text, &current[to..])));
+    }
+    written
+}
+
+/// One line for each public function: `function KEY PLACE MARK REPEATABLE SUPPORT`, where SUPPORT is `yes` or why
+/// not, and then its clauses as `clause KEY KIND TEXT`.
+pub fn describe(krate: &Crate) -> String {
+    let mut out = String::new();
+    for function in krate.functions.iter().filter(|it| it.is_public) {
+        let mark = match function.mark.or(krate.mark) {
+            Some(Mark::Total) => "total",
+            Some(Mark::NeverPanics) => "never_panics",
+            Some(Mark::Partial) => "partial",
+            Some(Mark::TotalDerives) => "total(derives)",
+            None => "unmarked",
+        };
+        let support = match shapes(function) {
+            Ok(_) => String::from("yes"),
+            Err(why) => why,
+        };
+        let signature: Vec<String> = function.parameters.iter().map(|(name, ty)| format!("{name}: {ty}")).collect();
+        let result = if function.result.is_empty() { String::new() } else { format!(" -> {}", function.result) };
+        out.push_str(&format!(
+            "function\t{}\t{}\t{mark}\t{}\t{support}\t{}({}){result}\n",
+            function.key(),
+            krate.place(function),
+            if function.repeatable { "repeatable" } else { "once" },
+            function.name,
+            signature.join(", "),
+        ));
+        for condition in &function.preconditions {
+            out.push_str(&format!("clause\t{}\trequires\t{}\n", function.key(), crate::inventory::squeeze(condition)));
+        }
+        for condition in &function.postconditions {
+            out.push_str(&format!("clause\t{}\tensures\t{}\n", function.key(), crate::inventory::squeeze(condition)));
+        }
+    }
+    out
+}
+
+/// The parts of a printed tuple, such as `(Some(1), [2, 3])`, split at its top-level commas.
+fn parts(printed: &str) -> Vec<String> {
+    let inner = printed.trim().strip_prefix('(').and_then(|it| it.strip_suffix(')')).unwrap_or(printed.trim());
+    let mut all = Vec::new();
+    let mut depth = 0;
+    let mut current = String::new();
+    for character in inner.chars() {
+        match character {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            _ => {}
+        }
+        if character == ',' && depth == 0 {
+            all.push(String::from(current.trim()));
+            current.clear();
+        } else {
+            current.push(character);
+        }
+    }
+    if !current.trim().is_empty() {
+        all.push(String::from(current.trim()));
+    }
+    all
+}
+
+/// For each run `ID KEY PRINTED ARGS..`, the other behaviors to try at that input, as rows for `others`:
+/// `ID_N KEY KIND EFFECT ARGS..`. A function that may panic or not end gets a row for each of those too.
+pub fn candidates(krate: &Crate, table: &str) -> Result<String, String> {
+    let mut out = String::new();
+    for row in rows(table) {
+        let function = krate.function(&row.key).ok_or_else(|| format!("no public function {}", row.key))?;
+        let (parameters, result) = shapes(function)?;
+        let printed = parts(&row.fields[0]);
+        let arguments = &row.fields[1..];
+        if arguments.len() != parameters.len() || printed.is_empty() {
+            return Err(format!("run {} doesn't match {}", row.id, row.key));
+        }
+        // Each `&mut` argument's name, with its value as it came and as it ran.
+        let mut states: Vec<(String, String, String)> = Vec::new();
+        for (index, shape) in parameters.iter().enumerate() {
+            if let Shape::MutSlice(_) = shape {
+                let ran = printed.get(1 + states.len()).cloned().unwrap_or_default();
+                states.push((function.parameters[index].0.clone(), arguments[index].clone(), ran));
+            }
+        }
+        let kept: Vec<String> = states.iter().map(|(name, _, ran)| format!(";{name}={ran}")).collect();
+        let mut effects: Vec<String> = Vec::new();
+        for other in other_results(&result, &printed[0], arguments) {
+            effects.push(format!("result={other}{}", kept.join("")));
+        }
+        for (at, (_, came, ran)) in states.iter().enumerate() {
+            for other in other_states(ran, came) {
+                let mut changed = kept.clone();
+                changed[at] = format!(";{}={other}", states[at].0);
+                effects.push(format!("result={}{}", if result == Shape::Unit { "()" } else { printed[0].as_str() }, changed.join("")));
+            }
+        }
+        let mut written = 0;
+        let joined = arguments.join("\t");
+        for effect in effects {
+            out.push_str(&format!("{}_{written}\t{}\tvalue\t{effect}\t{joined}\n", row.id, row.key));
+            written += 1;
+        }
+        let mark = function.mark.or(krate.mark);
+        if !matches!(mark, Some(Mark::Total) | Some(Mark::NeverPanics)) {
+            out.push_str(&format!("{}_{written}\t{}\tpanic\t-\t{joined}\n", row.id, row.key));
+            written += 1;
+        }
+        if !matches!(mark, Some(Mark::Total)) {
+            out.push_str(&format!("{}_{written}\t{}\tloop\t-\t{joined}\n", row.id, row.key));
+        }
+    }
+    Ok(out)
+}
+
+/// The crate as a specification: each public function keeps its header over the body `unimplemented!()`, and every
+/// private function and test leaves. What an implementer gets in place of the implementation.
+pub fn skeleton(krate: &Crate) -> Vec<(usize, String)> {
+    let mut edits: Vec<(usize, usize, usize, String)> = Vec::new();
+    for function in &krate.functions {
+        let test = function.attributes.iter().any(|it| it.starts_with("#[test"));
+        if function.is_public && !test {
+            let body_start = function.start + function.header.len();
+            edits.push((function.file, body_start, function.end, String::from("\n{\n    unimplemented!()\n}")));
+        } else {
+            edits.push((function.file, function.start, function.end, String::new()));
+        }
+    }
+    apply(krate, edits)
+}
