@@ -36,7 +36,8 @@ Evidence words, kept apart on purpose:
    implementations did not keep intent better than maintenance, and cost ~5x the agent time.** Failing hidden tests
    introduced: A code-first 5, **B spec-first maintainer 4**, C disposable 9, D disposable + adequacy 8. Families still
    failing at the end: A 3, B 2, C 4, D 2. Agent minutes: A 113, B 127, C 562, D 663. Every difference comes from 4
-   of 9 families, and in each it traces to whether one agent asked the stakeholder one question; the adequacy tool's
+   of 9 families: in three it traces to whether one agent asked the stakeholder one question, in the fourth to a
+   self-contradictory spec; the adequacy tool's
    output did not change an outcome in the campaign (in the part of each report the spec owner saw, its last 6,000
    characters, it found open results only in rle and parse, both accepted).
 4. **The cheap-code hypothesis did not survive in this data.** C is never cheaper than A or B, at any implementation
