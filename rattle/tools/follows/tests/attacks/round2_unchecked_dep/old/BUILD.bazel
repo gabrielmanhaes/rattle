@@ -1,0 +1,10 @@
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//bazel:rules.bzl", "rattle_library")
+
+# The crate that ../cases.sh edits, one way at a time, and compares with itself.
+rattle_library(
+    name = "x",
+    deps = ["//tools/follows/tests/attacks/round2_unchecked_dep/d"],
+)

@@ -16,10 +16,12 @@
 # the hypotheses hold and the goal fails.
 #
 # Exit status: 0 if OLD's contract follows from NEW's for every public function of OLD, nothing was refused or
-# vacuous, and nothing that the contracts read from outside the crate differs; 1 otherwise; 2 if it couldn't ask.
+# vacuous, NEW has no new public function, and nothing that the contracts read from outside the crate differs;
+# 1 otherwise; 2 if it couldn't ask, or failed.
 
-set -euo pipefail
+set -Eeuo pipefail
 shopt -s inherit_errexit
+trap 'echo "follows: failed at line $LINENO: $BASH_COMMAND" >&2; exit 2' ERR
 
 usage() {
     echo "usage: tools/follows/follows.sh [--one-way] [--json] [--keep] OLD NEW" >&2
@@ -41,7 +43,11 @@ done
 [ -f MODULE.bazel ] && [ -d tools/follows ] || { echo "error: run this from Rattle's folder" >&2; exit 2; }
 
 export LC_ALL=C
-run=build/follows/run-$$
+# One run at a time, in one place, so that Bazel's outputs for it are replaced by the next run's.
+mkdir -p build/follows
+exec 9> build/follows/lock
+flock 9
+run=build/follows/work
 rm -rf "$run"
 mkdir -p "$run"
 [ "$keep" ] || trap 'rm -rf "$run"' EXIT
@@ -82,18 +88,15 @@ materialize() {
     [ -f "$into/BUILD.bazel" ] || { echo "error: $package has no BUILD.bazel at $revision" >&2; exit 2; }
 }
 
-# What the generator reads: the crate's sources, its specs and its proofs' root.
-files_of() {
-    cat "$1.files"
-}
-
 # relabel BUILD PACKAGE: a BUILD file with each label of its own package made whole, to be read from elsewhere.
 relabel() {
     sed -E "s#\"(:[^\"]*)\"#\"//$2\1\"#g" "$1"
 }
 
-read -r old_revision old_package name <<< "$(side "$1")"
-read -r new_revision new_package new_name <<< "$(side "$2")"
+old_side=$(side "$1")
+new_side=$(side "$2")
+read -r old_revision old_package name <<< "$old_side"
+read -r new_revision new_package new_name <<< "$new_side"
 [ "$name" = "$new_name" ] || { echo "error: the crates are named $name and $new_name; they need one name" >&2; exit 2; }
 materialize "$run/old" "$old_revision" "$old_package"
 materialize "$run/new" "$new_revision" "$new_package"
@@ -104,21 +107,22 @@ generator=bazel-bin/tools/follows/follows
 
 # ---- What the contracts read from outside the crate
 
-# rule SIDE: the crate's rule as Bazel reads it, one attribute to a line, with its own package's labels as `:x`.
-rule() {
-    bazel query --output=build "//$run/$1:$name" 2> /dev/null | awk '/^  [a-z_]+ = /' | sed "s#//$run/$1:#:#g"
-}
-# files SIDE: its sources, specs and proofs, as paths below its folder.
-files() {
-    rule "$1" | awk '/^  (srcs|specs|proofs) = /' | grep -o '":[^"]*"' | tr -d '":' | sort
+# query OUT ARGS..: a Bazel query that has to work.
+query() {
+    local out=$1
+    shift
+    bazel query "$@" > "$out" 2> "$run/query.log" || { echo "error: Bazel can't answer: $*" >&2; tail -5 "$run/query.log" >&2; exit 2; }
 }
 outside=() accounted=()
 for side in old new; do
-    rule "$side" > "$run/$side.rule"
-    [ -s "$run/$side.rule" ] || { echo "error: Bazel can't read the $side crate's rule" >&2; exit 2; }
+    # The crate's rule as Bazel reads it, one attribute to a line, with its own package's labels as `:x`.
+    query "$run/$side.query" --output=build "//$run/$side:$name"
+    awk '/^  [a-z_]+ = /' "$run/$side.query" | sed "s#//$run/$side:#:#g" > "$run/$side.rule"
+    awk '/^  (srcs|specs|proofs) = /' "$run/$side.rule" | { grep -o '":[^"]*"' || true; } | tr -d '":' | sort > "$run/$side.files"
     grep -q '^  root = ":src/lib.rt",$' "$run/$side.rule" || outside+=("the $side crate's root isn't src/lib.rt")
     # Only the rules that rattle_library writes may stand beside it, since any other could change what is built.
-    others=$(bazel query "//$run/$side:*" --output=label_kind 2> /dev/null | grep -vE '^(source file|_[a-z_]+ rule|filegroup rule) ' || true)
+    query "$run/$side.kinds" "//$run/$side:*" --output=label_kind
+    others=$(grep -vE '^(source file|(_library|_shims|_bodies|_contracts|_theorem|_tests|_[a-z_]+) rule|filegroup rule) ' "$run/$side.kinds" || true)
     [ -z "$others" ] || outside+=("the $side package has other rules: $(tr '\n' ' ' <<< "$others")")
 done
 # Everything that the crate's rule says, but what the sources, the dependencies and the generated targets are.
@@ -127,8 +131,8 @@ if ! diff -q <(assumed old) <(assumed new) > /dev/null; then
     outside+=("what the crates' rules let proofs assume differs: $({ diff <(assumed old) <(assumed new) || true; } | grep '^[<>]' | tr -s ' ' | tr '\n' ' ')")
 fi
 for side in old new; do
-    if grep -qE '^  (proved = False|unproved = |cc_deps|rust_deps|axioms = )' "$run/$side.rule"; then
-        outside+=("the $side crate leaves proofs out, assumes foreign code or lists axioms: $(grep -E '^  (proved|unproved|cc_deps|rust_deps|axioms) = ' "$run/$side.rule" | tr -s ' ' | tr '\n' ' ')")
+    if grep -qE '^  (proved = False|proves_on_build = False|unproved = |shims = |cc_deps|rust_deps|axioms = )' "$run/$side.rule"; then
+        outside+=("the $side crate leaves proofs out, assumes foreign code or lists axioms: $(grep -E '^  (proved|proves_on_build|unproved|shims|cc_deps|rust_deps|axioms) = ' "$run/$side.rule" | tr -s ' ' | tr '\n' ' ')")
     fi
 done
 # A dependency's specs are read by name, so one name has to be one crate on both sides.
@@ -147,26 +151,24 @@ diff -q <(deps old) <(deps new) > /dev/null || accounted+=("the crates depend on
 # Code below either crate that isn't proved, or that assumes axioms or foreign code. The library's own unproved
 # modules are part of every program's trusted base, so those are only listed.
 for side in old new; do
-    query="deps(//$run/$side:$name) except //$run/$side:*"
-    flagged=$(bazel query "attr('unproved', '\[.+\]', $query) + attr('axioms', '\[.+\]', $query) + attr('cc_deps', '.+', $query) + attr('proved', 0, $query)" 2> /dev/null | grep -vE '^//library/|\.tests$' || true)
+    below="deps(//$run/$side:$name) except //$run/$side:*"
+    query "$run/$side.flagged" "attr('unproved', '\[.+\]', $below) + attr('axioms', '\[.+\]', $below) + attr('shims', '.', $below) + attr('proved', 0, $below) + attr('proves_on_build', 0, $below)"
+    flagged=$(grep -vE '^//library/|\.tests$' "$run/$side.flagged" || true)
     [ -z "$flagged" ] || outside+=("the $side crate depends on code that isn't proved or assumes more: $(tr '\n' ' ' <<< "$flagged")")
 done
 if [ "$old_revision" != - ] || [ "$new_revision" != - ]; then
     # The crates below, the logic and the compiler are those of the working tree for both sides.
-    below=$(bazel query "kind('rattle_library|_library', deps(//$new_package:$name)) except //$new_package:*" \
-        --output=package 2> "$run/query.log" | grep -v '^@' || true)
-    for package in $below logic compiler bazel; do
+    query "$run/below" "kind('_library', deps(//$run/old:$name) + deps(//$run/new:$name)) except //$run/..." --output=package
+    for package in $(grep -v '^@' "$run/below" || true) logic compiler bazel; do
         if [ "$old_revision" != - ] && [ "$new_revision" != - ]; then
             git diff --quiet "$old_revision" "$new_revision" -- "$package" || outside+=("$package differs between the two revisions")
         else
             revision=$([ "$old_revision" != - ] && echo "$old_revision" || echo "$new_revision")
             git diff --quiet "$revision" -- "$package" || outside+=("$package differs between $revision and the working tree")
+            [ -z "$(git status --porcelain --untracked-files=all -- "$package")" ] || outside+=("$package has files that git doesn't track")
         fi
     done
 fi
-
-files old > "$run/old.files"
-files new > "$run/new.files"
 
 # ---- Asking
 
@@ -208,6 +210,41 @@ build() {
     return $status
 }
 
+# built DIRECTION NAME: whether the theorem that the build just proved has a function of that name in it, so that a
+# function that the generator wrote somewhere the compiler never reads can't pass for one that was shown.
+built() {
+    local theorem=bazel-bin/$run/$1/$name.theorem
+    [ -f "$theorem" ] && grep -qaF -- "$2" "$theorem"
+}
+
+# same_for_dependents DIRECTION AUTHORITY IMPLEMENTATION: whether what dependents read of the implementation, with
+# the authority's header in place of each restated function's own, is byte for byte what they read of the authority.
+# Prints why not, if not. The compiler resolves every name and computes every value in those files, so a header that
+# means something else in the implementation's crate, or anything else that differs, makes them differ.
+same_for_dependents() {
+    local direction=$1 authority=$2 implementation=$3 headers=$run/$1.headers
+    rm -rf "$headers"
+    cp -r "$run/$implementation" "$headers"
+    relabel "$run/$implementation/BUILD.bazel" "${package_of[$implementation]}" > "$headers/BUILD.bazel"
+    "$generator" restate --authority "$run/$authority" $(< "$run/$authority.files") \
+        --implementation "$run/$implementation" $(< "$run/$implementation.files") --into "$headers" --headers > /dev/null
+    mkdir -p "$run/seen"
+    printf 'load("//tools/follows:interface.bzl", "seen_by_dependents")\n' > "$run/seen/BUILD.bazel"
+    printf 'seen_by_dependents(name = "%s", crate = "//%s:%s")\n' "$authority" "$run/$authority" "$name" "$direction" "$headers" "$name" >> "$run/seen/BUILD.bazel"
+    if ! bazel build --keep_going "//$run/seen:$authority" "//$run/seen:$direction" > "$run/$direction.seen.log" 2>&1; then
+        echo "the old headers don't build in the new crate: $(grep -m1 '^error' "$run/$direction.seen.log" || echo "see $run/$direction.seen.log")"
+        return
+    fi
+    local theirs ours differing=()
+    theirs=$(bazel cquery "//$run/seen:$authority" --output=files 2> /dev/null)
+    ours=$(bazel cquery "//$run/seen:$direction" --output=files 2> /dev/null)
+    [ "$(wc -l <<< "$theirs")" = "$(wc -l <<< "$ours")" ] || { echo "Bazel lists different files for the two crates"; return; }
+    while read -r a b; do
+        cmp -s "$a" "$b" || differing+=("${a##*.}")
+    done < <(paste -d ' ' <(echo "$theirs") <(echo "$ours"))
+    ((${#differing[@]} == 0)) || echo "what dependents read of the crate differs beyond the restated functions' bodies, in its ${differing[*]}"
+}
+
 # ask DIRECTION AUTHORITY IMPLEMENTATION: fills $run/DIRECTION.results with lines `KEY STATUS DETAIL`.
 ask() {
     local direction=$1 authority=$2 implementation=$3 package=$run/$1 key status detail
@@ -219,8 +256,8 @@ ask() {
         rm -rf "$package"
         cp -r "$run/$implementation" "$package"
         relabel "$run/$implementation/BUILD.bazel" "${package_of[$implementation]}" > "$package/BUILD.bazel"
-        "$generator" restate --authority "$run/$authority" $(files_of "$run/$authority") \
-            --implementation "$run/$implementation" $(files_of "$run/$implementation") --into "$package" "$@"
+        "$generator" restate --authority "$run/$authority" $(< "$run/$authority.files") \
+            --implementation "$run/$implementation" $(< "$run/$implementation.files") --into "$package" "$@"
     }
 
     lay_out > "$run/$direction.plan"
@@ -253,7 +290,11 @@ ask() {
         round=$((round + 1))
         lay_out --only "${pending[@]}" > /dev/null
         if build "$direction"; then
-            for key in "${pending[@]}"; do fate[$key]=shown; done
+            for key in "${pending[@]}"; do
+                local antt
+                for antt in "${!names[@]}"; do [ "${names[$antt]}" = "$key" ] && break; done
+                if built "$direction" "$antt"; then fate[$key]=shown; else fate[$key]="unknown"$'\t'"the restated function isn't in the built theorem"; fi
+            done
             break
         fi
         cp "$run/$direction.log" "$run/$direction.round$round.log"
@@ -301,7 +342,9 @@ ask() {
             ((${#left[@]})) || return 0
             lay_out --only "${left[@]}" --probe "$kind" > /dev/null
             if build "$direction"; then
-                for key in "${left[@]}"; do printf '%s\tproved\t\n' "$key"; done
+                for key in "${left[@]}"; do
+                    if built "$direction" "${probe_of[$key]}"; then printf '%s\tproved\t\n' "$key"; else printf '%s\tunchecked\t%s\n' "$key" "the probe isn't in the built theorem"; fi
+                done
                 return 0
             fi
             parse "$run/$direction.log" > "$run/$direction.$kind.errors"
@@ -311,7 +354,7 @@ ask() {
                     failing+=("$key")
                     local values=$(awk -F'\t' -v name="${probe_of[$key]}" '$1 == "witness" && $2 == name && $3 == "prove" { print ": at " $4; exit }' "$run/$direction.$kind.errors")
                     local others=$(awk -F'\t' -v name="${probe_of[$key]}" '$1 == "goal" && $2 == name && $3 != "prove" { print; exit }' "$run/$direction.$kind.errors")
-                    [ -z "$values" ] || [ "$others" ] || printf '%s\trefuted\t%s\n' "$key" "$values"
+                    if [ "$values" ] && [ -z "$others" ]; then printf '%s\trefuted\t%s\n' "$key" "$values"; else printf '%s\tfailed\t\n' "$key"; fi
                 fi
             done
             # A failure that names no probe ends the rounds: nothing more is known.
@@ -351,13 +394,17 @@ if printf '%s\n' "${outside[@]+"${outside[@]}"}" | grep -q 'leaves proofs out'; 
     # A build that skips proofs shows nothing, so nothing is asked.
     : > "$run/forward.results"
     cp -r "$run/new" "$run/scratch"
-    "$generator" restate --authority "$run/old" $(files_of "$run/old") --implementation "$run/new" $(files_of "$run/new") \
+    "$generator" restate --authority "$run/old" $(< "$run/old.files") --implementation "$run/new" $(< "$run/new.files") \
         --into "$run/scratch" > "$run/forward.plan" 2> /dev/null || true
     one_way=1
 else
+log "follows: comparing what dependents read of the two crates"
+differs=$(same_for_dependents forward old new)
+[ -z "$differs" ] || outside+=("$differs")
 log "follows: asking whether the old contracts follow from the new"
 ask forward old new
 if [ ! "$one_way" ]; then
+    reverse_differs=$(same_for_dependents reverse new old)
     log "follows: asking whether the new contracts follow from the old"
     ask reverse new old
 fi
@@ -366,13 +413,16 @@ fi
 # ---- The report
 
 # Each reads a file that may not exist, for a direction or a kind of line that nothing wrote.
-status_of() { { cat "$run/$1.results" 2> /dev/null || true; } | awk -F'\t' -v key="$2" '$1 == key && $2 != "goal" && $2 != "note" && $2 != "vacuous" { print $2 "\t" $3; exit }'; }
+status_of() { { cat "$run/$1.results" 2> /dev/null || true; } | awk -F'\t' -v key="$2" '$1 == key && $2 !~ /^(goal|note|vacuous|vacuity-unchecked)$/ { print $2 "\t" $3; exit }'; }
 goals_of() { { cat "$run/$1.goals" 2> /dev/null || true; } | awk -F'\t' -v key="$2" '$1 == key { print $3 }' | sort -u | tr '\n' ' '; }
 witness_of() { { cat "$run/$1.witnesses" 2> /dev/null || true; } | awk -F'\t' -v key="$2" '$1 == key { print $2 ": " $3 }' | head -3; }
 vacuous_of() { { cat "$run/$1.results" 2> /dev/null || true; } | awk -F'\t' -v key="$2" '$1 == key && $2 == "vacuous" { print $3 }' | tr '\n' ' '; }
 
 keys=$({ awk -F'\t' '$1 == "restated" || $1 == "refused" || $1 == "removed" { print $2 }' "$run/forward.plan"; } || true)
-global=$({ awk -F'\t' '$1 == "refused-all" { print $2 }' "$run/forward.plan" "$run/reverse.plan" 2> /dev/null | sort -u; } || true)
+# The reverse direction's generator calls the new crate the authority, so only what it alone refuses is added.
+global=$({ awk -F'\t' '$1 == "refused-all" { print $2 }' "$run/forward.plan" | sort -u; } || true)
+reverse_global=$({ awk -F'\t' '$1 == "refused-all" { print $2 }' "$run/reverse.plan" 2> /dev/null | sort -u; } || true)
+[ -n "$global" ] || [ -z "$reverse_global" ] || global=$(sed 's/^/asked the other way, with the old and new crates exchanged: /' <<< "$reverse_global")
 notes=$({ awk -F'\t' '$1 == "note" { print $2 }' "$run/forward.plan" | sort -u; } || true)
 added=$({ awk -F'\t' '$1 == "added" { print $2 }' "$run/forward.plan"; } || true)
 
@@ -396,8 +446,9 @@ verdict() {
     # The words for one function, from what each direction showed.
     local f=$1 r=$2 fw=$3 rw=$4 fv=$5 fu=$6
     if [ "$fv" ]; then echo "VACUOUS: old's goals are shown only because ${fv% } can't hold"; return; fi
-    if [ "$fu" ] && [ "$f" = shown ]; then echo "UNKNOWN: shown, but its vacuity wasn't checked: $fu"; return; fi
-    if ((${#outside[@]})) && [ "$f" != refused ] && [ "$f" != removed ]; then echo "UNKNOWN: no result counts while what the proofs assume differs (see above)"; return; fi
+    if [ "$fu" ] && [ "$f" = shown ]; then echo "UNKNOWN: shown, but $fu"; return; fi
+    if ((${#outside[@]})) && [ "$f" = shown ]; then echo "UNKNOWN: the old contract was proved over the new code, but something besides the functions differs (see above)"; return; fi
+    if ((${#outside[@]})) && [ "$f" != refused ] && [ "$f" != removed ]; then echo "UNKNOWN: no result counts while something besides the functions differs (see above)"; return; fi
     case $f in
         shown)
             case $r in
@@ -417,16 +468,23 @@ verdict() {
 
 failing=0
 [ -z "$global" ] || failing=1
+# A new public function may hide an old one that a glob brought, and has no old contract to hold it to.
+[ -z "$added" ] || failing=1
 ((${#outside[@]} == 0)) || failing=1
+esc() { sed 's/\\/\\\\/g; s/"/\\"/g' <<< "$1" | tr '\n\t' '  ' | sed 's/ *$//'; }
 json_items=()
 text=""
 for key in $keys; do
     IFS=$'\t' read -r f fd <<< "$(status_of forward "$key")" || true
     r= rd=
     [ "$one_way" ] || IFS=$'\t' read -r r rd <<< "$(status_of reverse "$key")" || true
+    # The other way counts only if the new headers mean in the old crate what they mean in the new.
+    [ -z "${reverse_differs:-}" ] || [ -z "$r" ] || r=unknown
     fw=$(witness_of forward "$key") rw=$([ "$one_way" ] || witness_of reverse "$key")
     fv=$(vacuous_of forward "$key")
-    fu=$({ cat "$run/forward.results" 2> /dev/null || true; } | awk -F'\t' -v key="$key" '$1 == key && $2 == "vacuity-unchecked" { print $3; exit }')
+    fu=$({ cat "$run/forward.results" 2> /dev/null || true; } | awk -F'\t' -v key="$key" '
+        $1 == key && $2 == "vacuity-unchecked" { print "its vacuity was not checked: " $3; exit }
+')
     words=$(verdict "$f" "$r" "$fw" "$rw" "$fv" "$fu")
     [ "$f" = shown ] && [ -z "$fv" ] && [ -z "$fu" ] || failing=1
     pins=$({ cat "$run/forward.pins" 2> /dev/null || true; } | awk -F'\t' -v key="$key" '$1 == key { print $2 "\t" $3; exit }')
@@ -443,7 +501,6 @@ for key in $keys; do
         rg=$(goals_of reverse "$key"); [ -z "$rg" ] || text+="      goals not shown (new from old): $rg"$'\n'
         [ -z "$rw" ] || text+="$(sed 's/^/      values (new from old) at /' <<< "$rw")"$'\n'
     fi
-    esc() { sed 's/\\/\\\\/g; s/"/\\"/g' <<< "$1" | tr '\n' ' ' | sed 's/ *$//'; }
     json_items+=("{\"function\": \"$(esc "$key")\", \"summary\": \"$(esc "$words")\", \"old_from_new\": \"$(esc "$f")\", \"old_from_new_detail\": \"$(esc "$fd")\", \"new_from_old\": \"$(esc "$r")\", \"goals_not_shown\": \"$(esc "$fg")\", \"values\": \"$(esc "$fw")\", \"vacuous\": \"$(esc "$fv")\"}")
 done
 
@@ -451,16 +508,17 @@ if [ "$json" ]; then
     printf '{"old": "%s", "new": "%s", "follows": %s, "functions": [' "$1" "$2" "$([ $failing = 0 ] && echo true || echo false)"
     (IFS=,; printf '%s' "${json_items[*]:-}")
     printf '], "refused_all": ['
-    first=1; while IFS= read -r line; do [ -z "$line" ] && continue; [ $first = 1 ] || printf ', '; first=0; printf '"%s"' "$(sed 's/"/\\"/g' <<< "$line")"; done <<< "$global"
+    first=1; while IFS= read -r line; do [ -z "$line" ] && continue; [ $first = 1 ] || printf ', '; first=0; printf '"%s"' "$(esc "$line")"; done <<< "$global"
     printf '], "outside": ['
-    first=1; for line in "${outside[@]+"${outside[@]}"}"; do [ $first = 1 ] || printf ', '; first=0; printf '"%s"' "$(sed 's/"/\\"/g' <<< "$line")"; done
+    first=1; for line in "${outside[@]+"${outside[@]}"}"; do [ $first = 1 ] || printf ', '; first=0; printf '"%s"' "$(esc "$line")"; done
     printf '], "added": ['
-    first=1; for line in $added; do [ $first = 1 ] || printf ', '; first=0; printf '"%s"' "$line"; done
+    first=1; for line in $added; do [ $first = 1 ] || printf ', '; first=0; printf '"%s"' "$(esc "$line")"; done
     printf ']}\n'
 else
     echo "follows: $1 -> $2"
     if [ "$global" ]; then echo; echo "Refused for every function:"; sed 's/^/  /' <<< "$global"; fi
-    if ((${#outside[@]})); then echo; echo "Differs outside the crate, so no result counts:"; printf '  %s\n' "${outside[@]}"; fi
+    if ((${#outside[@]})); then echo; echo "Differs besides the functions, so no result counts:"; printf '  %s\n' "${outside[@]}"; fi
+    [ -z "${reverse_differs:-}" ] || notes=$(printf '%s\n%s' "$notes" "the other way wasn't asked: $reverse_differs" | sed '/^$/d')
     if [ "$notes" ] || ((${#accounted[@]})); then
         echo; echo "Accounted for:"
         [ -z "$notes" ] || sed 's/^/  /' <<< "$notes"
@@ -469,7 +527,7 @@ else
     echo
     echo "Public functions of the old crate:"
     printf '%s' "$text"
-    if [ "$added" ]; then echo; echo "New public functions, with no old contract:"; sed 's/^/  /' <<< "$added"; fi
+    if [ "$added" ]; then echo; echo "New public functions, with no old contract to hold them to:"; sed 's/^/  /' <<< "$added"; fi
     echo
     if [ $failing = 0 ]; then
         echo "Every old contract follows from the new one, as far as the restated clauses say."

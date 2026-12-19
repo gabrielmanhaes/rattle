@@ -4,11 +4,13 @@
 
 # tools/follows/tests/attacks.sh [--update] [CASE..]: each folder of attacks/ holds an old and a new crate `x`, made by
 # adversarial review to get follows.sh to certify a change that breaks a caller, or to miss an assumption. Each has
-# `expected`: what the tool says of each function, and its exit status, as reviewed by hand. None may say "follows".
+# `expected`: what the tool says of each function, and its exit status, as reviewed by hand. Each has to exit 1 or 2,
+# but for the few that turned out to be no attack, in `harmless`.
 set -uo pipefail
 export LC_ALL=C
 cd "$(dirname "$0")/../../.."
 update= failed=()
+harmless=(evidence_pins round2_private_inherent round2_comments)
 [ "${1:-}" = --update ] && { update=1; shift; }
 for dir in tools/follows/tests/attacks/*/; do
     case=$(basename "$dir")
@@ -16,9 +18,11 @@ for dir in tools/follows/tests/attacks/*/; do
     report=$(tools/follows/follows.sh "//${dir%/}/old:x" "//${dir%/}/new:x" 2> /dev/null)
     status=$?
     # Each function with the first words of what is said of it, then the exit status.
-    got="$(grep -E '^  [A-Za-z_][A-Za-z_0-9:]*: ' <<< "$report" | sed -E 's/^  (.*): (REFUSED|UNKNOWN|NOT SHOWN|DOES NOT FOLLOW|VACUOUS|REMOVED|each follows|new is|old follows).*/\1: \2/')
+    got="$(awk '/^Public functions of the old crate:$/ { inside = 1; next } /^[^ ]/ || /^$/ { inside = 0 } inside && /^  [^ ]/' <<< "$report" | sed -E 's/^  (.*): (REFUSED|UNKNOWN|NOT SHOWN|DOES NOT FOLLOW|VACUOUS|REMOVED|each follows|new is|old follows).*/\1: \2/')
 exit $status"
-    if [ "$update" ]; then
+    if ((status == 0)) && [[ " ${harmless[*]} " != *" $case "* ]]; then
+        failed+=("$case"); echo "FAIL  $case: it exits 0"
+    elif [ "$update" ]; then
         printf '%s\n' "$got" > "$dir/expected"
         echo "updated $case"
     elif [ "$got" = "$(< "$dir/expected")" ]; then

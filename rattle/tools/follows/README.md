@@ -12,18 +12,31 @@ tools/follows/follows.sh //examples/zlib/variants/faster:codec //examples/zlib/v
 ```
 
 Each side is `//PACKAGE[:NAME]` in the working tree, or `REV://PACKAGE[:NAME]` at a git revision. The two crates need
-one name. Run it from this folder, with the compiler built.
+one name. Run it from Rattle's folder, the one with `MODULE.bazel`, with the compiler built. `--one-way` asks only
+whether the old contracts follow from the new; `--json` prints the report as JSON; `--keep` leaves the generated crates
+in `build/follows/work`. One run at a time builds there; a second waits.
 
 ## How it works
 
-For each public function of the old crate, it writes a copy of the new crate with one more module, `restated`. There
-the function's old header stands word for word, over a body that calls the new function. Bazel then builds that copy
-like any crate. The goals of that call are the question: the old `requires` has to give the new one, and the new
-`ensures` the old one, and the new function has to end, and panic, only where the old one could. A function follows if
-the build passes with it in. The tool asks the other way too, and says which way each function follows.
+It asks two questions, and Bazel's builds answer both. The tool proves nothing itself.
 
-This is how zlib's variants state their contracts over their implementations, by hand. The tool proves nothing
-itself: the compiler and AnTT check what it writes, as they check any crate.
+**Do the old headers mean the same in the new crate?** A header is read where it stands, so `LIMIT` or `Pair` in it
+means whatever the new crate's `LIMIT` or `Pair` is. The tool writes the new crate with each old header in place of
+the new one, and has Bazel build what dependents read of it: its interface, layouts and contracts, where the compiler
+has resolved every name and computed every value. Those have to be byte for byte what dependents read of the old crate
+(`interface.bzl`). Anything else that differs, from a constant to a type's model, an import or a thread local that a
+total function needs alive, makes them differ, and then no result counts.
+
+**Does the new code keep the old contracts?** For each public function of the old crate, it writes the old header
+again, word for word, beside the new function in its module, over a body that calls it. Bazel then builds that copy
+like any crate. The goals of that call are the question: the old `requires` has to give the new one, and the new
+`ensures` the old one, and the new function has to end wherever the old one had to, and panic only where it could. A
+function follows if the build passes with it in, and its restated function is in the theorem that the build proved.
+The tool asks the other way too, and says which way each function follows.
+
+Together: a crate whose public functions have the old headers over the new code, which proves, and which its
+dependents can't tell from the old crate but by its bodies. This is how zlib's variants state their contracts over
+their implementations, by hand.
 
 For each function it says one of these.
 
@@ -34,31 +47,30 @@ For each function it says one of these.
 | *DOES NOT FOLLOW* | A goal failed, and AnTT printed values at which the new contract holds and the old one doesn't. They are values of the clauses, and no run is shown to reach them. |
 | *NOT SHOWN* | A goal failed, and the tactic found no such values. It may still follow, with a lemma. |
 | *VACUOUS* | It was shown only because no caller can meet the old `requires`, or the new function can't return under it. |
-| *REFUSED*, *UNKNOWN* | The tool can't ask: see the reason. |
+| *REFUSED*, *UNKNOWN* | The tool can't ask, or can't trust the answer: see the reason. |
+| *REMOVED in new* | The new crate has no such public function. |
 
 It also says when the new contract fixes a function's result, or leaves it open: two calls with the same arguments may
-return different results. Exit status 0 means that every old contract follows, and nothing was refused, vacuous or
-unknown.
+return different results.
+
+Exit status 0 means that every old contract follows, and nothing was refused, vacuous or unknown, and the new crate
+has no new public function (which might hide an old one that a `use` brought). 1 means that some didn't, and 2 that
+the tool couldn't ask, or failed.
 
 ## What it refuses
 
-The old header is read in the new crate, so whatever it reads there has to mean what it meant in the old crate. So the
-two crates may differ only in their functions, their proofs, and their private modules that hold just functions.
-
-- Their `specs/` and `lemmas/` have to have the same bytes.
-- In each module, everything but functions has to be the same: types, models, traits and their impls (but for their
-  functions' bodies), constants, statics, aliases, `use` items, `ghost` imports, attributes and modules. The new crate
-  may add a private `use` that brings no name that a header writes, and a private module that holds only functions.
-- Each restated function states the old crate's mark, such as `#![total]`, as its own.
-- Their rules, as Bazel reads them, have to allow the same assumptions, with the root at `src/lib.rt` and no other rule
-  in the package. A crate that skips proofs, assumes foreign code or lists axioms isn't asked, nor is one that depends
-  on such a crate outside the library. Two dependencies with one crate name have to be one crate. For a git revision,
-  the crates below, the logic and the compiler have to be the same.
-- The new crate's proofs may not name `restated`, where the restated functions' answers would stand.
-- This version refuses `specs/Allows.antt`, macro calls among items (which may write functions), the Rust dialect,
-  thread locals, constants that code computes, a returned `impl Trait`, `async`, `unsafe` and `asm` functions, starred
-  and IO clauses, ghost parameters, `spec` clauses, generic impls, and parameters that are patterns. It doesn't compare
-  the methods of traits, whose clauses are the trait's.
+- Two crates whose dependents read different things, besides the old functions' contracts: any change outside
+  function bodies, private functions and proofs that the compiler's output shows, such as a changed constant, type,
+  spec or dependency, or a new public function. Comments, blank lines and moved code don't count.
+- Crates whose rules, as Bazel reads them, allow different assumptions, whose root isn't `src/lib.rt`, or whose
+  package has rules other than those that `rattle_library` writes. A crate that skips proofs, assumes foreign code or
+  lists axioms isn't asked, nor is one that depends on such a crate outside the library. Two dependencies with one
+  crate name have to be one crate. For a git revision, the crates below, the logic and the compiler have to be the
+  same.
+- New proofs that name the functions that the tool writes.
+- This version refuses `specs/Allows.antt`, extern blocks, the Rust dialect, a returned `impl Trait`, `async`, `unsafe`
+  and `asm` functions, starred and IO clauses, ghost parameters, `spec` clauses, generic impls, and parameters that
+  are patterns. It doesn't restate the methods of traits, whose clauses are the trait's, which the comparison covers.
 
 ## Known limits
 
@@ -72,5 +84,8 @@ two crates may differ only in their functions, their proofs, and their private m
 
 ## Tests
 
-`tests/cases.sh` edits a copy of `tests/base` one way at a time, and checks what the tool says of each function. Each
-expectation was written before its first run.
+`tests/cases.sh` edits a copy of `tests/base` one way at a time, and checks what the tool says of each function. Its
+comments say which expectations changed after a run, and why.
+
+`tests/attacks.sh` runs the pairs of crates in `tests/attacks`, which adversarial reviews wrote to get a change that
+breaks a caller past the tool. Each has the report it gives now, as reviewed, and has to exit 1 or 2.

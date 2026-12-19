@@ -5,15 +5,17 @@
 //! the authority crate over the implementation crate's code.
 //!
 //! Each FILE is a path below its DIR, such as `src/lib.rt` or `specs/Lib.antt`. `--into` is a copy of the
-//! implementation's folder, into which it writes a module `restated` beside each module that has a restated function.
-//! Each restated function has the authority's header and calls the implementation's function, so the compiler's own
-//! goals for that call are the question of whether the authority's contract follows from the implementation's.
+//! implementation's folder, in which it rewrites the files that change. Each restated function has the authority's
+//! header, stands beside the implementation's function in its module, and calls it, so the compiler's own goals for
+//! that call are the question of whether the authority's contract follows from the implementation's.
 //!
-//! It prints one line for each function of the authority, and one for each difference in what the contracts may read.
+//! It prints one line for each public function of the authority, one for each public function that only the
+//! implementation has, and one for each reason that it refuses them all.
 //!
 //! `--only KEY..` restates just those functions, as `m::f` or `m::Pile::push`. `--probe` writes, in place of each
 //! restated function, one that asks something else: `requires` and `returns` ask for `⊥`, which shows that the
 //! function's goals would be shown vacuously; `pins` asks whether two calls with the same arguments return the same.
+//! `--headers` writes the implementation with the authority's header in place of each restated function's own.
 
 #![targets("x86_64-linux")]
 #![dialect(Rust)]
@@ -35,7 +37,7 @@ fn main() -> ExitCode {
 }
 
 const USAGE: &str =
-    "usage: follows restate --authority DIR FILE.. --implementation DIR FILE.. --into DIR [--only KEY..] [--probe requires|returns|pins]";
+    "usage: follows restate --authority DIR FILE.. --implementation DIR FILE.. --into DIR [--only KEY..] [--probe requires|returns|pins | --headers]";
 
 fn run(arguments: &[String]) -> Result<(), String> {
     if arguments.first().map(|it| it.as_str()) != Some("restate") {
@@ -58,6 +60,10 @@ fn run(arguments: &[String]) -> Result<(), String> {
                 _ => return Err(String::from(USAGE)),
             };
             index += 1;
+            continue;
+        }
+        if flag == "--headers" {
+            mode = restate::Mode::Headers;
             continue;
         }
         if flag == "--only" {

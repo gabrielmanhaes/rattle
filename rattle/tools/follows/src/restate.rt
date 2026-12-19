@@ -3,10 +3,10 @@
 
 //! Which functions to restate, and the text that restates them.
 //!
-//! A restated function has the authority's header word for word, and its body calls the implementation's function.
-//! Everything else that its contract reads comes from the implementation's crate, so whatever of that differs from
-//! the authority's crate either is written out on the function, as its mark is, or refuses the functions that read
-//! it.
+//! A restated function has the authority's header word for word, and stands in the implementation's module beside the
+//! function that its body calls. Whether that header means in the implementation's crate what it meant in the
+//! authority's isn't decided here: the driver builds the implementation with the authority's headers in place of its
+//! own (`Mode::Headers`), and compares what dependents read of that crate with what they read of the authority.
 
 use crate::inventory::{Crate, Function_, Mark, join, squeeze, words_of};
 
@@ -19,14 +19,12 @@ pub enum Outcome {
 }
 
 pub struct Plan {
-    /// For each function of the authority, by key.
+    /// For each public function of the authority, by key.
     pub outcomes: Vec<(String, Outcome)>,
-    /// Public functions that only the implementation has.
+    /// Public functions that only the implementation has, which another crate can name.
     pub added: Vec<String>,
-    /// Differences that refuse every function.
+    /// What refuses every function.
     pub refusals: Vec<String>,
-    /// Differences that the restated functions account for, and which a reader should still see.
-    pub notes: Vec<String>,
 }
 
 impl Plan {
@@ -34,9 +32,6 @@ impl Plan {
         let mut out = String::new();
         for refusal in &self.refusals {
             out.push_str(&format!("refused-all\t{refusal}\n"));
-        }
-        for note in &self.notes {
-            out.push_str(&format!("note\t{note}\n"));
         }
         for (key, outcome) in &self.outcomes {
             match outcome {
@@ -52,31 +47,16 @@ impl Plan {
     }
 }
 
+/// The names that the restated functions and the probes take. The implementation's proofs may not name them, since a
+/// proof there would answer the questions, and a tactic there could leave a probe unanswered.
+const WRITTEN: [&str; 5] = ["__restated", "restated_", "__requires", "__returns", "__pins"];
+
 pub fn plan(authority: &Crate, implementation: &Crate) -> Plan {
     let mut refusals = Vec::new();
-    let mut notes = Vec::new();
-
     for reason in authority.unsupported.iter().chain(implementation.unsupported.iter()) {
         if !refusals.contains(reason) {
             refusals.push(reason.clone());
         }
-    }
-
-    // A clause's `specs.f` means what the implementation's specs say, so they have to be the authority's.
-    let mut differing = Vec::new();
-    for file in &authority.specs {
-        match implementation.specs.iter().find(|it| it.path == file.path) {
-            Some(other) if other.text == file.text => {}
-            _ => differing.push(file.path.clone()),
-        }
-    }
-    for file in &implementation.specs {
-        if !authority.specs.iter().any(|it| it.path == file.path) {
-            differing.push(file.path.clone());
-        }
-    }
-    if !differing.is_empty() {
-        refusals.push(format!("the specs differ, in {}", differing.join(", ")));
     }
     for side in [authority, implementation] {
         if side.specs.iter().any(|it| it.path == "specs/Allows.antt") {
@@ -84,108 +64,10 @@ pub fn plan(authority: &Crate, implementation: &Crate) -> Plan {
             break;
         }
     }
-
-    for attribute in &authority.attributes {
-        if !implementation.attributes.contains(attribute) {
-            refusals.push(format!("only the authority's crate has {attribute}"));
-        }
-    }
-    for attribute in &implementation.attributes {
-        if !authority.attributes.contains(attribute) {
-            refusals.push(format!("only the implementation's crate has {attribute}"));
-        }
-    }
-    if authority.mark != implementation.mark {
-        notes.push(format!(
-            "the crate's mark is {} in the authority and {} in the implementation; each restated function states the authority's",
-            mark_name(authority.mark),
-            mark_name(implementation.mark)
-        ));
-    }
-
-    // Default deny: the restated headers are read in the implementation's crate, so everything in it but function
-    // bodies, private functions and proofs has to be as the authority's crate has it. The implementation may add only
-    // private modules that hold functions alone, and private `use` items that bring no name that a restated header
-    // writes.
-    let words: Vec<String> = authority
-        .functions
-        .iter()
-        .filter(|it| it.is_public)
-        .flat_map(|it| it.words.iter().chain(words_of(&it.owner_header).iter()).cloned().collect::<Vec<String>>())
-        .collect();
-    let mut differing: Vec<String> = Vec::new();
-    for theirs in &authority.modules {
-        let place = if theirs.path.is_empty() { String::from("the crate's root") } else { format!("`{}`", theirs.path) };
-        let Some(ours) = implementation.module(&theirs.path) else {
-            differing.push(format!("only the authority has module {place}"));
-            continue;
-        };
-        let mut left: Vec<&String> = ours.surface.iter().collect();
-        for item in &theirs.surface {
-            match left.iter().position(|it| *it == item) {
-                Some(at) => {
-                    left.remove(at);
-                }
-                None => differing.push(format!("{place}: the implementation lacks or changes `{}`", first_line(item))),
-            }
-        }
-        for item in left {
-            differing.push(format!("{place}: only the implementation has `{}`", first_line(item)));
-        }
-        // A private `use` that brings no name that a header writes served only bodies, on either side.
-        for (index, (written, brought)) in theirs.uses.iter().enumerate() {
-            let same = ours.uses.iter().zip(ours.public_uses.iter()).any(|((it, _), public)| it == written && *public == theirs.public_uses[index]);
-            let serves_bodies = !theirs.public_uses[index] && !brought.is_empty() && !brought.iter().any(|name| words.contains(name));
-            if !same && !serves_bodies {
-                differing.push(format!("{place}: the implementation lacks or changes `{written}`"));
-            }
-        }
-        for (index, (written, brought)) in ours.uses.iter().enumerate() {
-            if theirs.uses.iter().any(|(it, _)| it == written) {
-                continue;
-            }
-            if ours.public_uses[index] || brought.is_empty() || brought.iter().any(|name| words.contains(name)) {
-                differing.push(format!("{place}: only the implementation has `{written}`"));
-            }
-        }
-        for (name, public) in &theirs.modules {
-            if !ours.modules.contains(&(name.clone(), *public)) {
-                differing.push(format!("{place}: the implementation lacks or changes module `{name}`"));
-            }
-        }
-        for (name, public) in &ours.modules {
-            if theirs.modules.iter().any(|(it, _)| it == name) {
-                continue;
-            }
-            if *public || !holds_functions_only(implementation, &join(&theirs.path, name)) {
-                differing.push(format!("{place}: only the implementation has module `{name}`, which holds more than private functions"));
-            }
-        }
-    }
-    if !differing.is_empty() {
-        differing.truncate(8);
-        refusals.push(format!("the crates differ in more than function bodies: {}", differing.join("; ")));
-    }
-    // A restated function's goals are answered by the implementation's proofs, which mustn't name them.
     for file in &implementation.proof_files {
-        if words_of(&file.text).iter().any(|word| word == "restated" || word.starts_with("restated_")) {
-            refusals.push(format!("the implementation's {} names `restated`, which is where its answers would stand", file.path));
+        if words_of(&file.text).iter().any(|word| WRITTEN.iter().any(|it| word.contains(it))) {
+            refusals.push(format!("the implementation's {} names a function that this tool writes", file.path));
         }
-    }
-    if authority.declared.iter().any(|it| it.key.contains(": impl") && it.key.contains(" for "))
-        || authority.declared.iter().any(|it| it.key.contains(": trait "))
-    {
-        notes.push(String::from(
-            "the methods of traits and of their impls aren't compared: their clauses are the trait's, which the items above cover",
-        ));
-    }
-    let macro_changed = authority
-        .declared
-        .iter()
-        .chain(implementation.declared.iter())
-        .any(|it| it.names.is_empty() && !both_have(authority, implementation, &it.key));
-    if macro_changed {
-        refusals.push(String::from("an item that a macro writes differs, and it may write functions"));
     }
 
     let mut outcomes = Vec::new();
@@ -205,16 +87,11 @@ pub fn plan(authority: &Crate, implementation: &Crate) -> Plan {
                 } else if !refusals.is_empty() {
                     Outcome::Refused(String::from("see the refusals above"))
                 } else if function.signature != other.signature {
-                    Outcome::Refused(format!(
-                        "its signature differs: `{}` against `{}`",
-                        function.signature, other.signature
-                    ))
+                    Outcome::Refused(format!("its signature differs: `{}` against `{}`", function.signature, other.signature))
                 } else if function.owner.is_some() && function.owner_header != other.owner_header {
                     Outcome::Refused(String::from("its impl's header differs"))
-                } else if implementation.module(&function.module).is_none() {
-                    Outcome::Refused(String::from("the implementation has no such module"))
                 } else {
-                    Outcome::Restated(antt_name(function))
+                    Outcome::Restated(antt_name(function, implementation))
                 }
             }
         };
@@ -223,63 +100,46 @@ pub fn plan(authority: &Crate, implementation: &Crate) -> Plan {
 
     let mut added = Vec::new();
     for function in &implementation.functions {
-        if function.is_public && authority.function(&function.key()).is_none() {
+        if function.is_public && reachable(implementation, &function.module) && authority.function(&function.key()).is_none() {
             added.push(function.key());
         }
     }
-
-    Plan { outcomes, added, refusals, notes }
+    Plan { outcomes, added, refusals }
 }
 
-fn first_line(text: &str) -> &str {
-    text.lines().next().unwrap_or("")
-}
-
-/// Whether a module of the implementation, and every module in it, holds only functions and private `use` items.
-fn holds_functions_only(krate: &Crate, path: &str) -> bool {
-    let Some(module) = krate.module(path) else {
-        return false;
-    };
-    module.surface.iter().all(|it| it.starts_with("ghost {"))
-        && module.public_uses.iter().all(|public| !public)
-        && module.modules.iter().all(|(name, public)| !public && holds_functions_only(krate, &join(path, name)))
-}
-
-fn both_have(authority: &Crate, implementation: &Crate, key: &str) -> bool {
-    authority.declared.iter().any(|it| it.key == key) && implementation.declared.iter().any(|it| it.key == key)
-}
-
-fn mark_name(mark: Option<Mark>) -> &'static str {
-    match mark {
-        None => "none",
-        Some(Mark::Total) => "#![total]",
-        Some(Mark::NeverPanics) => "#![never_panics]",
-        Some(Mark::Partial) => "#![partial]",
-        Some(Mark::TotalDerives) => "#![total(derives)]",
+/// Whether another crate can name what a module holds: whether it and each module around it are public.
+fn reachable(krate: &Crate, path: &str) -> bool {
+    let mut parent = String::new();
+    for name in path.split("::").filter(|it| !it.is_empty()) {
+        let public = krate.module(&parent).map(|it| it.modules.contains(&(String::from(name), true)));
+        if public != Some(true) {
+            return false;
+        }
+        parent = join(&parent, name);
     }
+    true
 }
 
-/// What AnTT calls the restated function: its path, with `-` between the parts.
-fn antt_name(function: &Function_) -> String {
+/// What AnTT calls the restated function: `m-f__restated`, or for a method `m-impl-Pile-2-restated_push`, in the
+/// impl block that follows the module's others of that type.
+fn antt_name(function: &Function_, implementation: &Crate) -> String {
     let mut name = String::new();
-    for part in function.module.split("::") {
-        if !part.is_empty() {
-            name.push_str(part);
-            name.push('-');
+    for part in function.module.split("::").filter(|it| !it.is_empty()) {
+        name.push_str(part);
+        name.push('-');
+    }
+    match &function.owner {
+        None => name.push_str(&format!("{}__restated", function.name)),
+        Some(owner) => {
+            let owner = squeeze(owner).replace(' ', "");
+            let blocks = implementation.module(&function.module).map(|it| it.inherent_impls.iter().filter(|it| **it == owner).count()).unwrap_or(0);
+            name.push_str(&format!("impl-{owner}-{}-restated_{}", blocks + 1, function.name));
         }
     }
-    name.push_str("restated-");
-    if let Some(owner) = &function.owner {
-        name.push_str("impl-");
-        name.push_str(&squeeze(owner).replace(' ', ""));
-        name.push('-');
-        name.push_str("restated_");
-    }
-    name.push_str(&function.name);
     name
 }
 
-/// The marks to write before a restated function, so that it says what the authority's crate made it say.
+/// The mark to write before a restated function, so that it says what the authority's crate made it say.
 fn marks_for(function: &Function_, authority: &Crate, implementation: &Crate) -> &'static str {
     if function.mark.is_some() {
         return "";
@@ -294,28 +154,9 @@ fn marks_for(function: &Function_, authority: &Crate, implementation: &Crate) ->
     }
 }
 
-/// `use self::a` and `use super::a`, as seen from a module one deeper.
-fn deeper(written: &str) -> String {
-    let mut out = String::from(written);
-    for (from, to) in [("use self::", "use super::"), ("use super::", "use super::super::")] {
-        if let Some(at) = out.find(from) {
-            out = format!("{}{}{}", &out[..at], to, &out[at + from.len()..]);
-            break;
-        }
-    }
-    // A restated module re-exports nothing.
-    for prefix in ["pub(crate) use ", "pub use "] {
-        if out.starts_with(prefix) {
-            out = format!("use {}", &out[prefix.len()..]);
-        }
-    }
-    out
-}
-
-/// What a restated module holds for each function.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    /// The authority's header over a call of the implementation's function.
+    /// The authority's headers, each over a call of the implementation's function.
     Restate,
     /// A function whose one goal is `⊥` from the authority's `requires`: shown, it means that no caller can call it.
     Requires,
@@ -325,173 +166,134 @@ pub enum Mode {
     /// A function that calls the implementation's function twice and asks that the results be equal: whether its
     /// contract leaves the result open.
     Pins,
+    /// The implementation with the authority's header in place of each restated function's own, for comparing what
+    /// dependents read of it with what they read of the authority. Its proofs aren't meant to pass.
+    Headers,
 }
 
-fn pins_text(function: &Function_) -> String {
-    if !function.repeatable {
-        return String::new();
-    }
-    let conditions = function.preconditions.join("\n    ");
+/// The name of the function written for one in this mode, and how to call the implementation's from there.
+fn written_name(function: &Function_, suffix: &str) -> (String, String) {
     let arguments = function.arguments.join(", ");
-    let (prefix, call) = match &function.owner {
-        None => ("", format!("super::{}({arguments})", function.name)),
-        Some(_) => ("restated_", format!("Self::{}({arguments})", function.name)),
-    };
-    format!(
-        "#[partial]\npub fn {prefix}{name}__pins{after}\n    {conditions}\n{{\n    let first = {call};\n    let second = {call};\n    prove! {{ first ≡ second }};\n    first\n}}\n",
-        name = function.name,
-        after = function.after_name,
-    )
-}
-
-fn canary_text(function: &Function_, returns: bool) -> String {
-    let conditions = function.preconditions.join("\n    ");
-    let arguments = function.arguments.join(", ");
-    let (prefix, call) = match &function.owner {
-        None => ("", format!("super::{}({arguments})", function.name)),
-        Some(_) => ("restated_", format!("Self::{}({arguments})", function.name)),
-    };
-    if returns {
-        format!(
-            "#[partial]\npub fn {prefix}{name}__returns{after}\n    {conditions}\n{{\n    let result = {call};\n    prove! {{ ⊥ }};\n    result\n}}\n",
-            name = function.name,
-            after = function.after_name,
-        )
-    } else {
-        format!(
-            "#[partial]\npub fn {prefix}{name}__requires{after}\n    {conditions}\n{{\n    prove! {{ ⊥ }};\n    loop {{}}\n}}\n",
-            name = function.name,
-            after = function.after_name,
-        )
+    match &function.owner {
+        None => (format!("{}__restated{suffix}", function.name), format!("{}({arguments})", function.name)),
+        Some(_) => (format!("restated_{}{suffix}", function.name), format!("Self::{}({arguments})", function.name)),
     }
 }
 
 fn restated_text(function: &Function_, authority: &Crate, implementation: &Crate) -> String {
-    let marks = marks_for(function, authority, implementation);
-    let arguments = function.arguments.join(", ");
-    match &function.owner {
-        None => format!(
-            "{marks}{header}\n{{\n    super::{name}({arguments})\n}}\n",
-            header = function.header,
-            name = function.name
-        ),
-        Some(_) => {
-            let header = format!(
-                "{}restated_{}",
-                &function.header[..function.name_at],
-                &function.header[function.name_at..]
-            );
-            format!("{marks}{header}\n{{\n    Self::{name}({arguments})\n}}\n", name = function.name)
-        }
-    }
+    let (name, call) = written_name(function, "");
+    let header = format!("{}{name}{}", &function.header[..function.name_at], &function.header[function.name_at + function.name.len()..]);
+    format!("{}{header}\n{{\n    {call}\n}}\n", marks_for(function, authority, implementation))
 }
 
-/// Writes the restated modules, and returns the keys of the functions that it wrote something for.
+fn probe_text(function: &Function_, mode: Mode) -> String {
+    let conditions = function.preconditions.join("\n    ");
+    let (kind, body) = match mode {
+        Mode::Requires => ("requires", String::from("prove! { ⊥ };\n    loop {}")),
+        Mode::Returns => ("returns", format!("let result = {};\n    prove! {{ ⊥ }};\n    result", written_name(function, "").1)),
+        Mode::Pins if function.repeatable => {
+            let call = written_name(function, "").1;
+            ("pins", format!("let first = {call};\n    let second = {call};\n    prove! {{ first ≡ second }};\n    first"))
+        }
+        _ => return String::new(),
+    };
+    let (name, _) = written_name(function, &format!("__{kind}"));
+    format!("#[partial]\npub fn {name}{}\n    {conditions}\n{{\n    {body}\n}}\n", function.after_name)
+}
+
+/// Writes into `into` the files that differ from the implementation's, and returns the keys of the functions that it
+/// wrote something for.
 pub fn write(plan: &Plan, authority: &Crate, implementation: &Crate, into: &str, mode: Mode, only: &[String]) -> Result<Vec<String>, String> {
+    let restated: Vec<(&Function_, &Function_)> = plan
+        .outcomes
+        .iter()
+        .filter(|(key, outcome)| matches!(outcome, Outcome::Restated(_)) && (only.is_empty() || only.contains(key)))
+        .filter_map(|(key, _)| Some((authority.function(key)?, implementation.function(key)?)))
+        .collect();
     let mut written_for: Vec<String> = Vec::new();
-    // The restated module of each module, with where it goes.
-    let mut inserts: Vec<(usize, usize, String)> = Vec::new();
+    // Each edit is (file, from, to, text): a span of the implementation's file and what takes its place.
+    let mut edits: Vec<(usize, usize, usize, String)> = Vec::new();
     let mut tactics: Vec<String> = Vec::new();
-    for module in &implementation.modules {
-        let restated: Vec<&Function_> = plan
-            .outcomes
-            .iter()
-            .filter(|(_, outcome)| matches!(outcome, Outcome::Restated(_)))
-            .filter(|(key, _)| only.is_empty() || only.contains(key))
-            .filter_map(|(key, _)| authority.function(key))
-            .filter(|function| function.module == module.path)
-            .collect();
-        if restated.is_empty() {
-            continue;
+
+    if mode == Mode::Headers {
+        for (theirs, ours) in &restated {
+            edits.push((ours.file, ours.start, ours.start + ours.header.len(), theirs.header.clone()));
+            written_for.push(theirs.key());
         }
-        if module.names.iter().any(|name| name == "restated") {
-            return Err(format!("module `{}` already has an item named `restated`", module.path));
-        }
-        let mut text = String::from("\n/// Written by `follows`: the authority's contracts, each over this crate's function.\npub mod restated {\n");
-        text.push_str("use super::*;\n");
-        if let Some(theirs) = authority.module(&module.path) {
-            // Only the imports that the restated headers name: the others serve bodies, and may name crates that the
-            // implementation doesn't depend on.
-            let named: Vec<String> = restated.iter().flat_map(|it| it.words.iter().chain(words_of(&it.owner_header).iter()).cloned().collect::<Vec<String>>()).collect();
-            for (written, brought) in &theirs.uses {
-                if brought.is_empty() || brought.iter().any(|name| named.contains(name)) {
-                    text.push_str(&deeper(written));
-                    text.push('\n');
-                }
-            }
-            for written in &theirs.ghost_uses {
-                text.push_str(written);
-                text.push('\n');
-            }
-        }
-        // One impl block for each type, since a second block of one type would number its functions' names.
-        let mut owners: Vec<&str> = Vec::new();
-        for function in &restated {
-            match &function.owner {
-                None => {
-                    if mode != Mode::Pins || function.repeatable {
-                        written_for.push(function.key());
-                    }
-                    text.push('\n');
-                    text.push_str(&match mode {
-                        Mode::Restate => restated_text(function, authority, implementation),
-                        Mode::Requires => canary_text(function, false),
-                        Mode::Returns => canary_text(function, true),
-                        Mode::Pins => pins_text(function),
-                    });
-                }
-                Some(_) => {
-                    if !owners.contains(&function.owner_header.as_str()) {
-                        owners.push(&function.owner_header);
-                    }
-                }
-            }
-        }
-        for owner in owners {
-            text.push_str(&format!("\n{owner} {{\n"));
-            for function in restated.iter().filter(|it| it.owner.is_some() && it.owner_header == owner) {
-                if mode != Mode::Pins || function.repeatable {
-                    written_for.push(function.key());
-                }
-                text.push_str(&match mode {
+    } else {
+        for module in &implementation.modules {
+            let here: Vec<&Function_> = restated.iter().map(|it| it.0).filter(|it| it.module == module.path).collect();
+            let mut text = String::new();
+            let mut owners: Vec<&str> = Vec::new();
+            let mut add = |function: &Function_, text: &mut String| {
+                let written = match mode {
                     Mode::Restate => restated_text(function, authority, implementation),
-                    Mode::Requires => canary_text(function, false),
-                    Mode::Returns => canary_text(function, true),
-                    Mode::Pins => pins_text(function),
-                });
+                    _ => probe_text(function, mode),
+                };
+                if !written.is_empty() {
+                    let mut name = match plan.outcomes.iter().find(|(key, _)| *key == function.key()) {
+                        Some((_, Outcome::Restated(name))) => name.clone(),
+                        _ => String::new(),
+                    };
+                    if mode != Mode::Restate {
+                        name.push_str(match mode {
+                            Mode::Requires => "__requires",
+                            Mode::Returns => "__returns",
+                            _ => "__pins",
+                        });
+                    }
+                    tactics.push(name);
+                    written_for.push(function.key());
+                    text.push('\n');
+                    text.push_str(&written);
+                }
+            };
+            for function in &here {
+                match &function.owner {
+                    None => add(function, &mut text),
+                    Some(_) if !owners.contains(&function.owner_header.as_str()) => owners.push(&function.owner_header),
+                    Some(_) => {}
+                }
             }
-            text.push_str("}\n");
+            // One impl block for each type, after the module's others, which AnTT numbers in order.
+            for owner in owners {
+                text.push_str(&format!("\n{owner} {{"));
+                for function in here.iter().filter(|it| it.owner.is_some() && it.owner_header == owner) {
+                    add(function, &mut text);
+                }
+                text.push_str("}\n");
+            }
+            if !text.is_empty() {
+                let text = format!("\n// Written by `follows`: the authority's contracts, over this crate's functions.{text}");
+                edits.push((module.file, module.end, module.end, text));
+            }
         }
-        text.push_str("}\n");
-        inserts.push((module.file, module.end, text));
-        tactics.push(join(&module.path, "restated").replace("::", "-"));
     }
 
     // Later places first, so that earlier ones stay where they were.
-    inserts.sort_by(|a, b| (b.0, b.1).cmp(&(a.0, a.1)));
+    edits.sort_by(|a, b| (b.0, b.1).cmp(&(a.0, a.1)));
     let mut written: Vec<(usize, String)> = Vec::new();
-    for (file, end, text) in inserts {
+    for (file, from, to, text) in edits {
         let current = match written.iter().position(|(index, _)| *index == file) {
             Some(at) => written.remove(at).1,
             None => implementation.files[file].text.clone(),
         };
-        let updated = format!("{}{}{}", &current[..end], text, &current[end..]);
-        written.push((file, updated));
+        written.push((file, format!("{}{}{}", &current[..from], text, &current[to..])));
     }
     for (file, text) in &written {
         let path = format!("{into}/{}", implementation.files[*file].path);
         std::fs::write(&path, text.as_bytes()).map_err(|error| format!("{path}: {error}"))?;
     }
 
-    // Without a default tactic, no goal of a restated function would be answered.
+    // Without a default tactic, no goal of a written function would be answered. One for each written function
+    // answers only that function's goals.
     let proofs = implementation.proofs.clone().unwrap_or_default();
-    // A crate-wide default tactic answers the restated goals too; one for a module answers only its own.
     let has_default = proofs.contains("as default_tactic\n") || proofs.contains("ruleset default_tactic ");
-    if !has_default {
+    if !has_default && !tactics.is_empty() {
         // A `from` line stands above every declaration, so these go just below the module's own line.
-        let mut added = String::from("-- Written by `follows`, for the restated functions only.\n");
-        for prefix in tactics {
-            added.push_str(&format!("pub from Rattle.core.specs.Lemmas.Auto use auto as {prefix}-default_tactic\n"));
+        let mut added = String::from("-- Written by `follows`, for the functions that it writes.\n");
+        for name in tactics {
+            added.push_str(&format!("pub from Rattle.core.specs.Lemmas.Auto use auto as {name}-default_tactic\n"));
         }
         let lines = if proofs.is_empty() {
             format!("from RattleGenerated.Prelude use ThisTarget\nmod proofs ⦃this_target : ThisTarget⦄ where\n{added}")

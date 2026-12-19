@@ -1,3 +1,2 @@
-  m: #![dialect(Rust)], whose functions may be unconfined without a mark
 m::id: REFUSED
 exit 1

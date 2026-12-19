@@ -1,2 +1,2 @@
-keep: REFUSED
+keep: UNKNOWN
 exit 1

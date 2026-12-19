@@ -131,8 +131,10 @@ run
 case_ changed_helper
 edit new specs/Lib.antt 'larger x y = cond (ltb x y) y x' 'larger x y = cond (ltb x y) x y'
 edit new src/lib.rt 'if x < y { y } else { x }' 'if x < y { x } else { y }'
-expect larger "REFUSED"
-expect '*' "the specs differ, in specs/Lib.antt"
+# Since the tool compares what dependents read of the two crates (after adversarial review), anything that differs
+# outside the functions leaves every result unknown; before, these were refused by comparing text.
+expect larger "UNKNOWN"
+expect '*' "what dependents read of the crate differs"
 expect exit 1
 run
 
@@ -146,28 +148,30 @@ edit new src/lib.rt 'pub struct Counter {
 }'
 edit new src/lib.rt 'ghost Counter = { λ count. count };' 'ghost Counter = { λ count _. count };'
 edit new src/lib.rt 'Counter { count: 0 }' 'Counter { count: 0, spare: 0 }'
-expect Counter::get "REFUSED"
-# Since the gate became default deny (after adversarial review), any differing item refuses every function.
-expect larger "REFUSED"
+# Since the tool compares what dependents read of the two crates (after adversarial review), anything that differs
+# outside the functions leaves every result unknown; before, these were refused by comparing text.
+expect Counter::get "UNKNOWN"
+expect larger "UNKNOWN"
 expect exit 1
 run
 
 # ---- 10. A changed constant under an unchanged clause
 case_ changed_constant
 edit new src/lib.rt 'pub const LIMIT: u8 = 200;' 'pub const LIMIT: u8 = 250;'
-expect capped "REFUSED"
-expect larger "REFUSED"
+# Since the tool compares what dependents read of the two crates (after adversarial review), anything that differs
+# outside the functions leaves every result unknown; before, these were refused by comparing text.
+expect capped "UNKNOWN"
+expect larger "UNKNOWN"
 expect exit 1
 run
 
 # ---- 11. A lost mark: the crate is no longer total
 case_ lost_crate_mark
 edit new src/lib.rt '#![total]' '#![never_panics]'
-# Labelled "NOT" before the first run; the tool refuted it with values instead, which is the stronger, true answer:
-# a partial function's contract says nothing of ending, so `-ends` fails at any argument.
-expect larger "DOES NOT FOLLOW"
-expect '*' "new may not end"
-expect '*' "the crate's mark is #![total] in the authority and #![never_panics] in the implementation"
+# The crate's mark is what each trait impl's method says, which isn't restated, so a changed mark leaves all unknown
+# (after adversarial round 2; before, the restated functions kept the old mark and `larger` didn't follow).
+expect larger "UNKNOWN"
+expect '*' "what dependents read of the crate differs"
 expect exit 1
 run
 
@@ -279,8 +283,9 @@ edit new src/lib.rt 'pub fn larger(x: u8, y: u8) -> u8
 {
     if a < b { b } else { a }
 }'
-expect larger "each follows from the other"
-expect exit 0
+# Labelled "follows" before; dependents read parameters' names, so comparing what they read leaves it unknown.
+expect larger "UNKNOWN"
+expect exit 1
 run
 
 # ---- 22. A constant defined by a changed one (found by review: the gate wasn't transitive)
@@ -289,7 +294,9 @@ edit old src/lib.rt 'pub const LIMIT: u8 = 200;' 'pub const BASE: u8 = 200;
 pub const LIMIT: u8 = BASE;'
 edit new src/lib.rt 'pub const LIMIT: u8 = 200;' 'pub const BASE: u8 = 250;
 pub const LIMIT: u8 = BASE;'
-expect capped "REFUSED"
+# Since the tool compares what dependents read of the two crates (after adversarial review), anything that differs
+# outside the functions leaves every result unknown; before, these were refused by comparing text.
+expect capped "UNKNOWN"
 expect exit 1
 run
 
@@ -316,6 +323,31 @@ run
 case_ leaves_open
 edit new src/lib.rt 'ensures { result ≤ types.LIMIT }' 'ensures { (result ≤ types.LIMIT) × (result ≤ value) }'
 expect '*' "the new contract fixes the result"
+expect exit 0
+run
+
+# ---- 26. What the gate lets differ: a private module of functions, and a private `use` that serves bodies
+case_ allowed_differences
+edit new src/lib.rt 'pub fn halve(value: &mut u8)
+    ensures { value.new ≡ value.old / 2 }
+{
+    *value = *value / 2;
+}' 'use helpers::half;
+
+mod helpers {
+    pub(crate) fn half(value: u8) -> u8
+        ensures { result ≡ value / 2 }
+    {
+        value / 2
+    }
+}
+
+pub fn halve(value: &mut u8)
+    ensures { value.new ≡ value.old / 2 }
+{
+    *value = half(*value);
+}'
+expect halve "each follows from the other"
 expect exit 0
 run
 

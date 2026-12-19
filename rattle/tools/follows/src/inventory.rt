@@ -1,11 +1,10 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a crate's files say that a restatement needs: its functions' headers, and the text of everything else that a
-//! header or a spec may read.
+//! What a crate's files say that a restatement needs: its public functions' headers, and where each module ends.
 
 use base::SourceFile;
-use syntax::{Function, ImportKind, Item, ItemKind, List, Parameter, PatternKind, TypeKind, Visibility};
+use syntax::{Function, Item, ItemKind, List, Parameter, PatternKind, TypeKind, Visibility};
 
 /// A file of the crate, by its path below the crate's folder.
 pub struct File {
@@ -35,6 +34,9 @@ pub struct Function_ {
     pub is_public: bool,
     /// From the item's first attribute to the `{` of its body.
     pub header: String,
+    /// Which of `Crate::files` it is in, and where its header starts.
+    pub file: usize,
+    pub start: usize,
     /// Where the name starts in `header`.
     pub name_at: usize,
     /// What follows the name up to the first clause: generics, parameters, result and `where`.
@@ -43,7 +45,6 @@ pub struct Function_ {
     pub preconditions: Vec<String>,
     /// What a call passes: each parameter's name, with `self` first for a method that has it.
     pub arguments: Vec<String>,
-    pub has_receiver: bool,
     /// Whether calling it twice with the same arguments is possible and leaves them as they were: each parameter is a
     /// shared reference or a number, and a receiver is `&self`.
     pub repeatable: bool,
@@ -52,8 +53,6 @@ pub struct Function_ {
     pub mark: Option<Mark>,
     /// Why it can't be restated, if it can't.
     pub refusal: Option<String>,
-    /// The words in its header, for finding the names of changed items.
-    pub words: Vec<String>,
 }
 
 impl Function_ {
@@ -73,52 +72,27 @@ impl Function_ {
     }
 }
 
-/// An item other than a function that a contract may read: a type, a trait, a constant, an impl of a trait, a macro.
-pub struct Declared {
-    /// Its module, kind and name, or for an impl its header.
-    pub key: String,
-    /// The names that a header would write to mention it.
-    pub names: Vec<String>,
-    /// Its text, without the bodies of an impl's functions.
-    pub text: String,
-    /// Whether it defines a type, a trait or how one is read, rather than a value.
-    pub is_type: bool,
-}
-
 pub struct Module {
     pub path: String,
     /// Which of `Crate::files`.
     pub file: usize,
     /// Where a new item can go: the end of the file, or just before an inline module's `}`.
     pub end: usize,
-    /// Its `use` items, as written, each with the names that it brings.
-    pub uses: Vec<(String, Vec<String>)>,
-    /// Its `ghost { .. };` imports, as written.
-    pub ghost_uses: Vec<String>,
-    /// The names of its items, so that `restated` takes none of them.
-    pub names: Vec<String>,
-    /// The text of everything in it but functions, with the bodies of impls' functions left out: what a header in it
-    /// may read. Its `use` items and modules are apart, below.
-    pub surface: Vec<String>,
-    /// Whether each `use` is public, beside `uses`.
-    pub public_uses: Vec<bool>,
+    /// The types of its inherent impls, one for each impl, as AnTT numbers a type's impls in a module.
+    pub inherent_impls: Vec<String>,
     /// Its modules, by name, with whether each is public.
     pub modules: Vec<(String, bool)>,
 }
 
 pub struct Crate {
-    pub dir: String,
     pub files: Vec<File>,
     pub specs: Vec<File>,
     /// `proofs/Lib.antt`, if it has one.
     pub proofs: Option<String>,
     /// Every file of `proofs/`.
     pub proof_files: Vec<File>,
-    /// The root's `#![..]` attributes, as written, apart from the mark.
-    pub attributes: Vec<String>,
     pub mark: Option<Mark>,
     pub functions: Vec<Function_>,
-    pub declared: Vec<Declared>,
     pub modules: Vec<Module>,
     /// Things that this version can't restate around, with where they are.
     pub unsupported: Vec<String>,
@@ -126,17 +100,13 @@ pub struct Crate {
 
 impl Crate {
     pub fn read(dir: &str, paths: &[String]) -> Result<Crate, String> {
-        // `lemmas/` is built with `specs/`, and a clause can import from it.
         let mut krate = Crate {
-            dir: String::from(dir),
             files: Vec::new(),
             specs: Vec::new(),
             proofs: None,
             proof_files: Vec::new(),
-            attributes: Vec::new(),
             mark: None,
             functions: Vec::new(),
-            declared: Vec::new(),
             modules: Vec::new(),
             unsupported: Vec::new(),
         };
@@ -156,7 +126,6 @@ impl Crate {
                 krate.unsupported.push(format!("{path} is in the Rust dialect"));
             }
         }
-        krate.specs.sort_by(|a, b| a.path.cmp(&b.path));
         for index in 0..krate.files.len() {
             krate.read_file(index)?;
         }
@@ -177,177 +146,58 @@ impl Crate {
     }
 
     fn read_items(&mut self, items: List<'_, Item<'_>>, module: &str, file: usize, text: &str, end: usize) -> Result<(), String> {
-        let mut names = Vec::new();
-        let mut uses = Vec::new();
-        let mut public_uses = Vec::new();
-        let mut ghost_uses = Vec::new();
-        let mut surface = Vec::new();
+        let mut inherent_impls = Vec::new();
         let mut modules = Vec::new();
         for index in 0..items.len() {
             let item = items.element(index);
-            let whole = span_text(text, item.span());
-            let public = !matches!(item.visibility(), Visibility::Private);
-            match item.kind() {
-                ItemKind::Function(_) | ItemKind::Module { .. } | ItemKind::Use(_) => {}
-                ItemKind::Impl(imp) if imp.trait_path().is_some() => {
-                    let members = imp.members();
-                    for member in 0..members.len() {
-                        let member = members.element(member);
-                        if matches!(member.kind(), ItemKind::Const { .. }) && span_text(text, member.span()).contains('(') {
-                            self.unsupported.push(format!("{module}: an associated constant whose value code computes"));
-                        }
-                    }
-                    surface.push(without_bodies(item, members, text))
-                }
-                ItemKind::Impl(imp) => {
-                    let members = imp.members();
-                    for member in 0..members.len() {
-                        let member = members.element(member);
-                        if !matches!(member.kind(), ItemKind::Function(_)) {
-                            surface.push(format!("{} {{ {} }}", impl_header(item, text), span_text(text, member.span()).trim()));
-                        }
-                        if matches!(member.kind(), ItemKind::Const { .. }) && span_text(text, member.span()).contains('(') {
-                            self.unsupported.push(format!("{module}: an associated constant whose value code computes"));
-                        }
-                    }
-                }
-                ItemKind::InnerAttribute(attribute) if module.is_empty() && mark_of(attribute.name().as_str(), "").is_some() => {}
-                _ => surface.push(String::from(whole.trim())),
-            }
             match item.kind() {
                 ItemKind::Function(function) => {
-                    names.push(String::from(function.name().as_str()));
-                    let read = read_function(item, function, module, None, String::new(), text);
-                    self.functions.push(read);
+                    self.functions.push(read_function(item, function, module, None, String::new(), file, text));
                 }
-                ItemKind::Impl(imp) => {
+                ItemKind::Impl(imp) if imp.trait_path().is_none() => {
                     let header = impl_header(item, text);
-                    match imp.trait_path() {
-                        None => {
-                            let owner = String::from(span_text(text, imp.self_type().span()).trim());
-                            let members = imp.members();
-                            let mut rest = String::new();
-                            for member in 0..members.len() {
-                                let member = members.element(member);
-                                match member.kind() {
-                                    ItemKind::Function(function) => {
-                                        let generics = imp.generics().len() > 0;
-                                        let mut read = read_function(member, function, module, Some(owner.clone()), header.clone(), text);
-                                        if generics && read.refusal.is_none() {
-                                            read.refusal = Some(String::from("its impl is generic"));
-                                        }
-                                        self.functions.push(read);
-                                    }
-                                    _ => {
-                                        rest.push_str(span_text(text, member.span()));
-                                        rest.push('\n');
-                                    }
-                                }
+                    let owner = String::from(span_text(text, imp.self_type().span()).trim());
+                    inherent_impls.push(squeeze(&owner).replace(' ', ""));
+                    let members = imp.members();
+                    for member in 0..members.len() {
+                        let member = members.element(member);
+                        if let ItemKind::Function(function) = member.kind() {
+                            let mut read = read_function(member, function, module, Some(owner.clone()), header.clone(), file, text);
+                            if imp.generics().len() > 0 && read.refusal.is_none() {
+                                read.refusal = Some(String::from("its impl is generic"));
                             }
-                            if !rest.is_empty() {
-                                self.declared.push(Declared {
-                                    key: format!("{module}: {header} (not functions)"),
-                                    names: vec![first_word(&owner)],
-                                    text: rest,
-                                    is_type: true,
-                                });
-                            }
-                        }
-                        Some(_) => {
-                            let owner = String::from(span_text(text, imp.self_type().span()).trim());
-                            self.declared.push(Declared {
-                                key: format!("{module}: {header}"),
-                                names: vec![first_word(&owner)],
-                                text: without_bodies(item, imp.members(), text),
-                                is_type: true,
-                            });
+                            self.functions.push(read);
                         }
                     }
-                }
-                ItemKind::Struct(it) => self.declare(module, "struct", it.name().as_str(), whole, &mut names),
-                ItemKind::Enum(it) => self.declare(module, "enum", it.name().as_str(), whole, &mut names),
-                ItemKind::Trait(it) => self.declare(module, "trait", it.name().as_str(), whole, &mut names),
-                ItemKind::TypeAlias { name, .. } => self.declare(module, "type", name.as_str(), whole, &mut names),
-                ItemKind::Const { name, .. } | ItemKind::Static { name, .. } => {
-                    // A value that code computes can change with a body, under the same text.
-                    if whole.contains('(') {
-                        self.unsupported.push(format!("{module}: `{}`, whose value a call or an expression computes", name.as_str()));
-                    }
-                    self.declare(module, "const", name.as_str(), whole, &mut names)
-                }
-                ItemKind::Ghost { name, .. } => self.declare(module, "ghost", name.as_str(), whole, &mut names),
-                ItemKind::MacroRules { name, .. } => self.declare(module, "macro_rules", name.as_str(), whole, &mut names),
-                ItemKind::Macro { path, .. } => {
-                    let called = String::from(span_text(text, path.span()).trim());
-                    if called.ends_with("thread_local") {
-                        self.unsupported.push(format!("{module}: a thread local, whose use a total contract reads from bodies"));
-                    } else {
-                        self.unsupported.push(format!("{module}: a call of `{called}!` among its items, which may write functions that this tool doesn't see"));
-                    }
-                    let key = format!("{module}: {}", whole.trim());
-                    self.declared.push(Declared { key, names: Vec::new(), text: String::from(whole.trim()), is_type: false });
                 }
                 ItemKind::Module { name, items: inner } => {
-                    names.push(String::from(name.as_str()));
-                    modules.push((String::from(name.as_str()), public));
+                    modules.push((String::from(name.as_str()), !matches!(item.visibility(), Visibility::Private)));
                     if let Some(inner) = inner {
-                        let path = join(module, name.as_str());
                         let close = (item.span().start() + item.span().len()) as usize - 1;
-                        self.read_items(inner, &path, file, text, close)?;
+                        self.read_items(inner, &join(module, name.as_str()), file, text, close)?;
                     }
                 }
                 ItemKind::Extern { .. } => {
                     self.unsupported.push(format!("{module}: an extern block, whose contracts are assumed"));
                 }
-                ItemKind::Use(import) => {
-                    let mut brought = Vec::new();
-                    imported_names(import, &mut brought);
-                    names.extend(brought.iter().cloned());
-                    uses.push((String::from(whole.trim()), brought));
-                    public_uses.push(public);
-                }
-                ItemKind::GhostUse(_) => ghost_uses.push(String::from(whole.trim())),
                 ItemKind::InnerAttribute(attribute) => {
-                    let written = String::from(whole.trim());
+                    let whole = span_text(text, item.span()).trim();
+                    // In the Rust dialect, a function without a mark is unconfined, and a restated one would prove nothing.
                     if attribute.name().as_str() == "dialect" {
-                        self.unsupported.push(format!("{module}: {written}, whose functions may be unconfined without a mark"));
+                        self.unsupported.push(format!("{module}: {whole}, whose functions may be unconfined without a mark"));
                     }
-                    let mark = mark_of(attribute.name().as_str(), &written);
                     if module.is_empty() {
-                        match mark {
-                            Some(mark) => self.mark = Some(mark),
-                            None => self.attributes.push(written),
+                        if let Some(mark) = mark_of(attribute.name().as_str(), whole) {
+                            self.mark = Some(mark);
                         }
-                    } else if mark.is_some() {
-                        self.unsupported.push(format!("{module}: a mark on a module, {written}"));
                     }
                 }
-                ItemKind::ExternCrate { .. } => {}
                 ItemKind::Broken => return Err(format!("{module}: an item that doesn't parse")),
+                _ => {}
             }
         }
-        self.modules.push(Module {
-            path: String::from(module),
-            file,
-            end,
-            uses,
-            ghost_uses,
-            names,
-            surface,
-            public_uses,
-            modules,
-        });
+        self.modules.push(Module { path: String::from(module), file, end, inherent_impls, modules });
         Ok(())
-    }
-
-    fn declare(&mut self, module: &str, kind: &str, name: &str, whole: &str, names: &mut Vec<String>) {
-        names.push(String::from(name));
-        self.declared.push(Declared {
-            key: format!("{module}: {kind} {name}"),
-            names: vec![String::from(name)],
-            text: String::from(whole.trim()),
-            is_type: kind == "struct" || kind == "enum" || kind == "trait" || kind == "type",
-        });
     }
 
     pub fn module(&self, path: &str) -> Option<&Module> {
@@ -359,7 +209,7 @@ impl Crate {
     }
 }
 
-fn read_function(item: Item<'_>, function: Function<'_>, module: &str, owner: Option<String>, owner_header: String, text: &str) -> Function_ {
+fn read_function(item: Item<'_>, function: Function<'_>, module: &str, owner: Option<String>, owner_header: String, file: usize, text: &str) -> Function_ {
     let name = String::from(function.name().as_str());
     let start = item.span().start() as usize;
     let mut refusal = None;
@@ -419,7 +269,6 @@ fn read_function(item: Item<'_>, function: Function<'_>, module: &str, owner: Op
     }
 
     let mut arguments = Vec::new();
-    let mut has_receiver = false;
     let mut repeatable = true;
     // The generics are what comes before the parameters' `(`.
     let mut signature = match after_name.find('(') {
@@ -432,7 +281,6 @@ fn read_function(item: Item<'_>, function: Function<'_>, module: &str, owner: Op
         match parameters.element(index) {
             Parameter::Receiver { access, .. } => {
                 repeatable &= !access.is_mutable() && !access.is_pinned();
-                has_receiver = true;
                 arguments.push(String::from("self"));
                 signature.push_str("self");
             }
@@ -484,14 +332,14 @@ fn read_function(item: Item<'_>, function: Function<'_>, module: &str, owner: Op
         owner,
         owner_header,
         is_public: matches!(item.visibility(), Visibility::Public),
-        words: words_of(&header),
         name,
         header,
+        file,
+        start,
         name_at,
         after_name,
         preconditions,
         arguments,
-        has_receiver,
         repeatable,
         signature,
         mark,
@@ -542,39 +390,6 @@ fn impl_header(item: Item<'_>, text: &str) -> String {
     header
 }
 
-/// An impl's text with each function's body left out, since a trait's clauses don't read its impls' bodies.
-fn without_bodies(item: Item<'_>, members: List<'_, Item<'_>>, text: &str) -> String {
-    let span = item.span();
-    let mut from = span.start() as usize;
-    let end = from + span.len() as usize;
-    let mut kept = String::new();
-    for index in 0..members.len() {
-        if let ItemKind::Function(function) = members.element(index).kind() {
-            if let Some(body) = function.body() {
-                let body_start = body.span().start() as usize;
-                kept.push_str(&text[from..body_start]);
-                kept.push_str("{ .. }");
-                from = body_start + body.span().len() as usize;
-            }
-        }
-    }
-    kept.push_str(&text[from..end]);
-    String::from(kept.trim())
-}
-
-fn imported_names(import: syntax::Import<'_>, names: &mut Vec<String>) {
-    match import.kind() {
-        ImportKind::Name { name, alias } => names.push(String::from(alias.unwrap_or(name).as_str())),
-        ImportKind::Glob => {}
-        ImportKind::Within { rest, .. } => imported_names(rest, names),
-        ImportKind::Group(group) => {
-            for index in 0..group.len() {
-                imported_names(group.element(index), names);
-            }
-        }
-    }
-}
-
 /// `src/lib.rt` is the root, `src/a/b.rt` is `a::b`.
 fn module_of(path: &str) -> String {
     let inner = path.strip_prefix("src/").unwrap_or(path);
@@ -607,10 +422,6 @@ pub fn squeeze(text: &str) -> String {
     out
 }
 
-fn first_word(text: &str) -> String {
-    let words = words_of(text);
-    words.into_iter().next().unwrap_or_default()
-}
 
 /// The identifiers in a text, which may be Rattle or AnTT.
 pub fn words_of(text: &str) -> Vec<String> {
