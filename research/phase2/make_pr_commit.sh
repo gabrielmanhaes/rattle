@@ -7,7 +7,7 @@ index=$(mktemp)
 trap 'rm -f "$index"' EXIT
 export GIT_INDEX_FILE=$index
 git read-tree follows
-git rm -q -r --cached rattle/tools/follows
+git rm -q -r -f --cached rattle/tools/follows
 git read-tree --prefix=rattle/tools/follows/ HEAD:rattle/tools/follows
 tree=$(git write-tree)
 commit=$(git commit-tree "$tree" -p follows -F "$1")
