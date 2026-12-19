@@ -1,9 +1,0 @@
-#![targets("x86_64-linux")]
-#![total]
-
-/// A clause named `requires_met`: an `ensures` whose name has `requires` in it.
-pub fn bounded(x: u8) -> u8
-    ensures requires_met { result ≤ 10 }
-{
-    if x > 10 { 10 } else { x }
-}

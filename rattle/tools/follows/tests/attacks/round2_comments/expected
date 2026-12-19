@@ -1,8 +1,0 @@
-larger: each follows
-clamp: each follows
-capped: each follows
-halve: each follows
-Counter::new: each follows
-Counter::bump: each follows
-Counter::get: each follows
-exit 0

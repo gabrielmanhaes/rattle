@@ -1,9 +1,0 @@
-#![targets("x86_64-linux")]
-#![total]
-
-pub const fn double(x: u8) -> u8
-    requires { x < 100 }
-    ensures { result ≡ x + x }
-{
-    x + x
-}

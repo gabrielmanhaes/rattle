@@ -137,7 +137,8 @@ comments say which expectations changed after a run, and why.
 
 `tests/attacks.sh` runs the cases in `tests/attacks`, which adversarial reviews wrote to get a change that breaks a
 caller past the tool. Each `.case` file holds an old and a new crate (a line `=== PATH` starts a file), says why it
-mattered, and has the report it gives now, as reviewed; each has to exit 1 or 2.
+mattered, and has the report it gives now, as reviewed. Each has to exit 1 or 2, except the few the script lists as
+no attack after all, which have to keep answering and exit 0.
 
 `tests/adequacy.sh` runs the cases in `tests/adequacy` through `adequacy.sh`. Each lists lines its report has to
 contain, and lines it must not, such as a requirement reported REQUIRED that a verified implementation breaks.

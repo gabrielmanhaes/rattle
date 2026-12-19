@@ -1,3 +1,0 @@
-get: each follows
-m::get: each follows
-exit 0

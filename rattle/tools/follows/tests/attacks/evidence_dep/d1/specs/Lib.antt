@@ -1,5 +1,0 @@
-from Prim.Native.Nat use ℕ
-from std.Path use ◌≡◌
-
-abbrev pub good : ℕ → Type 0
-good x = x ≡ 5

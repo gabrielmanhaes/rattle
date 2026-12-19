@@ -13,7 +13,7 @@ set -uo pipefail
 export LC_ALL=C
 cd "$(dirname "$0")/../../.."
 update= failed=()
-harmless=(evidence_pins round2_private_inherent round2_comments round4_marks_ends round4_marks_ends_total round4_pins_model round4_pins_open)
+harmless=(evidence_pins round2_private_inherent round2_comments round4_marks_ends round4_marks_ends_total round4_marks_panics round4_pins_model round4_pins_open)
 [ "${1:-}" = --update ] && { update=1; shift; }
 for file in tools/follows/tests/attacks/*.case; do
     case=$(basename "$file" .case)

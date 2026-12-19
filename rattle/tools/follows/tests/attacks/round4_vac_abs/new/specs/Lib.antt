@@ -1,5 +1,0 @@
-from Prim.Native.Nat use ℕ, suc
-from std.Path use ◌≡◌
-
-unfoldable pub never : ℕ → Type 0
-never x = suc x ≡ x

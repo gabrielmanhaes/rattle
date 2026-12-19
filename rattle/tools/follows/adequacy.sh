@@ -261,7 +261,13 @@ requirement_words() {
             return
         fi
     done
-    echo "NOT SHOWN: the contracts that it calls didn't prove it, and no other implementation tried was shown to break it"
+    if [ -e "$run/claims.unknown" ]; then
+        echo "NOT SHOWN: the contracts that it calls didn't prove it, and nothing was asked of it at any input (see above)"
+    elif awk -F'\t' -v k="$key" '$2 == k && $1 ~ /^b/' "$run/claims.all" 2> /dev/null | grep -q .; then
+        echo "NOT SHOWN: the contracts that it calls didn't prove it, and no other implementation tried was shown to break it"
+    else
+        echo "NOT SHOWN: the contracts that it calls didn't prove it, and no other implementation's result was tried against it"
+    fi
 }
 
 text="" json_items=()
@@ -282,7 +288,9 @@ while IFS=$'\t' read -r kind key place mark repeat support signature calls; do
             *returns*) lines+=("  NO RESULT: no implementation can return under the contract, so any that never returns meets it (proved)"); j_vacuous=returns ;;
         esac
         pins=$(awk -F'\t' -v key="$key" '$1 == key { print $2 "\t" $3; exit }' "$run/forward.pins" 2> /dev/null || true)
+        [ -z "$j_vacuous" ] || pins=vacuous
         case ${pins%%$'\t'*} in
+            vacuous) j_result=vacuous ;;
             fixed) lines+=("  Result: fixed by the contract: two calls with the same arguments return the same (proved)"); j_result=fixed ;;
             open) lines+=("  Result: not fixed: AnTT's values meet the contract with two results${pins#*$'\t'}"); j_result=open-values ;;
             *) [ "$status" = shown ] || lines+=("  not asked: ${status:-the crate does not prove on its own}")
@@ -296,7 +304,13 @@ while IFS=$'\t' read -r kind key place mark repeat support signature calls; do
             shown_others=$({ awk -F'\t' -v key="$key" '$2 == key && $3 == "value"' "$run/others.table" 2> /dev/null || true; } | wc -l)
             tried=$({ awk -F'\t' -v key="$key" '$2 == key && $3 == "value"' "$run/candidates" 2> /dev/null || true; } | wc -l)
             tried_inputs=$({ awk -F'\t' -v key="$key" '$2 == key' "$run/cases.all" 2> /dev/null || true; } | wc -l)
-            lines+=("  Ran at $ran of $tried_inputs inputs tried: those that the requires was proved to admit")
+            admitted=$({ awk -F'\t' -v key="$key" '$2 == key' "$run/cases.table" 2> /dev/null || true; } | wc -l)
+            why=()
+            ((tried_inputs > admitted)) && why+=("$((tried_inputs - admitted)) not proved to meet the requires")
+            ((admitted > ran)) && why+=("$((admitted - ran)) panicked or did not return (see Observed)")
+            line="  Ran at $ran of $tried_inputs inputs tried"
+            ((${#why[@]})) && line+=": $(IFS=';'; echo "${why[*]}" | sed 's/;/; /g')"
+            lines+=("$line")
             failures=()
             if ((shown_others)); then
                 [ "$j_result" = fixed ] || j_result=open
@@ -329,12 +343,16 @@ while IFS=$'\t' read -r kind key place mark repeat support signature calls; do
                 lines+=("  Observed: this implementation $what at ($(args_of "$fid" "$run/cases.all" 5))")
             done < <(cat "$run/cases.out.failed" 2> /dev/null || true)
         fi
-        case $mark in
-            total) lines+=("  Panics and ending: the mark rules out panics, and not ending (#[total])") ;;
-            never_panics) lines+=("  Panics and ending: the mark rules out panics, but not never returning") ;;
+        case $j_vacuous:$mark in
+            requires:*) lines+=("  Panics and ending: nothing to ask, no call meets the requires") ;;
+            *:total) lines+=("  Panics and ending: the mark rules out panics, and not ending (#[total])") ;;
+            *:never_panics) lines+=("  Panics and ending: the mark rules out panics, but not never returning") ;;
             *) lines+=("  Panics and ending: nothing rules out a panic or never returning ($mark)") ;;
         esac
-        ((${#failures[@]} == 0)) || { lines+=("  Verified implementations that fail where this one doesn't:"); lines+=("${failures[@]:0:4}"); }
+        if ((${#failures[@]})); then
+            lines+=("  Verified implementations that fail where this one doesn't:" "${failures[@]:0:4}")
+            ((${#failures[@]} <= 4)) || lines+=("    and $((${#failures[@]} - 4)) more")
+        fi
         if grep -qxF -- "$key" "$run/accepted" 2> /dev/null; then lines+=("  Accepted: any result that the contract allows (requirements' module \`accepted\`)"); fi
         if [ "$requirements" ]; then
             while IFS=$'\t' read -r rkey rabout; do
@@ -359,7 +377,14 @@ json_report() {
     printf '{"crate": "%s", "asked": %s, "seconds": %d, "functions": [' "$(esc "$1")" "$( ((${#outside[@]})) && echo false || echo true)" $((SECONDS - started))
     (IFS=,; printf '%s' "${json_items[*]:-}")
     printf '], "requirements": {'
-    first=1; for rkey in "${!requirement_status[@]}"; do [ $first = 1 ] || printf ', '; first=0; printf '"%s": "%s"' "$(esc "$rkey")" "${requirement_status[$rkey]}"; done
+    # Each requirement's verdict as the text gives it: its first words, lower case, then the whole line.
+    first=1
+    for rkey in "${!requirement_status[@]}"; do
+        [ $first = 1 ] || printf ', '; first=0
+        words=$(requirement_words "$rkey")
+        verdict=$(sed -E 's/^(NOT REQUIRED|NOT SHOWN|REQUIRED|PROHIBITED|VACUOUS|UNKNOWN).*/\1/' <<< "$words" | tr 'A-Z ' 'a-z-')
+        printf '"%s": {"verdict": "%s", "words": "%s"}' "$(esc "$rkey")" "$verdict" "$(esc "$words")"
+    done
     printf '}, "outside": ['
     first=1; for line in "${outside[@]+"${outside[@]}"}"; do [ $first = 1 ] || printf ', '; first=0; printf '"%s"' "$(esc "$line")"; done
     printf ']}\n'

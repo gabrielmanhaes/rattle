@@ -1,5 +1,5 @@
 # round4_marks_panics: Identical crates under `#![total]` with a `panics_only_if` clause on `checked`.
-# Why it mattered: The restated header got `#[total]` on top of the clause and identical crates were UNKNOWN; now the tool exits 2, meaning it could not ask.
+# Why it mattered: The restated header got `#[total]` on top of the clause and identical crates were UNKNOWN. After round 4 the tool exited 2 (could not ask); it now answers each follows, which is right for identical crates.
 # From: adversarial-round4.md, finding 7
 === new/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
@@ -46,5 +46,5 @@ pub fn checked(y: u8) -> u8
     100 / y
 }
 === expected
-
-exit 2
+checked: each follows
+exit 0
