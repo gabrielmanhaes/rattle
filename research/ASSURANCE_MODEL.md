@@ -9,11 +9,21 @@ For a public function `f` of an old crate A and its namesake in a new crate I:
 > I's `f` instead, and stay proved?
 
 ## The mechanism, and why a "shown" answer means what it says
-The tool writes a crate H: a verbatim copy of I, plus a module `restated` with one function `w` per `f`. `w` has A's
-header word for word (attributes, generics, parameters, result, every clause), carries A's effective mark explicitly
-(`#[total]`, `#[never_panics]`, or `#[partial]` where I's crate default would otherwise strengthen it), and its body is
-the call `super::f(args)` (or `Self::f(self, args)` for a method). Bazel then builds H exactly as it builds any crate.
+Two builds answer two questions.
 
+**1. Do A's headers mean in I's crate what they meant in A's?** The tool writes H′: a copy of I with A's header, word
+for word, in place of each restated function's own (bodies unchanged). Bazel builds what dependents read of H′ and of
+A (`tools/follows/interface.bzl`): the interface (`.rti`), the layouts and inline bodies (`.rtc`), the contracts
+(`.contracts`), what those pass on of the crates below (`.contracts.below`) and the layouts for type checks
+(`.contracts.layouts`). These must be byte-identical. `bazel aquery` on a caller crate shows that its compile and
+proof steps read exactly these files of a dependency (its object steps also read `.rtb`/`.rtg`, i.e. code, which the
+dependency's own theorem covers). The compiler has resolved every name and computed every value in them, including
+each total function's list of thread locals to keep alive, which it infers from bodies. Bodies, private functions,
+comments, proofs and moved lines leave them unchanged (measured: `research/notes/artifact-spike.md`).
+
+**2. Does I's code keep A's contracts?** The tool writes H: a verbatim copy of I plus, in each module, one function
+`w` per restated `f`, beside it (so in exactly H′'s scope): A's header word for word with the name changed to
+`f__restated` (or `restated_f` in a new impl block for a method), A's effective mark, and the body `f(args)`.
 If H builds, the compiler has proved `w` against A's contract, using only I's declared contract for `f` (in Rattle a
 proof never sees a callee's body: `rattle/logic/README.md`, "A proof sees its callees' contracts and never their
 bodies"). The goals it had to show are the classic ones, in Rattle's general form:
@@ -21,6 +31,12 @@ bodies"). The goals it had to show are the classic ones, in Rattle's general for
   (and, for a total `w`, I's `total_if`; for a `w` that may not panic, I's panic condition);
 - `returns`: A's `requires` and I's `ensures` give A's `ensures`, including the last values of `&mut` arguments;
 - `-ends`, `-allowed`/`-effects`: I's `f` ends and does no more than A allows.
+
+Together: let W be I with `f` renamed to a private `f_new` and a public `f` with A's header calling it. W proves,
+because H does (H is W up to names). W's dependents read H′'s files, since private functions don't appear in them and
+`f`'s body reaches what `f_new`'s does; and H′'s files are A's. So every dependent proved against A reads
+byte-identical files from W, and stays proved. The steps not checked by a machine: that renaming preserves provability,
+and that the five files are all that dependents' proofs read (checked with `aquery` for one caller, not proved).
 
 So any caller proved against A's contract stays proved when it calls `w` — which runs I's `f` with one more stack
 frame (and every Rattle contract already allows a stack overflow). It does **not** say that a caller's existing proof
@@ -46,8 +62,8 @@ calls. It is **not** a claim about `f` used as a value (passed by name as a clos
 | *new is stronger* | old-over-new built; new-over-old refuted with values | same, plus the values below |
 | *DOES NOT FOLLOW* | a goal of old-over-new failed **and** AnTT printed values at which "the hypotheses hold, and the goal fails" | AnTT's tactic checks those values against the goal; they are values of the clauses (model values), not a run of the program — whether any execution reaches them is not checked |
 | *NOT SHOWN* | a goal failed with no such values (the tactic gave up), or met a step limit | nothing: it may follow, with a lemma; a timeout or a give-up is never reported as a refutation |
-| *UNKNOWN* | the implementation doesn't prove on its own; the generated crate doesn't build; a vacuity probe couldn't run; something outside the crate differs | nothing |
-| *REFUSED* | the function reads something that the restatement would take from the new crate and that differs (specs, constants, types, models, traits, imports, macros), or uses a form this version doesn't handle | nothing; never "follows" |
+| *UNKNOWN* | what dependents read differs besides the contracts (H′ ≠ A); the implementation doesn't prove on its own; the generated crate doesn't build; a vacuity probe couldn't run; the rules allow different assumptions | nothing |
+| *REFUSED* | the function uses a form this version doesn't handle (async, generic impl, IO clause, …), or its signature differs | nothing; never "follows" |
 | *VACUOUS* | a probe showed `⊥` from A's `requires` (no caller can call it) or from A's `requires` plus I's `ensures` (I's `f` can't return there) | the same as *shown*; reported instead of *follows*, never with it |
 | *the new contract fixes the result* | a probe that calls I's `f` twice with the same arguments proved the results equal | same as *shown* |
 | *leaves the result open* | that probe failed with AnTT's values | as *DOES NOT FOLLOW* |
@@ -56,23 +72,21 @@ Exit status 0 means: every public function of the old crate is *follows* or stro
 unknown, the BUILD files allow the same assumptions, and (for git revisions) nothing below the crate differs.
 
 ## What the generator is trusted for
-The generator (`tools/follows/src`) is unproved code, but it can't forge a proof: everything it writes is compiled
-and proved. It is trusted to ask the right question, which it can get wrong in exactly two ways, each guarded:
-1. **Copying A's header wrongly.** It copies the parser's span of the header verbatim (no reconstruction) and changes
-   only a method's name. A wrong span almost always fails to parse or type check, which gives *UNKNOWN*.
-2. **Letting the new crate change what A's text means.** A's clauses are read inside I's crate, so `specs.x`,
-   `types.LIMIT`, a type's model, a trait's ghost members, a `use`, a crate's mark or `specs/Allows.antt` would mean
-   I's version. Name-based gates failed review twice (research/notes/review-Astra-progress.md; adversarial-*.md:
-   19 false certifications across two rounds), so the gate is now **default deny**: the two crates may differ only in
-   function bodies and headers, proofs, private `use` items that bring no name a restated header writes, and private
-   modules that hold only functions. Per module, every other item's text (types, models, traits and impls with
-   their functions' bodies left out, constants, statics, aliases, `use`, `ghost` imports, attributes, the module
-   tree) must be the same. `specs/` and `lemmas/` must have the same bytes. Constants that code computes, macro calls
-   among items, the Rust dialect and `specs/Allows.antt` are refused outright. The crates' rules are read through
-   Bazel (`bazel query --output=build`): the same assumptions, root `src/lib.rt`, no other rule in the package, no
-   dependency outside the library that is unproved or lists axioms or foreign code, and one crate per dependency
-   name. Only the crate's own proof steps' output is parsed. The new crate's proofs may not name `restated`.
-   Each attack is a regression case in `tools/follows/tests/attacks/`.
+The generator (`tools/follows/src`) is unproved code, but it can't forge a proof, and since revision 3 it no longer
+decides what "the same meaning" is. It is trusted for:
+1. **Copying A's header at the right place.** A header copied wrongly, or swapped onto the wrong function, makes H′'s
+   files differ from A's, or H fail to build: UNKNOWN, never *follows*.
+2. **Writing each `w` where the compiler reads it.** After a passing build, the driver checks that each `w`'s AnTT
+   name is in the theorem that the build proved (round 2's `dead_file` placed functions in a file that no module
+   declares).
+3. **Nothing else about meaning.** Revisions 1 and 2 compared source text (name taint, then a default-deny item
+   comparison). Both were broken by adversarial review: 2 + 19 + 12 false certifications
+   (notes/review-Astra-progress.md, adversarial-Adversary*.md, adversarial-round2.md). Every one is a regression case
+   in `tools/follows/tests/attacks/`, and against revision 3 every one exits non-zero (three that weren't attacks
+   — a private inherent method, a comment in a struct, pins — may pass).
+The driver still checks what no file shows: the crates' rules as Bazel reads them (same assumptions; no axioms,
+foreign code, skipped proofs, `proves_on_build = False` below the crate outside the library; one crate per dependency
+name; only `rattle_library`'s rules in the package), and the new proofs may not name the written functions.
 
 ## Distinctions kept apart
 
@@ -90,5 +104,5 @@ and proved. It is trusted to ask the right question, which it can get wrong in e
   contract allows running out of stack, and of heap unless a limit bans it, so an implementation that always aborts
   meets any contract that has no such limit.
 - Calls through function pointers, closures by name, or `dyn` are not covered (see above).
-- Trait methods are not compared; their clauses are the trait's, which the item comparison covers.
+- Trait methods are not restated; their clauses are the trait's, which the comparison of dependents' files covers.
 - *DOES NOT FOLLOW* values are over the clauses' values: they ignore type invariants that the clauses don't state.

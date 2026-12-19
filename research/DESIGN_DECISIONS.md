@@ -89,3 +89,23 @@ Changing the authority is a reviewed change of the tag or of the authority crate
   setup error.
 - No change to `compiler/`, `logic/` or `bazel/`; no new trusted code. A bug in the generator can ask the wrong
   question (mitigated by verbatim headers and the compile-error-means-refusal rule), but cannot forge a proof.
+
+## D9. Revision 3: compare what dependents read, not source text (after three adversarial rounds)
+Problem: A's header is read inside I's crate, so the tool must know that it means the same there. Revisions 1–2
+decided that from source text (name taint; then default deny over items). 33 false certifications in three rounds
+showed the cause is structural: meaning depends on name resolution, constant evaluation and inference from bodies,
+which only the compiler does.
+
+Decision: let the compiler decide. Build H′ = I with A's headers swapped in, and require that the five files that
+dependents' compile and proof steps read (`.rti .rtc .contracts .contracts.below .contracts.layouts`, found with
+`bazel aquery` on a caller) are byte-identical to A's. Restated functions move beside their originals (same scope as
+H′), and a passing build counts only if each restated function's name is in the proved theorem.
+
+Alternatives considered: (a) keep patching the text gate — rejected, it failed every round; (b) decode the files and
+compare them modulo the restated contracts — more permissive (would accept renamed parameters, different crates
+below), but needs a decoder for an undocumented format; future work, best done in the compiler; (c) a compiler flag
+that prints a crate's resolved interface as text — the right long-term home, outside this tool's scope.
+
+Cost: stricter in places (a renamed parameter, a `pub fn` in a private module, different crates below make every
+result UNKNOWN), looser in others (comments, private helpers, moved code, private imports are now fine), and the
+generator shrank from ~1,000 to ~600 lines of Rattle, most of it header slicing.

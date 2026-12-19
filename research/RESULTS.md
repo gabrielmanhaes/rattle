@@ -26,7 +26,7 @@ Raw material: research/experiments/, research/demos/, research/notes/.
   found **two more false certifications**: a constant defined from a changed constant, and a function made private.
   Root causes: the gate wasn't transitive; visibility wasn't compared. Fixed (transitive taint, visibility check);
   regression cases 22–24.
-- Adversarial agents (Phase V) — see section "Adversarial evaluation" below.
+- Adversarial agents — see "Adversarial evaluation" below.
 
 | Matrix row (mission §11) | Case(s) | Tool result |
 |---|---|---|
@@ -93,7 +93,23 @@ reviewers got 8/8. `follows` also got 8/8 (equivalences proved both ways; weaken
   (all ~2–3 min). The tool matched the reviewers' accuracy with machine-checked evidence, in 10–20 s.
 
 ## Adversarial evaluation
-(Filled in from research/notes/adversarial-*.md once those agents finish; see below.)
+Three rounds of agents tried to make `follows` certify a change that breaks a caller (or hides an assumption). Each
+attack was built as a pair of crates that both prove; most also have a caller crate that proves against old and fails
+against new. Every one is now a regression case in `tools/follows/tests/attacks/` (`tests/attacks.sh`, which fails if
+any attack exits 0).
+
+| Round | Notes | Critical false certifications | Fix |
+|---|---|---|---|
+| 0 (direction review) | notes/review-Astra-progress.md | spec helper changed under same clause; changed constant | refuse differing specs; taint by name |
+| 1 | notes/adversarial-AdversaryMeaning.md, -AdversaryEvidence.md | 19 (ghost imports, Model impl moved, `impl Model for crate::X`, consts via alias, lemmas/, `#![dialect]`, `struct bool` shadowing, macro-written functions, root outside src, two deps with one name, unproved dependency, BUILD axioms, forged log via genrule, tactic shadowing hiding vacuity, pins name collision, …) | default-deny gate: crates may differ only in functions, proofs, body-only private imports, private function-only modules; rules read through `bazel query`; probes count only from passing builds |
+| 2 | notes/adversarial-round2.md | 12 (glob re-export hidden by a new `pub fn`; inherent method hiding a trait method; crate mark change reaching trait impls; `const fn` bodies read by constant evaluation; `[u8; size()]` in a header/struct; foreign code via `shims`; thread locals reached via allocation or a dependency; `#[cfg(test)]` on a module; `proves_on_build = False` dependency; impl inside a function body; dead file standing in for an inline module; new `use` shadowing a glob under a compared item) | new public functions fail the run; crate mark and module declarations compared; `const fn` and items in bodies refused; `shims`/`proves_on_build` flagged; an `alive` probe (`total_if { AreAlive [] this-call }`) makes thread-local needs UNKNOWN; files must be declared modules; use-exemption checks all compared items' words |
+
+Two lessons. (1) Every name-based or allow-list rule we wrote was broken within one round; the default-deny rule held
+better, but round 2 still found holes *outside* the restated contracts (constant evaluation, thread-local lists read
+from bodies, name resolution). The contract is not the whole interface a caller relies on in Rattle: constant
+evaluation and the inferred thread-local list are parts of it that no header states. (2) The tool's checks are an
+unproved trusted component; its soundness rests on review and these regression cases, not on proof. A fourth round
+was not run; we expect it would find more.
 
 ## E5. Costs
 | Item | Measured |
