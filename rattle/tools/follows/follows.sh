@@ -129,7 +129,7 @@ for side in old new; do
     grep -q '^  root = ":src/lib.rt",$' "$run/$side.rule" || outside+=("the $side crate's root isn't src/lib.rt")
     # Only the rules that rattle_library writes may stand beside it, since any other could change what is built.
     query "$run/$side.kinds" "//$run/$side:*" --output=label_kind
-    others=$(grep -vE '^(source file|(_library|_shims|_bodies|_contracts|_theorem|_tests|_[a-z_]+) rule|filegroup rule) ' "$run/$side.kinds" || true)
+    others=$(grep -vE '^(source file|(_library|_dev|filegroup) rule) ' "$run/$side.kinds" || true)
     [ -z "$others" ] || outside+=("the $side package has other rules: $(tr '\n' ' ' <<< "$others")")
 done
 # Everything that the crate's rule says, but what the sources, the dependencies and the generated targets are.

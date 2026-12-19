@@ -1,9 +1,8 @@
 # Follows
 
 This checks that one crate's contracts follow from another's: that every caller proved against the old contracts could
-call the new functions instead, and stay proved. It is for reviewing a change to a crate by what its contracts
-promise, rather than line by line, and for accepting a new implementation, perhaps an agent's, under contracts that it
-may not weaken.
+call the new functions instead, and stay provable. It is for accepting a new implementation, perhaps an agent's, under
+contracts that it may not weaken, and for seeing what a change does to them.
 
 ```sh
 tools/follows/follows.sh //tools/follows/demo/linear:search //tools/follows/demo/binary:search
