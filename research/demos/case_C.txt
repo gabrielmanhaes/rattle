@@ -11,4 +11,4 @@ Public functions of the old crate:
       goals not shown (new from old): returns-clause-first 
 
 Every old contract follows from the new one, as far as the restated clauses say.
-(exit status 0, 15 s)
+(exit status 0, 20 s)

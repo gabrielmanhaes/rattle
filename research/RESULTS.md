@@ -14,7 +14,10 @@ Raw material: research/experiments/, research/demos/, research/notes/.
 | Full upstream test suite | not run: needs ~100 GB disk, 9–17 GB were free |
 
 ## E1. Correctness matrix (`tools/follows/tests/cases.sh`)
-25 labelled cases over a 72-line crate, each label written before the first run. Final run: **25/25 pass**.
+26 labelled cases over a 72-line crate (case 26, allowed differences, added after review). Final run with revision 3:
+**26/26 pass**. Labels written before the first run, except those changed later, each commented in the script: two
+after the first run (below), and eight when the tool changed design (revision 2 and 3 refuse or leave unknown what
+revision 1 answered: changed helper, type, constant, transitive constant, crate mark, renamed parameter, unconfined).
 - Two labels were changed after the first run, both in the stronger direction: dropping `#[total]` (crate or
   function) had been labelled "NOT SHOWN"; the tool refuted it with values (`-ends` fails at any argument), which is
   correct. Recorded in the script's comments.
@@ -31,16 +34,17 @@ Raw material: research/experiments/, research/demos/, research/notes/.
 | Matrix row (mission §11) | Case(s) | Tool result |
 |---|---|---|
 | identical | identical | each follows |
-| syntactically different, equivalent | respelled, renamed_parameter, E4c T1/T2/T5/T6/T7 | each follows (both directions proved) |
+| syntactically different, equivalent | respelled, E4c T1/T2/T5/T6/T7 | each follows (both directions proved) |
+| renamed parameter | renamed_parameter | UNKNOWN (revision 3: dependents read parameter names) |
 | strictly stronger post | stronger_ensures, demo C | new is stronger / at least as strong |
 | strictly weaker post | weaker_ensures, E4c T3/T8 | DOES NOT FOLLOW with AnTT's values |
 | stronger pre | stronger_requires, demo D | DOES NOT FOLLOW / NOT SHOWN (`-requires`) |
 | weaker pre | weaker_requires | new is at least as strong |
 | incomparable | incomparable | DOES NOT FOLLOW |
-| changed helper definition | changed_helper, demo E | REFUSED (specs differ, file named) |
-| changed types | changed_type | REFUSED for functions reading the type |
-| changed effects | unconfined | UNKNOWN (restated crate doesn't build) |
-| changed termination | lost_crate_mark, lost_function_mark | DOES NOT FOLLOW (`-ends`, `-allowed`) |
+| changed helper definition | changed_helper, demo E | UNKNOWN for every function (contracts differ) |
+| changed types | changed_type | UNKNOWN for every function |
+| changed effects | unconfined | REFUSED (attributes differ) |
+| changed termination | lost_function_mark; lost_crate_mark | DOES NOT FOLLOW (`-ends`, `-allowed`); crate mark: UNKNOWN for every function |
 | changed assumptions | new_axiom, demo G | UNKNOWN for every function, exit 1 |
 | missing proofs / unverified candidate | unproved_implementation, demo H, unproved_crates | UNKNOWN (names the failing function) |
 | vacuous spec | vacuous_requires | VACUOUS |
@@ -48,13 +52,14 @@ Raw material: research/experiments/, research/demos/, research/notes/.
 | tactic limits / timeouts | not hit in this corpus; driver maps `-by_hand` limit errors to NOT SHOWN | — |
 | different implementations, incomplete contract | underspecified; pins probe on clamp/capped | each follows; "leaves the result open" with two results |
 | overlapping names across revisions | every case (both crates share one name) | — |
-| changed transitive dependencies | transitive_constant; git mode checks crates below | REFUSED / "differs between revisions" |
+| changed transitive dependencies | transitive_constant; git mode checks crates below | UNKNOWN / "differs between revisions" |
 
 ## E2. Mutants: detection by the existing build vs by `follows` (research/experiments/e2_results.tsv)
-11 mutants of contracts in zlib's `faster` codec, the search demo and `tests/programs/separate/a`.
+11 mutants of contracts in zlib's `faster` codec, the search demo and `tests/programs/separate/a`; rerun with
+revision 3 (2026-12-19).
 | | crate+consumers build rejects | `follows` (old from new) flags |
 |---|---|---|
-| 8 breaking mutants that still prove on their own | 5 (Z2, Z3, Z4, A1 via consumers; S1 via the crate's own caller) | 7 of 7 that proved (+S1 UNKNOWN) |
+| 9 breaking mutants; 7 prove on their own (S1, A2 don't) | 4 of the 7 (Z2, Z3, Z4, A1 via consumers); S1, A2 by the crate itself | 7 of 7 that proved (Z4, a dropped crate mark: UNKNOWN for every function; the rest NOT SHOWN or DOES NOT FOLLOW); S1, A2 UNKNOWN |
 | Z1: deflate needs one more byte of room | **passes** (no in-tree caller uses the slack) | NOT SHOWN (`deflate-requires`) |
 | S2, S3: search crate without in-tree callers | **pass** | NOT SHOWN |
 | Z5: equivalent respelling (`× ⊤`) | **fails** (zip's hand proofs depend on the form) | each follows from the other |
@@ -111,8 +116,23 @@ certifications. Revision 3 lets the compiler judge it, by comparing the files de
 to make those files lie, but 6 ways to make the tool compare the wrong crate or the wrong place (copying, swapping,
 placement) or miss an assumption below the crate. (2) Those six were fixed in under an hour, each locally; none
 needed a judgement about meaning. (3) The tool remains unproved; its soundness rests on two informal steps
-(ASSURANCE_MODEL.md) and on the 47 regression attacks, every one of which exits non-zero (three non-attacks exit 0).
+(ASSURANCE_MODEL.md) and on the 49 regression folders: 46 attacks, all exiting non-zero, and three that turned out
+not to be attacks (two of which exit 0).
 A fourth round was not run.
+
+## Demos A–I (research/demos/case_*.txt, rerun with revision 3)
+| Case | Change | Report | Exit |
+|---|---|---|---|
+| A | agent rewrite: binary searches | each follows (all 3) | 0 |
+| B | `↔` became `→` in `contains` | contains NOT SHOWN | 1 |
+| C | stronger `ensures` on `find` | find: new is at least as strong | 0 |
+| D | `find` needs sorted input | find NOT SHOWN (`find-requires`) | 1 |
+| E | spec definition `IsSorted` changed under unchanged headers | all UNKNOWN (contracts differ) | 1 |
+| F | what a contract leaves open | pins: `clamp`, `capped` open; `larger` fixed | 0 |
+| G | new crate's rules allow excluded middle | all UNKNOWN | 1 |
+| H | wrong binary search (`lo = mid`) | all UNKNOWN (doesn't prove on its own) | 1 |
+| I | zlib faster vs lean-zip | UNKNOWN: old contracts proved over new code, but crates below differ | 1 |
+| I2 | zlib faster vs inline assembly | each follows (both) | 0 |
 
 ## E5. Costs
 | Item | Measured |

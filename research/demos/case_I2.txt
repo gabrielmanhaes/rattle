@@ -7,4 +7,4 @@ Public functions of the old crate:
   inflate: each follows from the other
 
 Every old contract follows from the new one, as far as the restated clauses say.
-(exit status 0, 18 s)
+(exit status 0, 19 s)

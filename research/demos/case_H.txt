@@ -11,4 +11,4 @@ Public functions of the old crate:
       old from new: the new crate doesn't prove on its own: its proofs fail at lower_bound
 
 Some old contracts weren't shown to follow; see above.
-(exit status 1, 8 s)
+(exit status 1, 11 s)

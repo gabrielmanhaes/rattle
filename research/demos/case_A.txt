@@ -1,13 +1,12 @@
-# Case A: a complete rewrite by an agent (linear scans -> binary search)
-$ tools/follows/follows.sh //tools/follows/demo/linear:search //tools/follows/demo/binary:search
-follows: //tools/follows/demo/linear:search -> //tools/follows/demo/binary:search
+# Case A: a rewrite by an agent: lower_bound and contains became binary searches
+$ tools/follows/follows.sh //tools/follows/demo/linear:search //tools/follows/demo/mixed:search
+follows: //tools/follows/demo/linear:search -> //tools/follows/demo/mixed:search
 
 Public functions of the old crate:
   lower_bound: each follows from the other
   contains: each follows from the other
       the new contract fixes the result: two calls with the same arguments return the same
-  find: NOT SHOWN: old may not follow from new
-      goals not shown (old from new): find-requires (old requires doesn't give new requires)
+  find: each follows from the other
 
-Some old contracts weren't shown to follow; see above.
-(exit status 1, 17 s)
+Every old contract follows from the new one, as far as the restated clauses say.
+(exit status 0, 19 s)

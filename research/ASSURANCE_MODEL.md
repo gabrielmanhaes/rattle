@@ -35,8 +35,11 @@ bodies"). The goals it had to show are the classic ones, in Rattle's general for
 Together: let W be I with `f` renamed to a private `f_new` and a public `f` with A's header calling it. W proves,
 because H does (H is W up to names). W's dependents read H′'s files, since private functions don't appear in them and
 `f`'s body reaches what `f_new`'s does; and H′'s files are A's. So every dependent proved against A reads
-byte-identical files from W, and stays proved. The steps not checked by a machine: that renaming preserves provability,
-and that the five files are all that dependents' proofs read (checked with `aquery` for one caller, not proved).
+byte-identical files from W, and stays proved. The steps not checked by a machine: that renaming preserves provability;
+that W's dependents read H′'s files (W is never built: argued from private functions not appearing in those files,
+measured in notes/artifact-spike.md, and from `f`'s inferred thread-local list being `f_new`'s); and that the five
+files are all that dependents' compile and proof steps read (checked with `aquery` for several callers in round 3,
+not proved; `.rtb`/`.rtg` code and a program's `.typing` are read too, and are covered by the crate's own theorem).
 
 So any caller proved against A's contract stays proved when it calls `w` — which runs I's `f` with one more stack
 frame (and every Rattle contract already allows a stack overflow). It does **not** say that a caller's existing proof
@@ -98,7 +101,7 @@ name; only `rattle_library`'s rules in the package), and the new proofs may not 
 
 | Notion | Does `follows` establish it? |
 |---|---|
-| Equal specification text | No; it doesn't look at text equality at all (renamed parameters and respelled clauses follow both ways). |
+| Equal specification text | No: respelled clauses follow both ways. But dependents' files must be identical besides the restated contracts, so a renamed parameter gives UNKNOWN. |
 | Equal proof obligations | No; the obligations of the two bodies differ freely. |
 | Preserved guarantees (for direct callers) | Yes: this is *old follows from new*. |
 | Behavioural refinement | Only as far as the contract speaks: every behaviour of the new `f` meets the old contract. |

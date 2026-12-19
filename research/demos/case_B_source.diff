@@ -1,5 +1,5 @@
 --- tools/follows/demo/binary/src/lib.rt	2026-12-18 19:32:28.601476098 -0300
-+++ build/demos/B/src/lib.rt	2026-12-18 19:37:07.239386214 -0300
++++ build/demos/B/src/lib.rt	2026-12-18 23:44:37.316586937 -0300
 @@ -31,7 +31,7 @@
  /// Whether `key` is among the items.
  pub fn contains(items: &[u32], key: u32) -> bool

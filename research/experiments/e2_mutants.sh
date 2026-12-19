@@ -45,7 +45,7 @@ mutant Z4 $Z $ZF $ZC breaking "crate mark #![total] dropped" '#![total]' ''
 mutant Z5 $Z $ZF $ZC equivalent "inflate: respelled with × ⊤ (control)" \
     'ensures { Inflates input.now out.new result }' 'ensures { Inflates input.now out.new result × ⊤ }'
 
-S=//tools/follows/demo/search:search; SF=src/lib.rt
+S=//tools/follows/demo/linear:search; SF=src/lib.rt
 mutant S1 $S $SF "" breaking "lower_bound: ensures above dropped" \
     '    ensures above { specs.NoneBelow items.now key result }
 ' ''

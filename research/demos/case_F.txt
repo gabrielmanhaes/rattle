@@ -2,9 +2,6 @@
 $ tools/follows/follows.sh //tools/follows/tests/base //tools/follows/tests/base
 follows: //tools/follows/tests/base -> //tools/follows/tests/base
 
-Accounted for:
-  the methods of traits and of their impls aren't compared: their clauses are the trait's, which the items above cover
-
 Public functions of the old crate:
   larger: each follows from the other
       the new contract fixes the result: two calls with the same arguments return the same
@@ -20,4 +17,4 @@ Public functions of the old crate:
       the new contract fixes the result: two calls with the same arguments return the same
 
 Every old contract follows from the new one, as far as the restated clauses say.
-(exit status 0, 14 s)
+(exit status 0, 18 s)

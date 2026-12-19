@@ -2,12 +2,16 @@
 $ tools/follows/follows.sh //examples/zlib/variants/faster:codec //examples/zlib/variants/lean_zip:codec
 follows: //examples/zlib/variants/faster:codec -> //examples/zlib/variants/lean_zip:codec
 
+Differs besides the functions, so no result counts:
+  what dependents read of the crate differs beyond the restated functions' bodies, in its contracts below
+
 Accounted for:
-  the crates depend on other crates; a clause that cites one the implementation lacks doesn't build
+  the other way wasn't asked: what dependents read of the crate differs beyond the restated functions' bodies, in its contracts below
+  the crates depend on different crates; a clause that cites one the implementation lacks doesn't build
 
 Public functions of the old crate:
-  deflate: each follows from the other
-  inflate: each follows from the other
+  deflate: UNKNOWN: the old contract was proved over the new code, but something besides the functions differs (see above)
+  inflate: UNKNOWN: the old contract was proved over the new code, but something besides the functions differs (see above)
 
-Every old contract follows from the new one, as far as the restated clauses say.
-(exit status 0, 18 s)
+Some old contracts weren't shown to follow; see above.
+(exit status 1, 19 s)

@@ -2,16 +2,16 @@
 $ tools/follows/follows.sh //tools/follows/demo/binary:search //build/demos/E:search
 follows: //tools/follows/demo/binary:search -> //build/demos/E:search
 
-Refused for every function:
-  the specs differ, in specs/Lib.antt
+Differs besides the functions, so no result counts:
+  what dependents read of the crate differs beyond the restated functions' bodies, in its contracts
+
+Accounted for:
+  the other way wasn't asked: what dependents read of the crate differs beyond the restated functions' bodies, in its contracts
 
 Public functions of the old crate:
-  lower_bound: REFUSED
-      old from new: see the refusals above
-  contains: REFUSED
-      old from new: see the refusals above
-  find: REFUSED
-      old from new: see the refusals above
+  lower_bound: UNKNOWN: the old contract was proved over the new code, but something besides the functions differs (see above)
+  contains: UNKNOWN: the old contract was proved over the new code, but something besides the functions differs (see above)
+  find: UNKNOWN: the old contract was proved over the new code, but something besides the functions differs (see above)
 
 Some old contracts weren't shown to follow; see above.
-(exit status 1, 4 s)
+(exit status 1, 21 s)

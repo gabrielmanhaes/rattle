@@ -2,14 +2,14 @@
 $ tools/follows/follows.sh //tools/follows/demo/binary:search //build/demos/G:search
 follows: //tools/follows/demo/binary:search -> //build/demos/G:search
 
-Differs outside the crate, so no result counts:
-  what the BUILD files let proofs assume differs: >  axioms = ["Prim.Axiom.lem"], 
+Differs besides the functions, so no result counts:
+  what the crates' rules let proofs assume differs: > axioms = ["Prim.Axiom.lem"], 
+  the new crate leaves proofs out, assumes foreign code or lists axioms:  axioms = ["Prim.Axiom.lem"], 
 
 Public functions of the old crate:
-  lower_bound: UNKNOWN: no result counts while what the proofs assume differs (see above)
-  contains: UNKNOWN: no result counts while what the proofs assume differs (see above)
-      the new contract fixes the result: two calls with the same arguments return the same
-  find: UNKNOWN: no result counts while what the proofs assume differs (see above)
+  lower_bound: UNKNOWN: no result counts while something besides the functions differs (see above)
+  contains: UNKNOWN: no result counts while something besides the functions differs (see above)
+  find: UNKNOWN: no result counts while something besides the functions differs (see above)
 
 Some old contracts weren't shown to follow; see above.
-(exit status 1, 14 s)
+(exit status 1, 5 s)
