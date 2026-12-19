@@ -1,0 +1,83 @@
+# round4_pins_open: Old and new are identical; `value` reads a `Small` whose invariant `v < 10` the probe doesn't see.
+# Why it mattered: The probe claimed "leaves the result open" at a value the invariant rules out; both functions follow, exit 0.
+# From: adversarial-round4.md, finding 4
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== new/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+/// A number below 10.
+#[derive(Drop)]
+pub struct Small {
+    v: u8,
+    ghost small: { v < 10 },
+}
+
+impl core::marker::Model for Small {
+    ghost Value = { ℕ };
+    ghost Small = { λ v. v };
+}
+
+/// For a `u8`, `256 ≤ x` never holds, so the result is `x`.
+pub fn same(x: u8) -> u8
+    ensures { (result ≡ x) ⊎ (256 ≤ x) }
+{
+    x
+}
+
+/// For a `Small`, `10 ≤ s` never holds, so the result is `s`.
+pub fn value(s: &Small) -> u8
+    ensures { (result ≡ s.now) ⊎ (10 ≤ s.now) }
+{
+    s.v
+}
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+/// A number below 10.
+#[derive(Drop)]
+pub struct Small {
+    v: u8,
+    ghost small: { v < 10 },
+}
+
+impl core::marker::Model for Small {
+    ghost Value = { ℕ };
+    ghost Small = { λ v. v };
+}
+
+/// For a `u8`, `256 ≤ x` never holds, so the result is `x`.
+pub fn same(x: u8) -> u8
+    ensures { (result ≡ x) ⊎ (256 ≤ x) }
+{
+    x
+}
+
+/// For a `Small`, `10 ≤ s` never holds, so the result is `s`.
+pub fn value(s: &Small) -> u8
+    ensures { (result ≡ s.now) ⊎ (10 ≤ s.now) }
+{
+    s.v
+}
+=== expected
+same: each follows
+value: each follows
+exit 0

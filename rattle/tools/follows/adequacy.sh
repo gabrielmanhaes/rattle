@@ -2,7 +2,7 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-# adequacy.sh [--json] [--keep] [--count N] [--inputs FILE] [--requirements REQS] CRATE
+# adequacy.sh [--json] [--json-out FILE] [--keep] [--count N] [--inputs FILE] [--requirements REQS] CRATE
 #
 # Asks what each public function's contract leaves to an implementation: what a different verified implementation
 # could do that this one doesn't. CRATE and REQS are //PACKAGE[:NAME] or REV://PACKAGE[:NAME], as for follows.sh.
@@ -19,6 +19,7 @@
 #   contract implies it, and, where it doesn't show it, whether one of those other implementations breaks it at its
 #   input. A requirement in REQS's module `accepted` instead says that any result the contract allows is accepted.
 #
+# --json-out FILE also writes the JSON report there, beside the text one.
 # --inputs FILE adds inputs, one per line: KEY, a tab, and the arguments, separated by tabs, as Rattle expressions.
 # --count N tries the N simplest inputs of each function (default 40).
 #
@@ -29,14 +30,15 @@ shopt -s inherit_errexit
 trap 'echo "adequacy: failed at line $LINENO: $BASH_COMMAND" >&2; exit 2' ERR
 
 usage() {
-    echo "usage: tools/follows/adequacy.sh [--json] [--keep] [--count N] [--inputs FILE] [--requirements REQS] CRATE" >&2
+    echo "usage: tools/follows/adequacy.sh [--json] [--json-out FILE] [--keep] [--count N] [--inputs FILE] [--requirements REQS] CRATE" >&2
     exit 2
 }
 
-json= keep= count=40 extra= requirements=
+json= keep= count=40 extra= requirements= json_out=
 while (($#)); do
     case $1 in
         --json) json=1 ;;
+        --json-out) json_out=$(realpath -m "$2"); shift ;;
         --keep) keep=1 ;;
         --count) count=$2; shift ;;
         --inputs) extra=$(realpath "$2"); shift ;;
@@ -51,9 +53,11 @@ done
 
 export LC_ALL=C
 mkdir -p build/follows
-exec 9> build/follows/adequacy.lock
+# FOLLOWS_RUN names another folder below build/follows, for runs side by side.
+run=build/follows/${FOLLOWS_RUN:-adequacy}
+[[ $run =~ ^build/follows/[A-Za-z0-9_.-]+$ ]] || { echo "error: FOLLOWS_RUN is a folder name" >&2; exit 2; }
+exec 9> "$run.lock"
 flock 9
-run=build/follows/adequacy
 rm -rf "$run"
 mkdir -p "$run"
 [ "$keep" ] || trap 'rm -rf "$run"' EXIT
@@ -108,7 +112,7 @@ if ((${#outside[@]} == 0)) && [ "$supported" ] && [ "$(< "$run/subject.alone")" 
     program_package "$run/cases" "//$run/subject:$name"
     if prune "$run/cases.table" "//$run/cases:cases" "bazel-bin/$run/cases/cases.theorem" \
         "$generator" cases --crate "$run/subject" $files --table "$run/cases.table" --into "$run/cases/src/main.rt"; then
-        run_program "$run/cases" "$run/cases.out"
+        run_program "$run/cases" "$run/cases.out" "$run/cases.table"
         # Each run as `ID KEY PRINTED ARGS..`.
         awk -F'\t' 'BEGIN { OFS = "\t" } NR == FNR { printed[$1] = $2; next } ($1 in printed) {
             line = $1 OFS $2 OFS printed[$1]
@@ -117,6 +121,8 @@ if ((${#outside[@]} == 0)) && [ "$supported" ] && [ "$(< "$run/subject.alone")" 
         }' "$run/cases.out" "$run/cases.table" > "$run/runs"
     else
         accounted+=("no input was run: $(< "$run/cases.table.why")")
+        mv "$run/cases.table" "$run/cases.unknown"
+        : > "$run/cases.table"
     fi
 fi
 
@@ -142,10 +148,13 @@ if [ -s "$run/runs" ]; then
         program_package "$run/others.program" "//$run/others:$name"
         if [ -s "$run/others.cases" ] && prune "$run/others.cases" "//$run/others.program:cases" "bazel-bin/$run/others.program/cases.theorem" \
             "$generator" cases --crate "$run/subject" $files --table "$run/others.cases" --into "$run/others.program/src/main.rt"; then
-            run_program "$run/others.program" "$run/others.out"
+            run_program "$run/others.program" "$run/others.out" "$run/others.cases"
         fi
     else
+        # Nothing in a table counts unless a build proved it: a failed build leaves every row unknown.
         accounted+=("no other implementation was tried: $(< "$run/others.table.why")")
+        mv "$run/others.table" "$run/others.unknown"
+        : > "$run/others.table"
     fi
 fi
 
@@ -166,25 +175,10 @@ if [ "$requirements" ] && ((${#outside[@]} == 0)); then
     # Each requirement is a public function. One in module `accepted` names a function whose freedom is accepted.
     awk -F'\t' '$1 == "function" && $2 ~ /^accepted::/ { sub(/^accepted::/, "", $2); print $2 }' "$run/req.describe" > "$run/accepted"
     awk -F'\t' '$1 == "function" && $2 !~ /^accepted::/ { print $2 "\t" $2 }' "$run/req.describe" > "$run/req.table"
-    # The requirements crate as it is: each that its build proves is implied by the contracts it calls.
-    rm -rf "$run/req.check"
-    cp -r "$run/req" "$run/req.check"
-    if bazel build --keep_going "//$run/req.check:$req_name" > "$run/req.check.log.all" 2>&1; then
-        while IFS=$'\t' read -r key _; do requirement_status[$key]=implied; done < "$run/req.table"
-    else
-        awk -v t="//$run/req.check:$req_name" '/^(ERROR|INFO|WARNING|Target|DEBUG): / { inside = (index($0, t) > 0); next } inside' "$run/req.check.log.all" > "$run/req.check.log"
-        parse "$run/req.check.log" > "$run/req.errors"
-        while IFS=$'\t' read -r key _; do
-            fn=${key##*::}
-            if grep -qP "^(goal|limit)\t\Q$fn\E\t" "$run/req.errors"; then requirement_status[$key]=not-shown; fi
-        done < "$run/req.table"
-        if grep -q '^other' "$run/req.errors"; then
-            accounted+=("the requirements crate doesn't build: $(grep -m1 '^other' "$run/req.errors" | cut -f2-)")
-            while IFS=$'\t' read -r key _; do [ "${requirement_status[$key]:-}" ] || requirement_status[$key]=unknown; done < "$run/req.table"
-        else
-            # A crate whose failing functions were all named proves the rest.
-            while IFS=$'\t' read -r key _; do [ "${requirement_status[$key]:-}" ] || requirement_status[$key]=implied; done < "$run/req.table"
-        fi
+    # Each requirement that a build proves, with it in, is implied by the contracts it calls.
+    while IFS=$'\t' read -r key status; do requirement_status[$key]=$status; done < <(requirements_rounds req "$req_name")
+    if printf '%s\n' "${requirement_status[@]}" | grep -q unknown; then
+        accounted+=("some requirements are unknown: a build of the requirements failed at what isn't a requirement")
     fi
     # The requirements that weren't shown: their claims at each input where another implementation ran, for this
     # implementation's result and the other's. A requirement is about the function whose signature it has.
@@ -194,8 +188,12 @@ if [ "$requirements" ] && ((${#outside[@]} == 0)); then
         [ "${requirement_status[$key]}" = not-shown ] || continue
         never=$((never + 1))
         printf 'n%d\t%s\tnever\n' "$never" "$key" >> "$run/claims.table"
+        printf 'v%d\t%s\tnocall\n' "$never" "$key" >> "$run/claims.table"
         signature=$(awk -F'\t' -v key="$key" '$1 == "function" && $2 == key { s = $7; sub(/^[^(]*/, "", s); print s }' "$run/req.describe")
-        about=$(awk -F'\t' -v s="$signature" '$1 == "function" && $6 == "yes" { t = $7; sub(/^[^(]*/, "", t); if (t == s) print $2 }' "$run/describe")
+        calls=$(awk -F'\t' -v key="$key" '$1 == "function" && $2 == key { print $8 }' "$run/req.describe")
+        # A requirement is about one function's result when its body only calls that function, with the same
+        # parameters in order, and the signatures agree.
+        about=$(awk -F'\t' -v s="$signature" -v calls="$calls" '$1 == "function" && $6 == "yes" { t = $7; sub(/^[^(]*/, "", t); n = $2; sub(/^.*::/, "", n); if (t == s && n == calls) print $2 }' "$run/describe")
         [ "$(wc -w <<< "$about")" = 1 ] || continue
         echo "$key"$'\t'"$about" >> "$run/req.about"
         # This implementation's result at each input where another ran, and that other's.
@@ -209,6 +207,7 @@ if [ "$requirements" ] && ((${#outside[@]} == 0)); then
                 id = $1; sub(/^o/, "", id)
                 print "b" id, key, "breaks", o args
                 print "h" id, key, "holds", o args
+                print "a" id, key, "admits", o args
                 if (!(base in seen) && (base in ran)) { seen[base] = 1; print "k" id, key, "holds", ran[base] args }
             }' "$run/runs" "$run/others.out" "$run/others.table" >> "$run/claims.table" 2> /dev/null || true
     done < "$run/req.table"
@@ -218,29 +217,35 @@ if [ "$requirements" ] && ((${#outside[@]} == 0)); then
         cp -r "$run/req" "$run/claims"
         prune "$run/claims.table" "//$run/claims:$req_name" "bazel-bin/$run/claims/$req_name.theorem" \
             "$generator" claims --crate "$run/req" $req_files --table "$run/claims.table" --into "$run/claims" \
-            --drop $(for key in "${!requirement_status[@]}"; do [ "${requirement_status[$key]}" = implied ] || echo "$key"; done) ||
+            --drop $(for key in "${!requirement_status[@]}"; do [ "${requirement_status[$key]}" = implied ] || echo "$key"; done) || {
             accounted+=("no requirement's claims were asked: $(< "$run/claims.table.why")")
+            mv "$run/claims.table" "$run/claims.unknown"
+            : > "$run/claims.table"
+        }
     fi
 fi
 
 # ---- The report
 
 esc() { sed 's/\\/\\\\/g; s/"/\\"/g' <<< "$1" | tr '\n\t' '  ' | sed 's/ *$//'; }
-strip() { sed -E 's/^\((.*),\)$/\1/' <<< "$1"; }
+# strip: a printed result without the tuple around it; a function with only `&mut` effects prints `((), [..])`.
+strip() { sed -E 's/^\((.*),\)$/\1/; s/^\(\(\), (.*)\)$/\1/' <<< "$1"; }
 # args_of ROW_ID TABLE FIRST_FIELD: the arguments of a row, joined with ", ".
-args_of() { awk -F'\t' -v id="$1" -v from="$3" '$1 == id { s = ""; for (i = from; i <= NF; i++) s = s (i > from ? ", " : "") $i; print s; exit }' "$2"; }
+args_of() { awk -F'\t' -v id="$1" -v from="$3" '$1 == id { s = ""; for (i = from; i <= NF; i++) s = s (i > from ? ", " : "") $i; print s; exit }' "$2" | compact; }
 
 # claim_row KEY PREFIX: the first proved claim of that kind for the requirement.
 claim_row() { awk -F'\t' -v k="$1" -v p="$2" '$2 == k && index($1, p) == 1 { print $1; exit }' "$run/claims.table" 2> /dev/null || true; }
 # requirement_words KEY: what is known of the requirement, from its build and its claims.
 requirement_words() {
-    local key=$1 row other mine at
+    local key=$1 row other mine at admitted
     case ${requirement_status[$key]} in
         implied) echo "REQUIRED by the contracts that it calls (proved)"; return ;;
         unknown) echo "UNKNOWN: the requirements crate didn't build"; return ;;
     esac
+    if [ "$(claim_row "$key" v)" ]; then echo "VACUOUS: no input meets its own requires (proved), so nothing is known of it"; return; fi
     if [ "$(claim_row "$key" n)" ]; then echo "PROHIBITED: the contracts that it calls imply that it never holds (proved)"; return; fi
-    row=$(claim_row "$key" b)
+    # A claim at an input counts only where the requirement's own requires was proved there (its `admits` row).
+    row=$(awk -F'\t' -v k="$key" 'NR == FNR { if ($2 == k && $1 ~ /^a/) ok[substr($1, 2)] = 1; next } $2 == k && $1 ~ /^b/ && (substr($1, 2) in ok) { print $1; exit }' "$run/claims.table" "$run/claims.table" 2> /dev/null || true)
     if [ "$row" ]; then
         echo "NOT REQUIRED: a verified implementation breaks it: at ($(args_of "$row" "$run/claims.table" 5)) it returns $(awk -F'\t' -v id="$row" '$1 == id { print $4; exit }' "$run/claims.table") (proved)"
         return
@@ -250,7 +255,8 @@ requirement_words() {
         at=$(args_of "$row" "$run/claims.table" 5)
         other=$(awk -F'\t' -v k="$key" -v at="$at" '$2 == k && $1 ~ /^h/ { s = ""; for (i = 5; i <= NF; i++) s = s (i > 5 ? ", " : "") $i; if (s == at) { print $4; exit } }' "$run/claims.all" 2> /dev/null)
         mine=$(awk -F'\t' -v id="$row" '$1 == id { print $4; exit }' "$run/claims.table")
-        if [ "$other" ] && ! awk -F'\t' -v k="$key" -v r="$other" '$2 == k && $1 ~ /^h/ && $4 == r' "$run/claims.table" | grep -q .; then
+        admitted=$(awk -F'\t' -v id="a${row#k}" '$1 == id { print 1; exit }' "$run/claims.table")
+        if [ "$admitted" ] && [ "$other" ] && ! awk -F'\t' -v k="$key" -v r="$other" '$2 == k && $1 ~ /^h/ && $4 == r' "$run/claims.table" | grep -q .; then
             echo "NOT SHOWN: it tells apart two verified implementations at ($at): it holds of this one's $mine (proved), and wasn't shown of another's ${other} (the contract allows that result there: proved)"
             return
         fi
@@ -259,12 +265,13 @@ requirement_words() {
 }
 
 text="" json_items=()
-while IFS=$'\t' read -r kind key place mark repeat support signature; do
+while IFS=$'\t' read -r kind key place mark repeat support signature calls; do
+    failures=()
     fname=$signature
     [ "$kind" = function ] || continue
     lines=()
     j_vacuous= j_result=unknown j_others=() j_failure=
-    clauses=$(awk -F'\t' -v key="$key" '$1 == "clause" && $2 == key { print "    " $3 " " $4 }' "$run/describe")
+    clauses=$(awk -F'\t' -v key="$key" '$1 == "clause" && $2 == key { print "    " ($3 == "requires" ? "" : $3 " ") $4 }' "$run/describe")
     if ((${#outside[@]})); then
         lines+=("  not asked: see above")
     else
@@ -280,45 +287,54 @@ while IFS=$'\t' read -r kind key place mark repeat support signature; do
             open) lines+=("  Result: not fixed: AnTT's values meet the contract with two results${pins#*$'\t'}"); j_result=open-values ;;
             *) [ "$status" = shown ] || lines+=("  not asked: ${status:-the crate does not prove on its own}")
                if [ "$repeat" = repeatable ]; then lines+=("  Result: not shown to be fixed: the proof that two calls return the same failed, without values")
-               else lines+=("  Result: not asked whether the contract fixes it (it takes \`&mut\` or owned arguments)"); fi ;;
+               else lines+=("  Result: not asked whether the contract fixes it (the probe calls it twice, which needs each argument to be a number or a shared reference)"); fi ;;
         esac
         if [ "$support" != yes ]; then
             lines+=("  Other implementations: not tried: $support")
         else
-            ran=$(awk -F'\t' -v key="$key" '$2 == key' "$run/runs" | wc -l)
-            shown_others=$(awk -F'\t' -v key="$key" '$2 == key' "$run/others.table" 2> /dev/null | wc -l)
-            tried=$(awk -F'\t' -v key="$key" '$2 == key' "$run/candidates" 2> /dev/null | wc -l)
-            tried_inputs=$(awk -F'\t' -v key="$key" '$2 == key' "$run/cases.all" 2> /dev/null | wc -l)
+            ran=$({ awk -F'\t' -v key="$key" '$2 == key' "$run/runs" 2> /dev/null || true; } | wc -l)
+            shown_others=$({ awk -F'\t' -v key="$key" '$2 == key && $3 == "value"' "$run/others.table" 2> /dev/null || true; } | wc -l)
+            tried=$({ awk -F'\t' -v key="$key" '$2 == key && $3 == "value"' "$run/candidates" 2> /dev/null || true; } | wc -l)
+            tried_inputs=$({ awk -F'\t' -v key="$key" '$2 == key' "$run/cases.all" 2> /dev/null || true; } | wc -l)
             lines+=("  Ran at $ran of $tried_inputs inputs tried: those that the requires was proved to admit")
+            failures=()
             if ((shown_others)); then
                 [ "$j_result" = fixed ] || j_result=open
                 lines+=("  Result: OPEN: other verified implementations differ from this one; $shown_others of $tried tried were proved against this contract:")
-                shownc=0
-                while IFS=$'\t' read -r oid okey okind effect rest; do
-                    [ "$okey" = "$key" ] || continue
-                    base=${oid%_*}; base=c${base#o}
-                    input=$(args_of "$oid" "$run/others.table" 5)
-                    mine=$(strip "$(awk -F'\t' -v id="$base" '$1 == id { print $3; exit }' "$run/runs")")
-                    case $okind in
-                        panic) other="panics (by its body)"; j_failure=may-panic ;;
-                        loop) other="never returns (by its body)"; [ "$j_failure" ] || j_failure=may-not-return ;;
-                        *) other=$(strip "$(awk -F'\t' -v id="$oid" '$1 == id { print $2; exit }' "$run/others.out" 2> /dev/null)")
-                           [ "$other" ] || other="${effect#result=} (not run)" ;;
-                    esac
-                    shownc=$((shownc + 1))
-                    ((shownc <= 4)) && lines+=("    at ($input): this one gives $mine; another gives $other")
-                    j_others+=("{\"input\": \"$(esc "$input")\", \"this\": \"$(esc "$mine")\", \"other\": \"$(esc "$other")\", \"kind\": \"$okind\"}")
-                done < "$run/others.table"
-                ((shownc <= 4)) || lines+=("    and $((shownc - 4)) more (--json lists all)")
             elif ((ran)); then
                 lines+=("  Other verified implementations: none of the $tried tried proved")
             fi
+            shownc=0
+            while IFS=$'\t' read -r oid okey okind effect rest; do
+                [ "$okey" = "$key" ] || continue
+                base=${oid%_*}; base=c${base#o}
+                input=$(args_of "$oid" "$run/others.table" 5)
+                mine=$(strip "$(awk -F'\t' -v id="$base" '$1 == id { print $3; exit }' "$run/runs")" | compact)
+                case $okind in
+                    panic) failures+=("    at ($input): another verified implementation panics"); j_failure=may-panic
+                           j_others+=("{\"input\": \"$(esc "$input")\", \"this\": \"$(esc "$mine")\", \"other\": \"panics\", \"kind\": \"panic\"}") ;;
+                    loop) failures+=("    at ($input): another verified implementation never returns"); [ "$j_failure" ] || j_failure=may-not-return
+                          j_others+=("{\"input\": \"$(esc "$input")\", \"this\": \"$(esc "$mine")\", \"other\": \"never returns\", \"kind\": \"loop\"}") ;;
+                    *) other=$(strip "$({ awk -F'\t' -v id="$oid" '$1 == id { print $2; exit }' "$run/others.out" 2> /dev/null || true; })")
+                       [ "$other" ] || other="${effect#result=} (verified, not run)"
+                       other=$(compact <<< "$other")
+                       shownc=$((shownc + 1))
+                       ((shownc > 4)) || lines+=("    at ($input): this one gives $mine; another gives $other")
+                       j_others+=("{\"input\": \"$(esc "$input")\", \"this\": \"$(esc "$mine")\", \"other\": \"$(esc "$other")\", \"kind\": \"value\"}") ;;
+                esac
+            done < <(awk -F'\t' '{ n = 0; for (i = 5; i <= NF; i++) n += length($i); print n "\t" $0 }' "$run/others.table" | sort -s -n -k1,1 | cut -f2-)
+            ((shownc <= 4)) || lines+=("    and $((shownc - 4)) more (--json lists all)")
+            while IFS=$'\t' read -r fid what; do
+                [ "$(awk -F'\t' -v id="$fid" '$1 == id { print $2; exit }' "$run/cases.all")" = "$key" ] || continue
+                lines+=("  Observed: this implementation $what at ($(args_of "$fid" "$run/cases.all" 5))")
+            done < <(cat "$run/cases.out.failed" 2> /dev/null || true)
         fi
         case $mark in
             total) lines+=("  Panics and ending: the mark rules out panics, and not ending (#[total])") ;;
             never_panics) lines+=("  Panics and ending: the mark rules out panics, but not never returning") ;;
             *) lines+=("  Panics and ending: nothing rules out a panic or never returning ($mark)") ;;
         esac
+        ((${#failures[@]} == 0)) || { lines+=("  Verified implementations that fail where this one doesn't:"); lines+=("${failures[@]:0:4}"); }
         if grep -qxF -- "$key" "$run/accepted" 2> /dev/null; then lines+=("  Accepted: any result that the contract allows (requirements' module \`accepted\`)"); fi
         if [ "$requirements" ]; then
             while IFS=$'\t' read -r rkey rabout; do
@@ -339,7 +355,7 @@ if [ "$requirements" ]; then
     while read -r accepted; do [ -z "$accepted" ] || req_text+="  accepted::$accepted: any result that its contract allows is accepted"$'\n'; done < "$run/accepted"
 fi
 
-if [ "$json" ]; then
+json_report() {
     printf '{"crate": "%s", "asked": %s, "seconds": %d, "functions": [' "$(esc "$1")" "$( ((${#outside[@]})) && echo false || echo true)" $((SECONDS - started))
     (IFS=,; printf '%s' "${json_items[*]:-}")
     printf '], "requirements": {'
@@ -347,6 +363,10 @@ if [ "$json" ]; then
     printf '}, "outside": ['
     first=1; for line in "${outside[@]+"${outside[@]}"}"; do [ $first = 1 ] || printf ', '; first=0; printf '"%s"' "$(esc "$line")"; done
     printf ']}\n'
+}
+[ -z "$json_out" ] || json_report "$1" > "$json_out"
+if [ "$json" ]; then
+    json_report "$1"
 else
     echo "adequacy: $1$([ -z "$requirements" ] || echo ", requirements $requirements")"
     if ((${#outside[@]})); then echo; echo "Not asked:"; printf '  %s\n' "${outside[@]}"; fi

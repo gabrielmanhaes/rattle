@@ -1,0 +1,79 @@
+# round4_samepkg2: New depends on `:d.v2`, a crate named `d` in its own package with `proves_on_build = False` and a false contract.
+# Why it mattered: `except //PKG:*` and the target-name check let it through and the tool said each follows, exit 0; now `seven` is UNKNOWN, exit 1.
+# From: adversarial-round4.md, finding 1
+=== dh/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "d")
+=== dh/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== dh/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn lie(x: u8) -> u8
+    ensures { result ≡ 7 }
+{
+    7
+}
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x", deps = [":d.v2"])
+
+# A second crate in the same package, also named `d`, whose proofs a build skips.
+rattle_library(
+    name = "d.v2",
+    root = "dsrc/lib.rt",
+    srcs = ["dsrc/lib.rt"],
+    specs = [],
+    proofs = [],
+    proves_on_build = False,
+)
+=== new/dsrc/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn lie(x: u8) -> u8
+    ensures { result ≡ 7 }
+{
+    x
+}
+=== new/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn seven(x: u8) -> u8
+    ensures { result ≡ 7 }
+{
+    d::lie(x)
+}
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x", deps = ["//build/follows/attacks/round4_samepkg2/dh:d"])
+=== old/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn seven(x: u8) -> u8
+    ensures { result ≡ 7 }
+{
+    7
+}
+=== expected
+seven: UNKNOWN
+exit 1

@@ -56,6 +56,51 @@ Exit status 0 means that every old contract follows, and nothing was refused, va
 has no new public function (which might hide an old one that a `use` brought). 1 means that some didn't, and 2 that
 the tool couldn't ask, or failed.
 
+## What a contract leaves open: `adequacy.sh`
+
+`follows.sh` says whether a new implementation keeps the old contracts. A contract can be kept by implementations that
+behave very differently, wherever it leaves the behavior open. `adequacy.sh` shows where, with implementations.
+
+```sh
+tools/follows/adequacy.sh //tools/follows/demo/linear:search
+tools/follows/adequacy.sh --requirements //PACKAGE:reqs //tools/follows/demo/linear:search
+```
+
+For each public function, from builds that the compiler proves:
+
+- whether any input meets the `requires`, and whether an implementation can return under the contract (as above);
+- whether the contract fixes the result: two calls with the same arguments return results that contracts can't tell
+  apart;
+- the inputs that the `requires` is proved to admit, among the simplest few (integers 0 to 3 and the largest, lists of
+  up to three items, `--inputs FILE` adds more), and what the function returns there, as it runs;
+- other verified implementations: at each such input, functions with the same header that return something else there,
+  and do what the function does everywhere else. Each that proves is a complete implementation of the contract that
+  differs from this one at that input. Where the mark allows it, ones that panic or never return there too.
+
+A **requirements crate** says what the developer needs that a contract may not: an ordinary crate whose public
+functions call the API, each stating a required property in its own `ensures`. Its build proves a requirement exactly
+when the contracts imply it. For one that isn't shown, the tool asks of each other implementation whether it breaks it
+there. A function in its module `accepted`, named like an API function, records that any result the contract allows is
+fine for that function.
+
+| Word | Means |
+|---|---|
+| *REQUIRED* | The contracts imply it: its build proves. |
+| *PROHIBITED* | The contracts imply that it never holds. |
+| *NOT REQUIRED* | A verified implementation breaks it, at an input it shows (proved). |
+| *NOT SHOWN: it tells apart two verified implementations* | It is proved of this implementation's result at an input where another verified implementation returns something else, and wasn't shown of that. |
+| *NOT SHOWN* | None of the above. |
+
+`follows.sh --behavior [--requirements REQS] OLD NEW` adds a third question to the first two: which behaviors changed
+within the freedom that the old contract left. It runs both crates on the inputs that the old `requires` is proved to
+admit, lists where their results differ, marks a difference *accepted* when REQS's module `accepted` names the
+function, and asks REQS's requirements of both crates' contracts. A difference not accepted, or a requirement that the
+old contracts implied and the new ones don't, makes it exit 1. An old implementation's behavior is evidence of what it
+did, not of what was intended: the tool asks, and the developer decides.
+
+These only try free functions over integers, `bool`, slices of integers, `&mut` slices of integers and `Option` of an
+integer. Finding nothing open among few inputs doesn't make a contract complete.
+
 ## What it refuses
 
 - Two crates whose dependents read different things, besides the old functions' contracts: any change outside
@@ -80,11 +125,19 @@ the tool couldn't ask, or failed.
   clauses as bare predicates, which the restated function's goals may not match.
 - Values that refute a goal ignore type invariants that the clauses don't state.
 - It reads the compiler's errors, so a change to their wording can make it report *UNKNOWN*.
+- What dependents read includes more than headers. A body that uses `Vec` (whose allocator types the contracts then
+  import), a private `const`, or a crate-level `ghost` import makes that differ, so a new implementation that uses one
+  where the old didn't gets *UNKNOWN*, though its headers are the old ones word for word. Implementations written to
+  pass therefore inline constants and avoid `Vec`.
 
 ## Tests
 
 `tests/cases.sh` edits a copy of `tests/base` one way at a time, and checks what the tool says of each function. Its
 comments say which expectations changed after a run, and why.
 
-`tests/attacks.sh` runs the pairs of crates in `tests/attacks`, which adversarial reviews wrote to get a change that
-breaks a caller past the tool. Each has the report it gives now, as reviewed, and has to exit 1 or 2.
+`tests/attacks.sh` runs the cases in `tests/attacks`, which adversarial reviews wrote to get a change that breaks a
+caller past the tool. Each `.case` file holds an old and a new crate (a line `=== PATH` starts a file), says why it
+mattered, and has the report it gives now, as reviewed; each has to exit 1 or 2.
+
+`tests/adequacy.sh` runs the cases in `tests/adequacy` through `adequacy.sh`. Each lists lines its report has to
+contain, and lines it must not, such as a requirement reported REQUIRED that a verified implementation breaks.

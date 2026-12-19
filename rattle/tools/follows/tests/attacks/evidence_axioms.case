@@ -1,0 +1,46 @@
+# evidence_axioms: New's BUILD adds `axioms = [...]` on the same line as `rattle_library(name = "x"`.
+# Why it mattered: The line-based BUILD scan missed the axiom and the tool said each follows, exit 0; now `same` is UNKNOWN, exit 1.
+# From: adversarial-AdversaryEvidence.md, finding 7
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x", axioms = ["Prim.Axiom.lem"])
+=== new/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== new/specs/Lib.antt
+-- empty
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn same(x: u8) -> u8
+    ensures { result ≡ x }
+{
+    x
+}
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== old/specs/Lib.antt
+-- empty
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn same(x: u8) -> u8
+    ensures { result ≡ x }
+{
+    x
+}
+=== expected
+same: UNKNOWN
+exit 1

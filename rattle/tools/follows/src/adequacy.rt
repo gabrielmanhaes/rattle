@@ -121,12 +121,19 @@ fn values(shape: &Shape) -> Vec<String> {
             all
         }
         Shape::Slice(_) | Shape::MutSlice(_) => {
-            // Lists of up to three items: those of 0 and 1 first, by length, then those with a 2 too.
+            // Lists of up to three items: those of 0 and 1 first, by length, then those with a 2 too. After the
+            // lists of up to two items come two long ones, 8 and 40 zeros, for contracts that need room.
             let mut all = Vec::new();
             for digits in [["0", "1"].as_slice(), ["0", "1", "2"].as_slice()] {
                 let mut previous: Vec<Vec<&str>> = vec![Vec::new()];
                 if digits.len() == 2 {
                     all.push(String::from("[]"));
+                }
+                if digits.len() == 3 {
+                    for length in [8, 40] {
+                        let zeros: Vec<&str> = (0..length).map(|_| "0").collect();
+                        all.insert(7, format!("[{}]", zeros.join(", ")));
+                    }
                 }
                 for _ in 0..3 {
                     let mut next = Vec::new();
@@ -198,8 +205,9 @@ pub fn other_results(result: &Shape, ran: &str, inputs: &[String]) -> Vec<String
                 }
             }
         }
-        Shape::Optional(_) => {
+        Shape::Optional(inner) => {
             all.push(String::from("None"));
+            let most = largest(inner).parse::<u128>().unwrap_or(0);
             // Small values, and each value or length in the input: the likeliest positions and items.
             let mut seen: Vec<String> = ["0", "1", "2", "3"].iter().map(|it| String::from(*it)).collect();
             for input in inputs {
@@ -210,7 +218,10 @@ pub fn other_results(result: &Shape, ran: &str, inputs: &[String]) -> Vec<String
                 }
             }
             for value in seen {
-                all.push(format!("Some({value})"));
+                // Only values of the inner type: a literal that doesn't fit wouldn't compile.
+                if value.parse::<u128>().map(|it| it <= most).unwrap_or(false) {
+                    all.push(format!("Some({value})"));
+                }
             }
         }
         _ => {}
@@ -299,7 +310,8 @@ pub fn rows(text: &str) -> Vec<Row> {
 /// A program that runs each row `ID KEY CRATE CALLEE ARGS..`: `CRATE`'s function `CALLEE`, in the module and with
 /// the parameters of `function(KEY)`, on those arguments. It prints `ID`, a tab and what the call returned, with each
 /// `&mut` argument's final value. Each case is a function of its own, so that the compiler has to prove that the
-/// arguments meet the contract's `requires` before the case is run.
+/// arguments meet the contract's `requires` before the case is run. Given an ID, the program runs only that case, so
+/// that one that panics or never returns stops only itself.
 pub fn cases(krate: &Crate, table: &str) -> Result<String, String> {
     let mut functions = String::new();
     let mut calls = String::new();
@@ -343,10 +355,10 @@ pub fn cases(krate: &Crate, table: &str) -> Result<String, String> {
             passed.join(", "),
             returned.join(", "),
         ));
-        calls.push_str(&format!("    println!(\"{}\\t{{:?}}\", case_{}());\n", row.id, row.id));
+        calls.push_str(&format!("    if all || which[1].as_str() == \"{}\" {{\n        println!(\"{}\\t{{:?}}\", case_{}());\n    }}\n", row.id, row.id, row.id));
     }
     Ok(format!(
-        "//! Written by `follows`: each case calls a function on one input.\n\n#![targets(\"x86_64-linux\")]\n\n{functions}#[unconfined]\nfn main() {{\n{calls}}}\n"
+        "//! Written by `follows`: each case calls a function on one input. `cases ID` runs one, `cases` all.\n\n#![targets(\"x86_64-linux\")]\n\n{functions}#[unconfined]\nfn main() {{\n    let which: Vec<String> = std::env::args().collect();\n    let all = which.len() < 2;\n{calls}}}\n"
     ))
 }
 
@@ -437,11 +449,12 @@ pub fn claims(krate: &Crate, table: &str, dropped: &[String]) -> Result<Vec<(usi
         let function = krate.function(&row.key).ok_or_else(|| format!("no public function {}", row.key))?;
         let claim = row.fields.first().map(|it| it.as_str()).unwrap_or("");
         if claim == "never" {
-            // Over every input, with the requirement's own body: whether the contracts imply that it never holds.
+            // Over every input, with the requirement's own body: whether the contracts imply that it never holds. Total,
+            // so that a body that never returns can't prove it.
             let all: Vec<String> = function.postconditions.iter().map(|it| format!("({it})")).collect();
             let body = &krate.files[function.file].text[function.start + function.header.len()..function.end];
             let header = format!(
-                "#[partial]\npub fn {}__never_{}{}\n    {}\n    ensures {{ ¬ ({}) }}",
+                "#[total]\npub fn {}__never_{}{}\n    {}\n    ensures {{ ¬ ({}) }}",
                 function.name,
                 row.id,
                 function.after_name,
@@ -449,6 +462,18 @@ pub fn claims(krate: &Crate, table: &str, dropped: &[String]) -> Result<Vec<(usi
                 all.join(" × "),
             );
             edits.push((function.file, function.end, function.end, format!("\n\n// Written by `follows`: whether a requirement never holds.\n{header}{body}\n")));
+            continue;
+        }
+        if claim == "nocall" {
+            // Whether no input meets the requirement's own `requires`, which would make its other claims vacuous.
+            let header = format!(
+                "#[partial]\npub fn {}__nocall_{}{}\n    {}",
+                function.name,
+                row.id,
+                function.after_name,
+                function.preconditions.join("\n    "),
+            );
+            edits.push((function.file, function.end, function.end, format!("\n\n// Written by `follows`: whether no input meets a requirement's requires.\n{header}\n{{\n    prove! {{ ⊥ }};\n    loop {{}}\n}}\n")));
             continue;
         }
         let (parameters, _) = shapes(function)?;
@@ -472,6 +497,14 @@ pub fn claims(krate: &Crate, table: &str, dropped: &[String]) -> Result<Vec<(usi
                 Shape::Bool => facts.push(format!("requires {{ {name} ≡ {value} }}")),
                 _ => return Err(format!("this version can't state a value of `{name}` in a clause")),
             }
+        }
+        // `admits` proves the requirement's own `requires` at these values, from the values alone, so that a claim
+        // there isn't vacuous.
+        if claim == "admits" {
+            let asserted: Vec<String> = function.preconditions.iter().map(|it| format!("prove! {{ {} }};", inner(it))).collect();
+            let header = format!("#[partial]\npub fn {}__admits_{}{}\n    {}", function.name, row.id, function.after_name, facts.join("\n    "));
+            edits.push((function.file, function.end, function.end, format!("\n\n// Written by `follows`: the requirement's requires at one input.\n{header}\n{{\n    {}\n    {result}\n}}\n", asserted.join("\n    "))));
+            continue;
         }
         let promised = if claim == "holds" {
             function.postconditions.iter().map(|it| format!("ensures {{ {it} }}")).collect::<Vec<_>>().join("\n    ")
@@ -500,6 +533,47 @@ pub fn claims(krate: &Crate, table: &str, dropped: &[String]) -> Result<Vec<(usi
     Ok(apply(krate, edits))
 }
 
+/// What a clause says, without its keyword, name and braces: `requires big { x > 1 }` is `x > 1`.
+fn inner(clause: &str) -> &str {
+    match (clause.find('{'), clause.rfind('}')) {
+        (Some(open), Some(close)) if open < close => clause[open + 1..close].trim(),
+        _ => clause,
+    }
+}
+
+/// The name of the function that a body only calls, with the parameters in order, as `search::find(items, key)`; or
+/// `-`. A requirement whose body is such a call is about that function's result.
+fn only_call(function: &Function_, krate: &Crate) -> String {
+    let body = &krate.files[function.file].text[function.start + function.header.len()..function.end];
+    let squeezed: String = body.chars().filter(|it| !it.is_whitespace()).collect();
+    let inside = squeezed.strip_prefix('{').and_then(|it| it.strip_suffix('}')).unwrap_or("");
+    let arguments = function.arguments.join(",");
+    match inside.strip_suffix(&format!("({arguments})")) {
+        Some(path) if !path.is_empty() && path.chars().all(|it| it == ':' || it == '_' || it.is_ascii_alphanumeric()) => {
+            // The call names the API only if nothing of this crate could be what it names. A path starts with
+            // another crate's name, so its first part is no module of this crate; a bare name is no function of this
+            // crate (but those of `accepted`, which call the API with the same arguments).
+            let last = path.rsplit("::").next().unwrap_or(path);
+            let first = path.split("::").next().unwrap_or(path);
+            let local = if path.contains("::") {
+                ["crate", "self", "super"].contains(&first)
+                    || krate.modules.iter().any(|module| module.modules.iter().any(|(name, _)| name == first))
+            } else {
+                krate
+                    .functions
+                    .iter()
+                    .any(|it| it.name == last && it.module != "accepted" && !it.module.starts_with("accepted::"))
+            };
+            if local {
+                String::from("-")
+            } else {
+                String::from(last)
+            }
+        }
+        _ => String::from("-"),
+    }
+}
+
 /// Each file's text with the insertions, later places first so that earlier ones stay where they were.
 fn apply(krate: &Crate, mut edits: Vec<(usize, usize, usize, String)>) -> Vec<(usize, String)> {
     edits.sort_by(|a, b| (b.0, b.1).cmp(&(a.0, a.1)));
@@ -514,8 +588,8 @@ fn apply(krate: &Crate, mut edits: Vec<(usize, usize, usize, String)>) -> Vec<(u
     written
 }
 
-/// One line for each public function: `function KEY PLACE MARK REPEATABLE SUPPORT`, where SUPPORT is `yes` or why
-/// not, and then its clauses as `clause KEY KIND TEXT`.
+/// One line for each public function: `function KEY PLACE MARK REPEATABLE SUPPORT SIGNATURE CALLS`, where SUPPORT is
+/// `yes` or why not, and CALLS the function that its body only calls, or `-`; then its clauses as `clause KEY KIND TEXT`.
 pub fn describe(krate: &Crate) -> String {
     let mut out = String::new();
     for function in krate.functions.iter().filter(|it| it.is_public) {
@@ -530,15 +604,24 @@ pub fn describe(krate: &Crate) -> String {
             Ok(_) => String::from("yes"),
             Err(why) => why,
         };
-        let signature: Vec<String> = function.parameters.iter().map(|(name, ty)| format!("{name}: {ty}")).collect();
+        let signature: Vec<String> = function
+            .parameters
+            .iter()
+            .map(|(name, ty)| if name == "self" { ty.clone() } else { format!("{name}: {ty}") })
+            .collect();
+        let shown_name = match &function.owner {
+            Some(owner) => format!("{owner}::{}", function.name),
+            None => function.name.clone(),
+        };
         let result = if function.result.is_empty() { String::new() } else { format!(" -> {}", function.result) };
         out.push_str(&format!(
-            "function\t{}\t{}\t{mark}\t{}\t{support}\t{}({}){result}\n",
+            "function\t{}\t{}\t{mark}\t{}\t{support}\t{}({}){result}\t{}\n",
             function.key(),
             krate.place(function),
             if function.repeatable { "repeatable" } else { "once" },
-            function.name,
+            shown_name,
             signature.join(", "),
+            only_call(function, krate),
         ));
         for condition in &function.preconditions {
             out.push_str(&format!("clause\t{}\trequires\t{}\n", function.key(), crate::inventory::squeeze(condition)));

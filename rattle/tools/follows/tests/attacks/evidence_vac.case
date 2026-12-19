@@ -1,0 +1,73 @@
+# evidence_vac: New's proofs give the canaries a weaker prefix-scoped tactic than the restated function, under an old `requires` that can't hold.
+# Why it mattered: Vacuity was hidden and the tool said "new is stronger", exit 0; now `same` is NOT SHOWN, exit 1.
+# From: adversarial-AdversaryEvidence.md, finding 9
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== new/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use ℕ, suc, zero
+from Rattle.x.specs use never
+
+pub never-false : (x : ℕ) → never x → ⊥
+unfolding never
+never-false x p = grind only (p)
+
+pub ruleset default_tactic = (auto)
+pub ruleset restated-same-default_tactic = (auto, never-false)
+pub ruleset restated-same_-default_tactic = (auto)
+=== new/specs/Lib.antt
+from Prim.Native.Nat use ℕ, suc
+from std.Path use ◌≡◌
+
+unfoldable pub never : ℕ → Type 0
+never x = suc x ≡ x
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn same(x: u8) -> u8
+    ensures { result ≡ x }
+{
+    x
+}
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, suc, zero
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.x.specs use never
+
+pub never-false : (x : ℕ) → never x → ⊥
+unfolding never
+never-false x p = grind only (p)
+
+pub ruleset default_tactic = (auto, never-false)
+=== old/specs/Lib.antt
+from Prim.Native.Nat use ℕ, suc
+from std.Path use ◌≡◌
+
+unfoldable pub never : ℕ → Type 0
+never x = suc x ≡ x
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn same(x: u8) -> u8
+    requires { specs.never x }
+    ensures { result ≡ 9 }
+{
+    x
+}
+=== expected
+same: NOT SHOWN
+exit 1

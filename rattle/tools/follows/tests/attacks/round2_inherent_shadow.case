@@ -1,0 +1,254 @@
+# round2_inherent_shadow: New adds an inherent `Card::score` with a weaker contract that hides the trait method `Score::score`.
+# Why it mattered: It was only listed as a new function and the tool exited 0; now every function is UNKNOWN, exit 1.
+# From: adversarial-round2.md, finding 2
+=== new/BUILD.bazel
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//bazel:rules.bzl", "rattle_library")
+
+# The crate that ../cases.sh edits, one way at a time, and compares with itself.
+rattle_library(
+    name = "x",
+)
+=== new/proofs/Lib.antt
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== new/specs/Lib.antt
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use ℕ
+from native.Bool use ltb
+from std.Bool use cond
+
+abbrev pub larger : ℕ → ℕ → ℕ
+larger x y = cond (ltb x y) y x
+=== new/src/lib.rt
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! A crate for follows's tests: each case edits it, and asks whether its contracts follow from the edited ones.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub const LIMIT: u8 = 200;
+
+pub fn larger(x: u8, y: u8) -> u8
+    ensures { result ≡ specs.larger x y }
+{
+    if x < y { y } else { x }
+}
+
+pub fn clamp(value: u8, low: u8, high: u8) -> u8
+    requires { low ≤ high }
+    ensures within { (low ≤ result) × (result ≤ high) }
+    ensures kept { (low ≤ value) × (value ≤ high) → result ≡ value }
+{
+    if value < low {
+        low
+    } else if value > high {
+        high
+    } else {
+        value
+    }
+}
+
+pub fn capped(value: u8) -> u8
+    ensures { result ≤ types.LIMIT }
+{
+    if value > LIMIT { LIMIT } else { value }
+}
+
+pub fn halve(value: &mut u8)
+    ensures { value.new ≡ value.old / 2 }
+{
+    *value = *value / 2;
+}
+
+#[derive(Drop)]
+pub struct Counter {
+    count: u8,
+}
+
+impl core::marker::Model for Counter {
+    ghost Value = { ℕ };
+    ghost Counter = { λ count. count };
+}
+
+impl Counter {
+    pub fn new() -> Counter
+        ensures { result ≡ 0 }
+    {
+        Counter { count: 0 }
+    }
+
+    pub fn bump(&mut self)
+        requires { self.old < 255 }
+        ensures { self.new ≡ self.old + 1 }
+    {
+        self.count += 1;
+    }
+
+    pub fn get(&self) -> u8
+        ensures { result ≡ self.now }
+    {
+        self.count
+    }
+}
+
+pub trait Score {
+    fn score(&self) -> u8
+        ensures { result ≡ 7 };
+}
+
+#[derive(Clone, Copy)]
+pub struct Card {
+    pub rank: u8,
+}
+
+impl Score for Card {
+    fn score(&self) -> u8 {
+        7
+    }
+}
+
+impl Card {
+    pub fn score(&self) -> u8
+        ensures { result ≤ 7 }
+    {
+        0
+    }
+}
+=== old/BUILD.bazel
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//bazel:rules.bzl", "rattle_library")
+
+# The crate that ../cases.sh edits, one way at a time, and compares with itself.
+rattle_library(
+    name = "x",
+)
+=== old/proofs/Lib.antt
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== old/specs/Lib.antt
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use ℕ
+from native.Bool use ltb
+from std.Bool use cond
+
+abbrev pub larger : ℕ → ℕ → ℕ
+larger x y = cond (ltb x y) y x
+=== old/src/lib.rt
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! A crate for follows's tests: each case edits it, and asks whether its contracts follow from the edited ones.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub const LIMIT: u8 = 200;
+
+pub fn larger(x: u8, y: u8) -> u8
+    ensures { result ≡ specs.larger x y }
+{
+    if x < y { y } else { x }
+}
+
+pub fn clamp(value: u8, low: u8, high: u8) -> u8
+    requires { low ≤ high }
+    ensures within { (low ≤ result) × (result ≤ high) }
+    ensures kept { (low ≤ value) × (value ≤ high) → result ≡ value }
+{
+    if value < low {
+        low
+    } else if value > high {
+        high
+    } else {
+        value
+    }
+}
+
+pub fn capped(value: u8) -> u8
+    ensures { result ≤ types.LIMIT }
+{
+    if value > LIMIT { LIMIT } else { value }
+}
+
+pub fn halve(value: &mut u8)
+    ensures { value.new ≡ value.old / 2 }
+{
+    *value = *value / 2;
+}
+
+#[derive(Drop)]
+pub struct Counter {
+    count: u8,
+}
+
+impl core::marker::Model for Counter {
+    ghost Value = { ℕ };
+    ghost Counter = { λ count. count };
+}
+
+impl Counter {
+    pub fn new() -> Counter
+        ensures { result ≡ 0 }
+    {
+        Counter { count: 0 }
+    }
+
+    pub fn bump(&mut self)
+        requires { self.old < 255 }
+        ensures { self.new ≡ self.old + 1 }
+    {
+        self.count += 1;
+    }
+
+    pub fn get(&self) -> u8
+        ensures { result ≡ self.now }
+    {
+        self.count
+    }
+}
+
+pub trait Score {
+    fn score(&self) -> u8
+        ensures { result ≡ 7 };
+}
+
+#[derive(Clone, Copy)]
+pub struct Card {
+    pub rank: u8,
+}
+
+impl Score for Card {
+    fn score(&self) -> u8 {
+        7
+    }
+}
+=== expected
+larger: UNKNOWN
+clamp: UNKNOWN
+capped: UNKNOWN
+halve: UNKNOWN
+Counter::new: UNKNOWN
+Counter::bump: UNKNOWN
+Counter::get: UNKNOWN
+exit 1

@@ -56,9 +56,11 @@ done
 export LC_ALL=C
 # One run at a time, in one place, so that Bazel's outputs for it are replaced by the next run's.
 mkdir -p build/follows
-exec 9> build/follows/lock
+# FOLLOWS_RUN names another folder below build/follows, for runs side by side.
+run=build/follows/${FOLLOWS_RUN:-work}
+[[ $run =~ ^build/follows/[A-Za-z0-9_.-]+$ ]] || { echo "error: FOLLOWS_RUN is a folder name" >&2; exit 2; }
+exec 9> "$run.lock"
 flock 9
-run=build/follows/work
 rm -rf "$run"
 mkdir -p "$run"
 [ "$keep" ] || trap 'rm -rf "$run"' EXIT
@@ -177,30 +179,19 @@ if [ "$behavior" ] && ((${#outside[@]} == 0)) && [ "$(cat "$run/new.alone" 2> /d
     accepted=""
     if [ "$requirements" ]; then
         read -r req_revision req_package req_name <<< "$(side "$requirements")"
-        # The requirements, asked of each crate: each dependency on a crate of this name names that crate.
-        declare -A requirement_then=()
+        # The requirements, asked of each crate: each dependency on a crate of this name names that crate. A
+        # requirement is implied only by a build that passes with it in (requirements_rounds).
         for side in old new; do
             materialize "$run/req.$side" "$req_revision" "$req_package"
             relabel "$run/req.$side/BUILD.bazel" "$req_package" | sed -E "s#\"//[^\":]*:$name\"#\"//$run/$side:$name\"#g; s#\"//([^\":]*/)?$name\"#\"//$run/$side:$name\"#g" > "$run/req.$side/BUILD.whole"
             mv "$run/req.$side/BUILD.whole" "$run/req.$side/BUILD.bazel"
-            bazel build --keep_going "//$run/req.$side:$req_name" > "$run/req.$side.log.all" 2>&1 || true
-            awk -v t="//$run/req.$side:$req_name" '/^(ERROR|INFO|WARNING|Target|DEBUG): / { inside = (index($0, t) > 0); next } inside' "$run/req.$side.log.all" > "$run/req.$side.log"
-            parse "$run/req.$side.log" > "$run/req.$side.errors"
+            query "$run/req.$side.query" --output=build "//$run/req.$side:$req_name"
+            awk '/^  (srcs|specs|proofs) = /' "$run/req.$side.query" | { grep -o '"//[^"]*"' || true; } | tr -d '"' | sed "s#^//$run/req.$side:##" | sort > "$run/req.$side.files"
         done
-        query "$run/req.query" --output=build "//$run/req.new:$req_name"
-        awk '/^  (srcs|specs|proofs) = /' "$run/req.query" | { grep -o '"//[^"]*"' || true; } | tr -d '"' | sed "s#^//$run/req.new:##" | sort > "$run/req.files"
-        "$generator" describe --crate "$run/req.new" $(< "$run/req.files") > "$run/req.describe"
+        "$generator" describe --crate "$run/req.new" $(< "$run/req.new.files") > "$run/req.describe"
         accepted=$(awk -F'\t' '$1 == "function" && $2 ~ /^accepted::/ { sub(/^accepted::/, "", $2); print $2 }' "$run/req.describe")
-        status_in() {
-            if grep -q '^other' "$run/req.$1.errors"; then echo unknown
-            elif grep -qP "^(goal|limit)\t\Q${2##*::}\E\t" "$run/req.$1.errors"; then echo not-shown
-            else echo implied; fi
-        }
-        while IFS=$'\t' read -r kind key _; do
-            [ "$kind" = function ] && [[ $key != accepted::* ]] || continue
-            requirement_then[$key]=$(status_in old "$key")
-            requirement_now[$key]=$(status_in new "$key")
-        done < "$run/req.describe"
+        while IFS=$'\t' read -r key status; do requirement_then[$key]=$status; done < <(requirements_rounds req.old "$req_name")
+        while IFS=$'\t' read -r key status; do requirement_now[$key]=$status; done < <(requirements_rounds req.new "$req_name")
     fi
     if [ "$supported" ]; then
         "$generator" inputs --crate "$run/old" $(< "$run/old.files") --count "$count" --only $supported > "$run/inputs"
@@ -220,10 +211,13 @@ if [ "$behavior" ] && ((${#outside[@]} == 0)) && [ "$(cat "$run/new.alone" 2> /d
             cp "$run/cases.table" "$run/cases.new" &&
             prune "$run/cases.new" "//$run/new.program:cases" "bazel-bin/$run/new.program/cases.theorem" \
                 "$generator" cases --crate "$run/old" $(< "$run/old.files") --table "$run/cases.new" --into "$run/new.program/src/main.rt"; then
-            run_program "$run/old.program" "$run/old.out"
-            run_program "$run/new.program" "$run/new.out"
+            run_program "$run/old.program" "$run/old.out" "$run/cases.table"
+            run_program "$run/new.program" "$run/new.out" "$run/cases.new"
+            # A case that panics or never returns counts as that result.
+            cat "$run/old.out.failed" >> "$run/old.out"
+            cat "$run/new.out.failed" >> "$run/new.out"
         else
-            behavior_text+="  no input was run: $(cat "$run/cases.table.why" "$run/cases.new.why" 2> /dev/null | head -1)"$'\n'
+            behavior_text+="  no input was run: $({ cat "$run/cases.table.why" "$run/cases.new.why" 2> /dev/null || true; } | head -1)"$'\n'
             undecided=1
         fi
     fi
@@ -338,6 +332,10 @@ if [ "$behavior" ] && [ -f "$run/old.out" ]; then
             }' "$run/old.out" "$run/new.out" "$run/cases.table")
         IFS=$'\t' read -r f _ <<< "$(status_of forward "$key")" || true
         if grep -qxF -- "$key" <<< "$accepted"; then decision=accepted; else decision=undecided; fi
+        if ((ran == 0)); then
+            behavior_text+="  $key: NOT RUN: none of the $tried inputs tried was proved to meet the old requires (--inputs FILE adds some)"$'\n'
+            continue
+        fi
         if [ -z "$differing" ]; then
             behavior_text+="  $key: the same on all $ran inputs run (of $tried tried)"$'\n'
             continue
@@ -351,7 +349,7 @@ if [ "$behavior" ] && [ -f "$run/old.out" ]; then
             behavior_text+="  $key: $count_differing of $ran inputs give different results; $within; FOR THE DEVELOPER TO DECIDE whether the old behavior is required"$'\n'
         fi
         while IFS=$'\t' read -r at old_result new_result; do
-            behavior_text+="      at ($at): old gives $(strip "$old_result"), new gives $(strip "$new_result")"$'\n'
+            behavior_text+="      at ($(compact <<< "$at")): old gives $(strip "$old_result" | compact), new gives $(strip "$new_result" | compact)"$'\n'
             behavior_json+=("{\"function\": \"$(esc "$key")\", \"input\": \"$(esc "$at")\", \"old\": \"$(esc "$(strip "$old_result")")\", \"new\": \"$(esc "$(strip "$new_result")")\", \"decision\": \"$decision\"}")
         done < <(head -5 <<< "$differing")
         ((count_differing <= 5)) || behavior_text+="      and $((count_differing - 5)) more (--json lists the first five)"$'\n'

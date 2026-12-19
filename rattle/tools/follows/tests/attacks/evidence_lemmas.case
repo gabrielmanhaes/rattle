@@ -1,0 +1,70 @@
+# evidence_lemmas: A clause reads `good` from `lemmas/` through a ghost import, and only new's `lemmas/` file changes it.
+# Why it mattered: `lemmas/` was not compared and the tool said each follows, exit 0; now `five` is UNKNOWN, exit 1.
+# From: adversarial-AdversaryEvidence.md, finding 4
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "x",
+)
+=== new/lemmas/Defs.antt
+from Prim.Native.Nat use ℕ
+from std.Path use ◌≡◌
+
+abbrev pub good : ℕ → Type 0
+good x = x ≡ x
+=== new/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== new/specs/Lemmas.antt
+pub mod Defs
+=== new/specs/Lib.antt
+pub mod Lemmas
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from Rattle.x.specs.Lemmas.Defs use good };
+
+pub fn five() -> u8
+    ensures { good result }
+{
+    7
+}
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "x",
+)
+=== old/lemmas/Defs.antt
+from Prim.Native.Nat use ℕ
+from std.Path use ◌≡◌
+
+abbrev pub good : ℕ → Type 0
+good x = x ≡ 5
+=== old/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== old/specs/Lemmas.antt
+pub mod Defs
+=== old/specs/Lib.antt
+pub mod Lemmas
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from Rattle.x.specs.Lemmas.Defs use good };
+
+pub fn five() -> u8
+    ensures { good result }
+{
+    5
+}
+=== expected
+five: UNKNOWN
+exit 1

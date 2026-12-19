@@ -1,0 +1,48 @@
+# demo_search: the demo's linear search, with a requirements crate. `find` may return any match; the scan gives the
+# first, and the report has to show another verified implementation that gives a later one, as both ran. `first_match`
+# isn't implied; `a_match` is; `contains` is fixed.
+=== run
+--requirements //build/follows/adequacy-tests/demo_search/reqs:reqs //tools/follows/demo/linear:search
+=== reqs/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "reqs",
+    deps = ["//tools/follows/demo/linear:search"],
+)
+=== reqs/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub ruleset default_tactic = (auto)
+=== reqs/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use get_elem? as item_at };
+
+pub mod checked;
+
+/// `find` gives a position whose item is the key.
+pub fn a_match(items: &[u32], key: u32) -> Option<usize>
+    ensures { (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key }
+{
+    search::find(items, key)
+}
+=== reqs/src/checked.rt
+ghost { from native.List use get_elem? as item_at };
+
+/// `find` gives the first position of the key. In a module, so that its name is a path.
+pub fn first_match(items: &[u32], key: u32) -> Option<usize>
+    ensures { (i : ℕ) → result ≡ Some i → (j : ℕ) → j < i → ¬ (item_at items.now j ≡ Some key) }
+{
+    search::find(items, key)
+}
+=== expected
++ Result: OPEN
++ : this one gives Some(0); another gives Some(
++ a_match: REQUIRED
++ checked::first_match: NOT SHOWN
+- checked::first_match: REQUIRED

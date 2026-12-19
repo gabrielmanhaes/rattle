@@ -75,10 +75,11 @@ check_side() {
     grep -q '^  root = ":src/lib.rt",$' "$run/$side.rule" || outside+=("the $side crate's root isn't src/lib.rt")
     # Only the rules that rattle_library writes may stand beside it, since any other could change what is built.
     query "$run/$side.kinds" "//$run/$side:*" --output=label_kind
-    others=$(grep -vE '^(source file|(_library|_dev|filegroup) rule) ' "$run/$side.kinds" || true)
+    # rattle_test writes a test, two harness binaries and their test crates; they build nothing that the crate reads.
+    others=$(grep -vE '^(source file|(_library|_dev|filegroup|_crate_test) rule) ' "$run/$side.kinds" | grep -vE '^_binary rule //[^ ]*:[A-Za-z0-9_]+_(io_)?harness$' || true)
     [ -z "$others" ] || outside+=("the $side package has other rules: $(tr '\n' ' ' <<< "$others")")
     # One crate to a package: the targets that rattle_library writes for it are NAME and NAME.SOMETHING.
-    others=$(awk -v own="//$run/$side:$name" '$1 == "_library" && $3 != own && index($3, own ".") != 1 { print $3 }' "$run/$side.kinds")
+    others=$(awk -v own="//$run/$side:$name" '$1 == "_library" && $3 != own && index($3, own ".") != 1 && $3 !~ /_(io_)?harness\.tests$/ { print $3 }' "$run/$side.kinds")
     [ -z "$others" ] || outside+=("the $side package has other crates: $(tr '\n' ' ' <<< "$others")")
     if grep -qE '^  (proved = False|proves_on_build = False|unproved = |shims = |cc_deps|rust_deps|axioms = )' "$run/$side.rule"; then
         outside+=("the $side crate leaves proofs out, assumes foreign code or lists axioms: $(grep -E '^  (proved|proves_on_build|unproved|shims|cc_deps|rust_deps|axioms) = ' "$run/$side.rule" | tr -s ' ' | tr '\n' ' ')")
@@ -302,6 +303,31 @@ program_package() {
         'from Rattle.core.specs.Lemmas.Auto use auto' '' 'pub ruleset default_tactic = (auto)' > "$dir/proofs/Lib.antt"
 }
 
+# compact: in a list, each run of more than six equal items as `[x; n]`, as Rust writes it, with the parts joined by
+# `++`: `[1, 2] ++ [0; 64]`.
+compact() {
+    awk '{
+        out = ""; rest = $0
+        while (match(rest, /\[[^][]*\]/)) {
+            list = substr(rest, RSTART + 1, RLENGTH - 2); n = split(list, item, ", ")
+            written = ""; plain = ""
+            for (i = 1; i <= n; i = j) {
+                for (j = i + 1; j <= n && item[j] == item[i]; j++) {}
+                if (j - i > 6) {
+                    if (plain != "") { written = written (written == "" ? "" : " ++ ") "[" plain "]"; plain = "" }
+                    written = written (written == "" ? "" : " ++ ") "[" item[i] "; " (j - i) "]"
+                } else {
+                    for (k = i; k < j; k++) plain = plain (plain == "" ? "" : ", ") item[k]
+                }
+            }
+            if (plain != "" || written == "") written = written (written == "" ? "" : " ++ ") "[" plain "]"
+            out = out substr(rest, 1, RSTART - 1) written
+            rest = substr(rest, RSTART + RLENGTH)
+        }
+        print out rest
+    }'
+}
+
 # prune TABLE TARGET THEOREM WRITE..: builds what the command WRITE (which reads TABLE) writes, and drops from TABLE
 # each row whose function the compiler names with goals that it can't show, until the build passes. A row's function
 # ends with `_ID`. Dropped rows go to TABLE.dropped as `ID GOALS VALUES`. Returns 1, leaving the rest in TABLE
@@ -315,6 +341,7 @@ prune() {
     log=$table.log
     while [ -s "$table" ]; do
         "$@" > /dev/null || { echo "the generator failed" > "$table.why"; return 1; }
+        rm -f "$theorem"
         if bazel build --keep_going "$target" > "$log.all" 2>&1; then
             local id kept=()
             while IFS=$'\t' read -r id _; do
@@ -329,10 +356,10 @@ prune() {
             inside
         ' "$log.all" > "$log"
         errors=$(parse "$log")
-        # A row's function ends with its id: `case_c3` is c3, `f__other_o3_2` is o3_2.
+        # A row's function ends with its id: `case_c3` is c3, `f__other_o3_2` is o3_2, `r__admits_a3_1` is a3_1.
         local failing names id unknown=
         names=$(awk -F'\t' '$1 == "goal" || $1 == "limit" { print $2 }' <<< "$errors" | sort -u)
-        failing=$(sed -E 's/^.*(case|__other|__holds|__breaks|__never)_//' <<< "$names" | sort -u)
+        failing=$(sed -E 's/^.*(case|__[a-z]+)_//' <<< "$names" | sort -u)
         for id in $failing; do
             grep -q "^$id"$'\t' "$table" || unknown+="$id "
         done
@@ -352,8 +379,68 @@ prune() {
     return 0
 }
 
-# run_program DIR OUT: runs the package's `cases`, each line `ID PRINTED`. A run that fails leaves OUT with what it
-# printed before.
+# run_program DIR OUT TABLE: runs the package's `cases` once for each row of TABLE, each in its own process, and writes
+# `ID PRINTED` for those that returned. One that panics or runs past 10 seconds is listed in OUT.failed as `ID panics`
+# or `ID did not return in 10 seconds`.
 run_program() {
-    timeout 60 "bazel-bin/$1/cases" > "$2" 2> "$2.err" || echo "status $?" > "$2.status"
+    local id status
+    : > "$2"
+    : > "$2.failed"
+    while IFS=$'\t' read -r id _; do
+        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err" && continue
+        status=$?
+        if ((status == 124)); then printf '%s\tdid not return in 10 seconds\n' "$id" >> "$2.failed"; else printf '%s\tpanics\n' "$id" >> "$2.failed"; fi
+    done < "$3"
+}
+
+# requirements_rounds DIR NAME: which requirements, the public functions of the crate NAME in $run/DIR (whose files
+# are in $run/DIR.files), the build proves. Each round builds a copy without the functions that have failed so far.
+# A requirement is `implied` only when a build passes with it in and its function is in that build's theorem;
+# `not-shown` when the compiler names it with goals that it can't show; `unknown` when a failure names no
+# requirement. Functions of module `accepted` are left in. Prints `KEY STATUS` lines.
+requirements_rounds() {
+    local dir=$1 req_name=$2 copy=$run/$1.round round key antt
+    local -A status=() antt_of=()
+    local failing=() named
+    while IFS=$'\t' read -r kind key _; do
+        [ "$kind" = function ] || continue
+        [[ $key == accepted::* ]] && continue
+        antt_of[$key]=${key//::/-}
+    done < <("$generator" describe --crate "$run/$dir" $(< "$run/$dir.files"))
+    # A requirements crate that leaves proofs out proves nothing: its theorem lists contracts whose proofs it skipped.
+    query "$run/$dir.rule" --output=build "//$run/$dir:$req_name"
+    if grep -qE '^  (proved = False|proves_on_build = False|unproved = |axioms = )' "$run/$dir.rule"; then
+        for key in "${!antt_of[@]}"; do printf '%s\t%s\n' "$key" unknown; done
+        return 0
+    fi
+    for round in 1 2 3 4 5 6 7 8; do
+        rm -rf "$copy"
+        cp -r "$run/$dir" "$copy"
+        # Never read a theorem that an earlier build left.
+        rm -f "bazel-bin/$copy/$req_name.theorem"
+        ((${#failing[@]} == 0)) || "$generator" claims --crate "$run/$dir" $(< "$run/$dir.files") --table /dev/null \
+            --into "$copy" --drop "${failing[@]}" > /dev/null
+        if bazel build --keep_going "//$copy:$req_name" > "$copy.log.all" 2>&1; then
+            for key in "${!antt_of[@]}"; do
+                [ "${status[$key]:-}" ] && continue
+                if grep -qaF -- "${antt_of[$key]}" "bazel-bin/$copy/$req_name.theorem" 2> /dev/null; then status[$key]=implied; else status[$key]=unknown; fi
+            done
+            break
+        fi
+        awk -v t="//$copy:$req_name" '/^(ERROR|INFO|WARNING|Target|DEBUG): / { inside = (index($0, t) > 0); next } inside' "$copy.log.all" > "$copy.log"
+        named=0
+        while IFS=$'\t' read -r kind name _; do
+            [ "$kind" = goal ] || [ "$kind" = limit ] || continue
+            for key in "${!antt_of[@]}"; do
+                if [ "${antt_of[$key]}" = "$name" ] && [ -z "${status[$key]:-}" ]; then
+                    status[$key]=not-shown; failing+=("$key"); named=1
+                fi
+            done
+        done < <(parse "$copy.log")
+        # A failure that names no requirement leaves the rest unknown.
+        if ((named == 0)) || parse "$copy.log" | grep -q '^other'; then
+            break
+        fi
+    done
+    for key in "${!antt_of[@]}"; do printf '%s\t%s\n' "$key" "${status[$key]:-unknown}"; done
 }
