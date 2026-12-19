@@ -94,9 +94,11 @@ fine for that function.
 `follows.sh --behavior [--requirements REQS] OLD NEW` adds a third question to the first two: which behaviors changed
 within the freedom that the old contract left. It runs both crates on the inputs that the old `requires` is proved to
 admit, lists where their results differ, marks a difference *accepted* when REQS's module `accepted` names the
-function, and asks REQS's requirements of both crates' contracts. A difference not accepted, or a requirement that the
-old contracts implied and the new ones don't, makes it exit 1. An old implementation's behavior is evidence of what it
-did, not of what was intended: the tool asks, and the developer decides.
+function and the new function was shown to keep the old contract, and asks REQS's requirements of both crates'
+contracts. A difference not accepted, or a requirement that the old contracts implied and the new ones don't, makes it
+exit 1. It runs when the crates differ besides the functions too, as after a deliberate spec change, though then no
+difference is accepted. An old implementation's behavior is evidence of what it did, not of what was intended: the
+tool asks, and the developer decides.
 
 These only try free functions over integers, `bool`, slices of integers, `&mut` slices of integers and `Option` of an
 integer. Finding nothing open among few inputs doesn't make a contract complete.

@@ -172,7 +172,9 @@ fi
 
 behavior_text="" behavior_json=() undecided=0
 declare -A requirement_now=() requirement_then=()
-if [ "$behavior" ] && ((${#outside[@]} == 0)) && [ "$(cat "$run/new.alone" 2> /dev/null)" = ok ]; then
+# It runs even when what dependents read differs besides the functions (a deliberate spec change): the inputs come
+# from the old crate and are called on each crate as it is, so only the functions the old crate's cases name are run.
+if [ "$behavior" ] && [ "$(cat "$run/new.alone" 2> /dev/null)" = ok ]; then
     log "follows: running both crates on the inputs that the old requires admits"
     "$generator" describe --crate "$run/old" $(< "$run/old.files") > "$run/old.describe"
     supported=$(awk -F'\t' '$1 == "function" && $6 == "yes" { print $2 }' "$run/old.describe")
@@ -331,7 +333,10 @@ if [ "$behavior" ] && [ -f "$run/old.out" ]; then
                 print args, old[$1], new[$1]
             }' "$run/old.out" "$run/new.out" "$run/cases.table")
         IFS=$'\t' read -r f _ <<< "$(status_of forward "$key")" || true
-        if grep -qxF -- "$key" <<< "$accepted"; then decision=accepted; else decision=undecided; fi
+        kept=; [ "$f" = shown ] && ((${#outside[@]} == 0)) && kept=1
+        # `accepted` covers the freedom of a contract: a difference counts as accepted only where the new function was
+        # shown to keep the old contract.
+        if [ "$kept" ] && grep -qxF -- "$key" <<< "$accepted"; then decision=accepted; else decision=undecided; fi
         if ((ran == 0)); then
             behavior_text+="  $key: NOT RUN: none of the $tried inputs tried was proved to meet the old requires (--inputs FILE adds some)"$'\n'
             continue
@@ -341,7 +346,7 @@ if [ "$behavior" ] && [ -f "$run/old.out" ]; then
             continue
         fi
         count_differing=$(wc -l <<< "$differing")
-        if [ "$f" = shown ] && ((${#outside[@]} == 0)); then within="both results meet the old contract"; else within="the new function wasn't shown to keep the old contract"; fi
+        if [ "$kept" ]; then within="both results meet the old contract"; else within="the new function wasn't shown to keep the old contract"; fi
         if [ "$decision" = accepted ]; then
             behavior_text+="  $key: $count_differing of $ran inputs give different results; $within; ACCEPTED (requirements' module \`accepted\`)"$'\n'
         else
