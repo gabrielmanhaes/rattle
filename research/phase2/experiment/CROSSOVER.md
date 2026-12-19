@@ -40,4 +40,44 @@ Global change G: sort into descending order (`spec_desc`, `spec_std_desc`). Loca
 | L | impl_shared_4096 | XLShared (medium) | 1 | 1 | ~5 | UNKNOWN (Vec) | bucket constant 256→4096 (code, invariants, proof name) |
 | L | impl_w2_4096 | XLW2 (medium) | 1 | 1 | ~3–4 | exit 0 | same constant change |
 
-## Reading (provisional, completed after the benchmark)
+## Runtime, one harness (`build/crossover/run_bench.sh`)
+
+`bazel build -c opt`; each cell is the median of 5 whole-process runs minus the median of the same process that only
+generates the data (`genN`), in ms for 10 rounds of 1M items (W1–W3, W5) or 2M calls on 8 items (W4). W5 is W2 after
+the local change L (values below 4096). Every run's checksum agreed across all implementations and every result was
+checked ascending. Measured 2026-12-19 on a 24-core machine shared with another user's GPU inference job (load ~4);
+single-threaded, so absolute numbers are noisy at roughly ±10% [INFERENCE from the spread of the 5 runs, not
+recorded]. Raw output: `research/phase2/experiment/crossover_bench.txt`.
+
+| impl | W1 | W2 | W3 | W4 | W5 |
+|---|---|---|---|---|---|
+| dummy (library `sort_unstable`) | 159 | 51 | 163 | 88 | 74 |
+| shared | 54 | 17 | 66 | 87 | 49 |
+| shared_nostd | 161 | 14 | 162 | 87 | 75 |
+| w1 | 63 | 58 | 131 | 111 | 60 |
+| w1_nostd | 131 | 97 | 74 | 111 | 120 |
+| w2 | 159 | **10** | 162 | 100 | 74 |
+| w3 | 185 | 74 | **23** | 6707 | 100 |
+| w4 | 162 | 50 | 162 | **18** | 76 |
+| shared_4096 (after L) | **51** | 16 | 63 | 89 | 14 |
+| w2_4096 (after L) | 160 | 11 | 160 | 481 | **11** |
+
+## Reading
+
+- **Specialized variants win on three of four workloads, at equal correctness** (all proved, same outputs): W2 10 vs
+  17 ms for the shared dispatcher (1.7x), W3 23 vs 66 (2.9x), W4 18 vs 87 (4.8x). On W1 the shared one (54) beats the
+  W1 specialist (63): its dispatcher picks the same algorithm, and the specialist adds nothing.
+- **Specialists are fragile off their workload.** The W3 adaptive sort takes 6,707 ms on W4 (370x the W4 specialist);
+  `w2_4096` takes 481 ms on W4. A shared implementation never loses badly anywhere (worst: 87 ms on W4, 1x library).
+  Using a specialist where its workload assumption doesn't hold is a performance bug no contract here states.
+- **Cost of change.** A global change (descending order) had to be made four times for the four specialists (~81
+  agent minutes, ~25 builds) versus once for the shared one (~35 minutes, 8 builds); one specialist rewrite (XGW3)
+  needed three failed attempts to get past follows. A local change (W2's range) cost the same either way (~3–5 minutes),
+  and only the W2 specialist and the shared dispatcher needed it.
+- **Tool friction specific to Rattle today:** follows compares what dependents read byte for byte, so `Vec` in a body
+  (allocator types), a crate-level ghost import or a public spec helper gives UNKNOWN even with identical headers.
+  Three of seven change outputs got UNKNOWN for this reason; agents inlined code to get exit 0.
+
+H5 (specialized generated implementations beat a shared abstraction for some distributions): **supported within
+scope** for runtime (3 of 4 workloads, 1.7–4.8x); the price is the global-change cost (~2.3x the agent minutes here)
+and off-workload fragility, which the workload choice must guard.

@@ -1,0 +1,55 @@
+{
+ "source": "omp tool-call archive (archive.calls with subagents=True), queried 2026-12-19 after the campaign; campaign agents are those named exp-FAMILY-WF-ROLE*",
+ "edits": {
+  "D": {
+   "role": "implementer",
+   "proof_file_edits": 199,
+   "code_file_edits": 66,
+   "proof_share": 0.751
+  },
+  "C": {
+   "role": "implementer",
+   "proof_file_edits": 199,
+   "code_file_edits": 47,
+   "proof_share": 0.809
+  },
+  "B": {
+   "role": "maintainer",
+   "proof_file_edits": 42,
+   "code_file_edits": 58,
+   "proof_share": 0.42
+  },
+  "A": {
+   "role": "maintainer",
+   "proof_file_edits": 32,
+   "code_file_edits": 40,
+   "proof_share": 0.444
+  }
+ },
+ "edits_note": "edit/write calls by implementers (C, D) or maintainers (A, B), by target file: .antt or a proofs/ path = proof, .rt = code. Edits made through bash (heredocs, sed) are not counted. Includes pilot agents of search/select (same names).",
+ "spec_owner_edits": {
+  "D": {
+   "code": 39,
+   "other": 17,
+   "proof": 15
+  },
+  "C": {
+   "code": 42,
+   "other": 23,
+   "proof": 21
+  }
+ },
+ "implementer_reads_of_other_implementations": 0,
+ "implementer_reads_note": "calls by exp-*-implementer-* agents whose arguments name another attempt (attempts/eX_Y other than their own) or the installed impl/ folder: none of 2434 matching calls",
+ "campaign_reads_of_hidden_material": 0,
+ "hidden_note": "10 calls by campaign agents mention rattle-exp/exp_hidden, all as exclusions in find/grep filters (grep -v); none reads them",
+ "reviewer_reads_outside_package": 0,
+ "reviewer_note": "every read/grep/glob/bash path of exp-*-review-* agents lies under build/exp/FAMILY/review/WF/eN (the package)",
+ "models": {
+  "campaign_agents": "claude-opus-5-5 on all 11,335 sampled calls of exp-* agents",
+  "other_agents_last_30h": {
+   "claude-fable-5-2": "Phase I reviewers (MaintainerReview, PersonaReviews, SoundnessAdversary, MaintainerCodeReview, AstraProgressReview)",
+   "claude-haiku-5-5": "Phase I SmallTrap* agents"
+  }
+ }
+}

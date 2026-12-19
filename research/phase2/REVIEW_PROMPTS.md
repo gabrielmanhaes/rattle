@@ -16,17 +16,20 @@ Personas:
 4. **Skeptical senior engineer:** does this solve a real problem? Is the evidence enough? What is oversold?
 5. **Agent-heavy developer:** would I use this daily with coding agents? Is the output actionable? How slow is it?
 
-Ten questions (all personas):
-1. What does the PR claim, in one sentence, and is the claim supported by what it ships?
-2. Can you reproduce the flagship demo? Did every printed line come from the tools?
-3. Is any report line a false assurance (proved / required / follows when it isn't)?
-4. What is the main limitation, and does the description state it plainly?
-5. Is the code size and fixture size proportionate to the value?
-6. Are the tests meaningful (would they catch regressions), and do they pass?
-7. Is the description accurate (numbers, links, file counts, branch names)?
-8. What would you cut?
-9. What is missing that would change your decision?
-10. Merge / revise / reject, and why (as if the fork's owner asked)?
+Ten questions (all personas; from the assignment, §26):
+1. Would the title make you open this PR?
+2. Is the contribution understandable within 30 seconds?
+3. Does the demonstration justify further investigation?
+4. Is the implementation appropriately scoped?
+5. Is the patch reasonably reviewable?
+6. Which claims are overstated?
+7. What would prevent you from adopting the tool?
+8. What would make this feel like a natural part of Rattle?
+9. What would you remove?
+10. Which technical concerns remain unresolved?
+
+Also check, with evidence: any report line that is a false assurance; that the demo's printed lines come from the
+tools; that the description's numbers, links and branch names are accurate.
 
 ## Counterargument group (after the results tables exist; 3 fresh agents, read-only)
 

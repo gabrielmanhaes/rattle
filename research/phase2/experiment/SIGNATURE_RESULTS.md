@@ -84,4 +84,16 @@ that the contract would also allow returning 0. So the R1 risk in S2 was real (t
 backward scan was both faster and a different answer. R2 cost the implementers more proof (the `differs` clauses),
 by agent minutes about 22–75 vs 13–45 [noisy: shared machine, one agent each].
 
-Timing (`probe time1|time2`, `-c opt`) is measured after the campaign stops loading the machine.
+Timing (`build/signature/s2/run_time.sh`: `-c opt`, whole process, median of 5, ms; `time1`/`time2` run all match
+helpers over two 1 MiB buffers; output checksums in `s2_time.txt`):
+
+| Implementation | time1 | time2 | checksum as baseline |
+|---|---|---|---|
+| baseline | 9 | 29 | — |
+| refined (R2 authority, no body change) | 8 | 29 | yes |
+| r1_1 / r1_2 / r1_3 | 6 / 5 / 6 | 14 / 14 / 14 | yes |
+| r2_1 / r2_2 / r2_3 | 6 / 7 / 6 | 13 / 14 / 14 | yes |
+| mutant (`match_about` returns 0) | 8 | 24 | **no** (half the matches) |
+
+The R2 rewrites are as fast as the R1 rewrites (13–14 vs 14 ms on time2, both ~2x the baseline): closing the gap cost
+the implementers proof work, not speed. The whole-process times are short, so differences of 1–2 ms are noise.
