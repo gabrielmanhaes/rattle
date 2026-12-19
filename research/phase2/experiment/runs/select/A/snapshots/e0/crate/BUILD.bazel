@@ -1,0 +1,11 @@
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "select",
+)
+
+rattle_test(
+    name = "select_test",
+    size = "small",
+    crate = ":select",
+)
