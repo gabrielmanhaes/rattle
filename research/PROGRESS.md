@@ -59,3 +59,12 @@ bootstrap: 6128s, sha256 f33002fb...
 - E4 review experiment running: 6 reviewer agents (C1 diff, C2 +build, C3 +follows) on 10 blinded changes (research/experiments/e4).
 - Adversarial agents AdversaryMeaning / AdversaryEvidence running.
 - ASSURANCE_MODEL.md written; tools/follows/README.md written.
+
+## 2026-12-19: revision 3, round 3, PR
+- Revision 3 replaced the source-text gate with a comparison of what dependents read (interface.bzl), after the user
+  asked to fix the root cause instead of narrowing the contribution. Spike: notes/artifact-spike.md.
+- Adversarial round 3 against revision 3: 6 findings (copying, placement, `cfg`, assumptions below); all fixed.
+- Final checks: cases.sh 26/26; attacks.sh 49/49 (as reviewed; every attack exits non-zero); demos A–I and E2 rerun.
+- Persona reviews: notes/pr-persona-reviews.md; description revised accordingly.
+- PR branch `follows` (one commit, 501663297, only rattle/tools/follows) pushed to the fork;
+  PR: https://github.com/gabrielmanhaes/rattle/pull/1; patch: research/patch/.
