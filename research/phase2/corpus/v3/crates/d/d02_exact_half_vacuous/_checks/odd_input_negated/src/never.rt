@@ -1,0 +1,7 @@
+//! The negation of `half_of_three`: it also builds, since no call at 3 returns.
+
+pub fn half_of_three_is_not_one() -> u32
+    ensures { result ≢ 1 }
+{
+    subject::exact_half(3)
+}

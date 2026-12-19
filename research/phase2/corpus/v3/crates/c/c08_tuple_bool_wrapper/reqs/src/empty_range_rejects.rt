@@ -1,0 +1,8 @@
+//! NOT REQUIRED (true of this crate's body): nothing is in an empty range.
+
+pub fn empty_range_rejects(x: u32, lo: u32, hi: u32) -> bool
+    requires { hi < lo }
+    ensures { result ≡ false }
+{
+    subject::in_range(x, lo, hi)
+}

@@ -1,0 +1,7 @@
+//! The negation of `prohibited.rt`: builds, so its requirement is PROHIBITED.
+
+pub fn finds_zero() -> Option<usize>
+    ensures { result ≢ Some 0 }
+{
+    subject::find_nonzero(&[0, 1])
+}

@@ -1,0 +1,27 @@
+//! REQUIRED: the contracts imply these.
+
+ghost { from native.List use get_elem? as item_at };
+
+/// On two equal items, `last_max` gives the second.
+pub fn strict_tie_two() -> usize
+    ensures { result ≡ 1 }
+{
+    subject::last_max(&[5, 5])
+}
+
+/// On any two equal items, `last_max` gives the second.
+pub fn strict_tie_any(items: &[u32]) -> usize
+    requires { length items.now ≡ 2 }
+    requires { item_at items.now 0 ≡ item_at items.now 1 }
+    ensures { result ≡ 1 }
+{
+    subject::last_max(items)
+}
+
+/// `last_max_loose` still gives a largest item's position.
+pub fn loose_is_largest(items: &[u32]) -> usize
+    requires { 1 ≤ length items.now }
+    ensures { (x y : ℕ) → item_at items.now 0 ≡ Some x → item_at items.now result ≡ Some y → x ≤ y }
+{
+    subject::last_max_loose(items)
+}

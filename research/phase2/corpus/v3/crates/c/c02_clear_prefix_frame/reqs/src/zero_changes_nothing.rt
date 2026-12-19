@@ -1,0 +1,7 @@
+//! NOT REQUIRED (true of this crate's body): clearing no items leaves the buffer as it was.
+
+pub fn zero_changes_nothing(items: &mut [u32])
+    ensures { items.new ≡ items.old }
+{
+    subject::clear_prefix(items, 0)
+}

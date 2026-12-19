@@ -1,0 +1,30 @@
+//! Witness for d08: the same contracts, word for word; `step_down` and `lower` go to 0, and `or_zero` reads `None` as 1.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// Some count below `x`.
+pub fn step_down(x: u32) -> u32
+    requires { 0 < x }
+    ensures { result < x }
+{
+    0
+}
+
+/// Lowers `count` below where it was. A `&mut u32` parameter: not a slice.
+pub fn lower(count: &mut u32)
+    requires { 0 < count.old }
+    ensures { count.new < count.old }
+{
+    *count = 0;
+}
+
+/// The count, if there is one.
+pub fn or_zero(count: Option<u32>) -> u32
+    ensures { (v : ℕ) → count ≡ Some v → result ≡ v }
+{
+    match count {
+        Some(v) => v,
+        None => 1,
+    }
+}

@@ -1,0 +1,12 @@
+//! What a caller of `grade` needs; any `bonus` is fine (module `accepted`). Only `required` and `accepted` build:
+//! each other module states a requirement that the contract doesn't imply, and fails the build on its own.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod required;
+pub mod accepted;
+pub mod at_most_four;
+pub mod fifty_five_fails;
+pub mod monotone;
+pub mod prohibited;

@@ -1,0 +1,8 @@
+//! NOT REQUIRED (relational, two calls): a larger count never gives a smaller byte. True of this implementation.
+
+pub fn monotone(x: u32, y: u32) -> (u8, u8)
+    requires { x ≤ y }
+    ensures { result.0 ≤ result.1 }
+{
+    (subject::to_byte(x), subject::to_byte(y))
+}

@@ -1,0 +1,7 @@
+//! PROHIBITED: on two equal items `last_max` never gives the first.
+
+pub fn strict_tie_first() -> usize
+    ensures { result ≡ 0 }
+{
+    subject::last_max(&[5, 5])
+}

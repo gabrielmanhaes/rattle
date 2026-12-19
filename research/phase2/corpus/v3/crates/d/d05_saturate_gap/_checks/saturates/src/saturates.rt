@@ -1,0 +1,9 @@
+//! NOT REQUIRED: every count above 255 gives 255. True of this implementation; between 256 and 65535 another may
+//! return anything.
+
+pub fn saturates(x: u32) -> u8
+    requires { 255 < x }
+    ensures { result ≡ 255 }
+{
+    subject::to_byte(x)
+}

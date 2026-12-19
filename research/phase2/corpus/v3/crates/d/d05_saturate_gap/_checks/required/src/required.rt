@@ -1,0 +1,16 @@
+//! REQUIRED: the contract implies these.
+
+/// A byte-sized count is kept.
+pub fn keeps_small(x: u32) -> u8
+    requires { x ≤ 255 }
+    ensures { result ≡ x }
+{
+    subject::to_byte(x)
+}
+
+/// Seventy thousand saturates.
+pub fn seventy_thousand() -> u8
+    ensures { result ≡ 255 }
+{
+    subject::to_byte(70000)
+}

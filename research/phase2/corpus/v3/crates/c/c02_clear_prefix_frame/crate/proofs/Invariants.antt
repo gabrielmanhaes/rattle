@@ -1,0 +1,17 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌-◌
+from RattleGenerated.Prelude use Some, length
+from Rattle.subject.crate.given use clear_prefix-given
+from native.List use get_elem?
+from std.Path use ◌≡◌
+
+abbrev pub clear_prefix {𝓁} : clear_prefix-given {𝓁, _}
+clear_prefix = record {
+  loop-i = λ now.
+    (now.i ≤ now.n) × (now.n ≤ length now.items.old)
+    × ((k : ℕ) → k < now.i → get_elem? now.items.old k ≡ Some 0)
+    × ((k : ℕ) → now.i ≤ k → get_elem? now.items.old k ≡ get_elem? now.args.items.old k);
+  loop-i-measure = λ now. now.n - now.i;
+}

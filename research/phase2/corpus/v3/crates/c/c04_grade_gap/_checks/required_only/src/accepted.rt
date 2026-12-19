@@ -1,0 +1,5 @@
+//! Any result that `bonus`'s contract allows is acceptable.
+
+pub fn bonus(score: u8) -> u8 {
+    subject::bonus(score)
+}

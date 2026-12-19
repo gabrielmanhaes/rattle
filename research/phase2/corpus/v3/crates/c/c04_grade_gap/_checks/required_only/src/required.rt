@@ -1,0 +1,24 @@
+//! REQUIRED: the contract implies these.
+
+/// A score from 60 passes.
+pub fn passing(score: u8) -> u8
+    requires { 60 ≤ score }
+    ensures { 1 ≤ result }
+{
+    subject::grade(score)
+}
+
+/// A score below 50 fails.
+pub fn failing(score: u8) -> u8
+    requires { score < 50 }
+    ensures { result ≡ 0 }
+{
+    subject::grade(score)
+}
+
+/// The best score gets the best grade.
+pub fn best() -> u8
+    ensures { result ≡ 4 }
+{
+    subject::grade(255)
+}

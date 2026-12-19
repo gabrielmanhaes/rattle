@@ -1,0 +1,8 @@
+//! NOT REQUIRED: 1 and 0 are a distance of 1 apart. True of this implementation; `1 - 0 = 1` but also
+//! `0 - 1 = 0` on naturals, so 0 is allowed too.
+
+pub fn one_from_zero() -> u32
+    ensures { result ≡ 1 }
+{
+    subject::distance(1, 0)
+}

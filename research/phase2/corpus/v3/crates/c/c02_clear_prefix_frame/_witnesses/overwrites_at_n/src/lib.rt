@@ -1,0 +1,23 @@
+//! Witness for c02_clear_prefix_frame: the contract word for word, over a body that also writes 7 at position `n`
+//! when there is one, e.g. `([0], 0) ↦ [7]` and `([0, 0], 1) ↦ [0, 7]`.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use get_elem? as item_at };
+
+/// Sets the first `n` items to 0, and leaves the rest as they are.
+pub fn clear_prefix(items: &mut [u32], n: usize)
+    requires { n ≤ length items.old }
+    ensures cleared { (i : ℕ) → i < n → item_at items.new i ≡ Some 0 }
+    ensures kept { (i : ℕ) → n < i → item_at items.new i ≡ item_at items.old i }
+{
+    let mut i = 0;
+    while i < n {
+        items[i] = 0;
+        i += 1;
+    }
+    if n < items.len() {
+        items[n] = 7;
+    }
+}

@@ -1,0 +1,37 @@
+//! Clauses that allow a panic or non-termination at some inputs only. None of these bodies panics where it
+//! needn't or runs forever, but the clauses allow other bodies that do.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use get_elem? as item_at };
+
+/// `a` divided by `b`, rounded down. It may panic when `b` is 0, and only then.
+pub fn divide(a: u32, b: u32) -> u32
+    ensures { b ≢ 0 → result ≡ a / b }
+    panics_only_if { b ≡ 0 }
+{
+    if b == 0 {
+        panic!("divide by zero");
+    }
+    a / b
+}
+
+/// The item at `i`. It may panic when there is none, and only then.
+pub fn get(items: &[u32], i: usize) -> u32
+    ensures { i < length items.now → item_at items.now i ≡ Some result }
+    panics_only_if { length items.now ≤ i }
+{
+    if i >= items.len() {
+        panic!("no such item");
+    }
+    items[i]
+}
+
+/// Half of `n`. It ends for `n` up to 100; above that it may run forever.
+pub fn half(n: u32) -> u32
+    ensures { result ≡ n / 2 }
+    total_if { n ≤ 100 }
+{
+    n / 2
+}

@@ -1,0 +1,6 @@
+//! Check for c03_option_none_escape: `reqs` with only `required`; builds, so each requirement in it is REQUIRED.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod required;

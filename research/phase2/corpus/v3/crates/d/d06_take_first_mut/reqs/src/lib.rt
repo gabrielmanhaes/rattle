@@ -1,0 +1,8 @@
+//! What a caller of `take_first` needs. Only `required` builds; each other module fails the build on its own.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod required;
+pub mod keeps_rest;
+pub mod first_kept;

@@ -1,0 +1,8 @@
+//! FIXED: two calls of `first_min` with the same argument agree.
+
+pub fn first_min_pins(items: &[u32]) -> (usize, usize)
+    requires { 1 ≤ length items.now }
+    ensures { result.0 ≡ result.1 }
+{
+    (subject::first_min(items), subject::first_min(items))
+}

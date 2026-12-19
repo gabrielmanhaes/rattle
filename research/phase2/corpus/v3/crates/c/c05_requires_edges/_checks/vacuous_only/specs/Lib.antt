@@ -1,0 +1,14 @@
+from Prim.Native.Nat use ℕ, ◌≤◌, ◌+◌
+from RattleGenerated.Prelude use List, Some
+from native.List use get_elem?
+from std.Path use ◌≡◌
+
+-- Each item is at most every later one.
+abbrev pub IsSorted : List ℕ → Type 0
+IsSorted items = (i j x y : ℕ) → i ≤ j → get_elem? items i ≡ Some x → get_elem? items j ≡ Some y → x ≤ y
+
+-- `total` is the sum of the first four items.
+abbrev pub IsSum4 : List ℕ → ℕ → Type 0
+IsSum4 items total =
+  (a b c d : ℕ) → get_elem? items 0 ≡ Some a → get_elem? items 1 ≡ Some b
+  → get_elem? items 2 ≡ Some c → get_elem? items 3 ≡ Some d → total ≡ a + b + c + d

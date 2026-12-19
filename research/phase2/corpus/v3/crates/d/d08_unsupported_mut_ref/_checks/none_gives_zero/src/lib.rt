@@ -1,0 +1,15 @@
+//! Check: the requirements crate with only the named modules.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// Any result that `step_down`'s contract allows will do.
+pub mod accepted {
+    pub fn step_down(x: u32) -> u32
+        requires { 0 < x }
+    {
+        subject::step_down(x)
+    }
+}
+
+pub mod none_gives_zero;

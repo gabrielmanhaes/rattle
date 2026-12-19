@@ -1,0 +1,8 @@
+//! NOT REQUIRED: different numbers are a positive distance apart. True of this implementation.
+
+pub fn apart_is_positive(a: u32, b: u32) -> u32
+    requires { a < b }
+    ensures { 0 < result }
+{
+    subject::distance(a, b)
+}

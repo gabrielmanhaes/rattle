@@ -1,0 +1,6 @@
+//! Check: the requirements crate with only the named modules.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod required;

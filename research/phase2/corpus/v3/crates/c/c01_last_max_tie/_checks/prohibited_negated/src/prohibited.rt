@@ -1,0 +1,7 @@
+//! The negation of `prohibited.rt`: builds, so its requirement is PROHIBITED.
+
+pub fn strict_tie_first() -> usize
+    ensures { result ≢ 0 }
+{
+    subject::last_max(&[5, 5])
+}

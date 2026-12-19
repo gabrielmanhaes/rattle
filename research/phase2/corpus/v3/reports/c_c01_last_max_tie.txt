@@ -1,0 +1,42 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: asking which requirements each contract implies
+adequacy: //build/adequacy_corpus/c/c01_last_max_tie/crate:subject, requirements //build/adequacy_corpus/c/c01_last_max_tie/reqs:reqs
+
+last_max(items: &[u32]) -> usize  (src/lib.rt:8)
+    requires { 1 ≤ length items.now }
+    ensures result < length items.now
+    ensures specs.IsMaxAt items.now result
+    ensures specs.LaterSmaller items.now result
+  Result: not shown to be fixed: the proof that two calls return the same failed, without values
+  Ran at 39 of 40 inputs tried: 1 not proved to meet the requires
+  Other verified implementations: none of the 84 tried proved
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+  Requirement required::strict_tie_any: REQUIRED by the contracts that it calls (proved)
+
+last_max_loose(items: &[u32]) -> usize  (src/lib.rt:26)
+    requires { 1 ≤ length items.now }
+    ensures result < length items.now
+    ensures specs.IsMaxAt items.now result
+    ensures specs.LaterNotLarger items.now result
+  Ran at 39 of 40 inputs tried: 1 not proved to meet the requires
+  Result: OPEN: other verified implementations differ from this one; 11 of 84 tried were proved against this contract:
+    at ([1, 1]): this one gives 1; another gives 0
+    at ([0, 0, 0]): this one gives 2; another gives 1
+    at ([0, 0, 0]): this one gives 2; another gives 0
+    at ([0, 1, 1]): this one gives 2; another gives 1
+    and 7 more (--json lists all)
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+  Requirement required::loose_is_largest: REQUIRED by the contracts that it calls (proved)
+
+Requirements:
+  not_required_but_true_here::loose_tie_two: NOT SHOWN: the contracts that it calls didn't prove it, and no other implementation's result was tried against it
+  prohibited::strict_tie_first: PROHIBITED: the contracts that it calls imply that it never holds (proved)
+  required::loose_is_largest: REQUIRED by the contracts that it calls (proved)
+  required::strict_tie_any: REQUIRED by the contracts that it calls (proved)
+  required::strict_tie_two: HOLDS of its own body (proved), which does more than call one function with its own arguments: not asked whether the contracts alone imply it
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 44

@@ -1,0 +1,7 @@
+//! PROHIBITED: the header `[1, 2, 3, 4]` never sums to 11.
+
+pub fn sums_eleven() -> u32
+    ensures { result ≡ 11 }
+{
+    subject::header_sum(&[1, 2, 3, 4])
+}

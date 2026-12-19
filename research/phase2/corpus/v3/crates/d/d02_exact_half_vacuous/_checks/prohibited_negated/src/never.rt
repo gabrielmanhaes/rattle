@@ -1,0 +1,7 @@
+//! The negation of `half_of_four_is_three`.
+
+pub fn half_of_four_is_not_three() -> u32
+    ensures { result ≢ 3 }
+{
+    subject::exact_half(4)
+}

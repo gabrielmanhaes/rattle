@@ -1,0 +1,16 @@
+//! Witness for d01: the same contract, word for word, returning `None` also when the sum is exactly 255.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// The sum of `a` and `b`, or `None` when it doesn't fit in a byte.
+pub fn checked_add(a: u8, b: u8) -> Option<u8>
+    ensures sum { (s : ℕ) → result ≡ Some s → s ≡ a + b }
+    ensures fits { a + b < 255 → result ≢ None }
+{
+    if b < 255 && a < 255 - b {
+        Some(a + b)
+    } else {
+        None
+    }
+}

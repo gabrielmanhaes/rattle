@@ -1,0 +1,13 @@
+//! FIXED: two calls with the same arguments agree wherever both return.
+
+pub fn divide_pins(a: u32, b: u32) -> (u32, u32)
+    ensures { result.0 ≡ result.1 }
+{
+    (subject::divide(a, b), subject::divide(a, b))
+}
+
+pub fn countdown_pins(n: u32) -> (u32, u32)
+    ensures { result.0 ≡ result.1 }
+{
+    (subject::countdown(n), subject::countdown(n))
+}

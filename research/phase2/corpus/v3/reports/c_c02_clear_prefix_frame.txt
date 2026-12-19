@@ -1,0 +1,40 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: asking which requirements each contract implies
+error: this version can't state a value of `items` in a clause
+adequacy: //build/adequacy_corpus/c/c02_clear_prefix_frame/crate:subject, requirements //build/adequacy_corpus/c/c02_clear_prefix_frame/reqs:reqs
+
+Accounted for:
+  no requirement's claims were asked: the generator failed
+
+clear_prefix(items: &mut [u32], n: usize)  (src/lib.rt:10)
+    requires { n ≤ length items.old }
+    ensures (i : ℕ) → i < n → item_at items.new i ≡ Some 0
+    ensures (i : ℕ) → n < i → item_at items.new i ≡ item_at items.old i
+  Result: not asked whether the contract fixes it (the probe calls it twice, which needs each argument to be a number or a shared reference)
+  Ran at 23 of 40 inputs tried: 17 not proved to meet the requires
+  Result: OPEN: other verified implementations differ from this one; 8 of 28 tried were proved against this contract:
+    at ([0], 0): this one gives [0]; another gives [1]
+    at ([1], 0): this one gives [1]; another gives [2]
+    at ([0, 0], 0): this one gives [0, 0]; another gives [1, 0]
+    at ([0, 1], 0): this one gives [0, 1]; another gives [1, 1]
+    and 4 more (--json lists all)
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+  Requirement keeps_rest::keeps_rest: NOT SHOWN: the contracts that it calls didn't prove it, and nothing was asked of it at any input (see above)
+  Requirement prohibited::first_becomes_one: NOT SHOWN: the contracts that it calls didn't prove it, and nothing was asked of it at any input (see above)
+  Requirement required::clears_first: REQUIRED OR VACUOUS: the contracts that it calls imply it (proved), and whether any input meets its requires wasn't asked (see above)
+  Requirement required::keeps_two_past: REQUIRED OR VACUOUS: the contracts that it calls imply it (proved), and whether any input meets its requires wasn't asked (see above)
+  Requirement required::keeps_length: REQUIRED OR VACUOUS: the contracts that it calls imply it (proved), and whether any input meets its requires wasn't asked (see above)
+
+Requirements:
+  keeps_rest::keeps_rest: NOT SHOWN: the contracts that it calls didn't prove it, and nothing was asked of it at any input (see above)
+  prohibited::first_becomes_one: NOT SHOWN: the contracts that it calls didn't prove it, and nothing was asked of it at any input (see above)
+  required::clears_first: REQUIRED OR VACUOUS: the contracts that it calls imply it (proved), and whether any input meets its requires wasn't asked (see above)
+  required::keeps_length: REQUIRED OR VACUOUS: the contracts that it calls imply it (proved), and whether any input meets its requires wasn't asked (see above)
+  required::keeps_two_past: REQUIRED OR VACUOUS: the contracts that it calls imply it (proved), and whether any input meets its requires wasn't asked (see above)
+  zero_changes_nothing::zero_changes_nothing: NOT SHOWN: the contracts that it calls didn't prove it, and nothing was asked of it at any input (see above)
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 34

@@ -1,0 +1,14 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌-◌
+from RattleGenerated.Prelude use Some, length
+from Rattle.subject.crate.given use find_nonzero-given
+from native.List use get_elem?
+from std.Path use ◌≡◌
+
+abbrev pub find_nonzero {𝓁} : find_nonzero-given {𝓁, _}
+find_nonzero = record {
+  loop-i = λ now. (now.i ≤ length now.items.now) × ((j : ℕ) → j < now.i → get_elem? now.items.now j ≡ Some 0);
+  loop-i-measure = λ now. length now.items - now.i;
+}

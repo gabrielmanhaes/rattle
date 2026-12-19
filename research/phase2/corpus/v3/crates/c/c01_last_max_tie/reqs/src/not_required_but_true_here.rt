@@ -1,0 +1,9 @@
+//! NOT REQUIRED: this crate's `last_max_loose` gives the second of two equal items, but another verified
+//! implementation gives the first.
+
+/// On two equal items, `last_max_loose` gives the second.
+pub fn loose_tie_two() -> usize
+    ensures { result ≡ 1 }
+{
+    subject::last_max_loose(&[5, 5])
+}

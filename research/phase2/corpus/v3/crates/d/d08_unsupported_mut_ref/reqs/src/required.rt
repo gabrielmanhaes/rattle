@@ -1,0 +1,23 @@
+//! REQUIRED: the contracts imply these.
+
+/// Stepping down from 1 gives 0.
+pub fn step_one_to_zero() -> u32
+    ensures { result ≡ 0 }
+{
+    subject::step_down(1)
+}
+
+/// Lowering 1 gives 0.
+pub fn lower_one_to_zero(count: &mut u32)
+    requires { count.old ≡ 1 }
+    ensures { count.new ≡ 0 }
+{
+    subject::lower(count)
+}
+
+/// A count that is there is read as it is.
+pub fn or_zero_five() -> u32
+    ensures { result ≡ 5 }
+{
+    subject::or_zero(Some(5))
+}

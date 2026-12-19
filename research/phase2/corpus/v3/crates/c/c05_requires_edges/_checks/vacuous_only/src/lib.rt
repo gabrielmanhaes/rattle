@@ -1,0 +1,6 @@
+//! Check for c05_requires_edges: `reqs` with only `vacuous`; builds, so each requirement and its negation hold: VACUOUS.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod vacuous;

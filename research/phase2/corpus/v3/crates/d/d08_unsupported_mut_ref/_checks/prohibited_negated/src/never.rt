@@ -1,0 +1,8 @@
+//! The negation of `lower_keeps`.
+
+pub fn lower_changes(count: &mut u32)
+    requires { 0 < count.old }
+    ensures { count.new ≢ count.old }
+{
+    subject::lower(count)
+}

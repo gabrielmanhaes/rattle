@@ -1,0 +1,9 @@
+//! NOT REQUIRED (true of this crate's body, only because it never returns there): dividing by 0, when it
+//! returns, gives 0. Another verified implementation returns 7.
+
+#[partial]
+pub fn zero_divisor_gives_zero(a: u32) -> u32
+    ensures { result ≡ 0 }
+{
+    subject::divide(a, 0)
+}

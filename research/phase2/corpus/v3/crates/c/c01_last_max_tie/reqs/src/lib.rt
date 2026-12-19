@@ -1,0 +1,9 @@
+//! What a caller of `last_max` and `last_max_loose` needs: on a tie, the LAST largest position. Only `required`
+//! builds: each other module states a requirement that the contracts don't imply, and fails the build on its own.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod required;
+pub mod not_required_but_true_here;
+pub mod prohibited;

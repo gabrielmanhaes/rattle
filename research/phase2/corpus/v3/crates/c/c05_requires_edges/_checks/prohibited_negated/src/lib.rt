@@ -1,0 +1,6 @@
+//! Check for c05_requires_edges: `prohibited.rt` with its `ensures` negated; builds, so the requirement is PROHIBITED.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod prohibited;

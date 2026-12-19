@@ -1,0 +1,14 @@
+from Prim.Native.Nat use ℕ, ◌≤◌
+from RattleGenerated.Prelude use List, Some, ◌⊎◌
+from native.List use get_elem?
+from std.Path use ◌≡◌
+
+-- `after` holds the first two items of `before`, in the same order or swapped.
+abbrev pub SamePair : List ℕ → List ℕ → Type 0
+SamePair before after =
+  ((get_elem? after 0 ≡ get_elem? before 0) × (get_elem? after 1 ≡ get_elem? before 1))
+  ⊎ ((get_elem? after 0 ≡ get_elem? before 1) × (get_elem? after 1 ≡ get_elem? before 0))
+
+-- The first item is at most the second.
+abbrev pub Ordered : List ℕ → Type 0
+Ordered items = (x y : ℕ) → get_elem? items 0 ≡ Some x → get_elem? items 1 ≡ Some y → x ≤ y

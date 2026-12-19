@@ -1,0 +1,7 @@
+//! PROHIBITED: half of 4 is 2, never 3.
+
+pub fn half_of_four_is_three() -> u32
+    ensures { result ≡ 3 }
+{
+    subject::exact_half(4)
+}

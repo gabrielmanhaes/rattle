@@ -1,0 +1,24 @@
+//! REQUIRED: the contracts imply these.
+
+ghost { from native.List use get_elem? as item_at };
+
+/// A found position holds an item that isn't 0.
+pub fn hit_is_nonzero(items: &[u32]) -> Option<usize>
+    ensures { (i : ℕ) → result ≡ Some i → item_at items.now i ≢ Some 0 }
+{
+    subject::find_nonzero(items)
+}
+
+/// Among two zeros nothing is found.
+pub fn none_among_zeros() -> Option<usize>
+    ensures { result ≡ None }
+{
+    subject::find_nonzero(&[0, 0])
+}
+
+/// `or_default` of a value gives the value.
+pub fn keeps_value() -> u32
+    ensures { result ≡ 3 }
+{
+    subject::or_default(Some(3), 9)
+}

@@ -1,0 +1,6 @@
+//! Check for c07_pair_wrapper_order: `reqs` with only `required`; builds, so each requirement in it is REQUIRED.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod required;

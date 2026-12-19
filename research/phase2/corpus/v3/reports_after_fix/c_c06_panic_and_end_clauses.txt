@@ -1,0 +1,107 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+tools/follows/lib.sh: line 394: 1168631 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1169400 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1169982 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1170571 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1171258 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1172227 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1172830 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1173418 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1174137 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1174664 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1175537 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1176048 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1176203 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1176326 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1177095 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1177252 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1177410 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1177523 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1178275 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1178423 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1178575 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1179352 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1179504 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1179670 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1180441 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1180705 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1180865 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1181613 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 1181759 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+adequacy: writing other implementations of each contract
+adequacy: asking which requirements each contract implies
+adequacy: //build/adequacy_corpus/c/c06_panic_and_end_clauses/crate:subject, requirements //build/adequacy_corpus/c/c06_panic_and_end_clauses/reqs:reqs
+
+Accounted for:
+  no requirement's claims were asked: expected an expression, found `)` (note: the element of `Unit` is `tt`; there is no absurd pattern: name the argument and match on it with no case, `f zero i = elim i [ ]`; a function out of an empty type is `elim [ ]`)	build/follows/corpus3/claims/src/divide_never_panics.rt:9:18
+
+divide(a: u32, b: u32) -> u32  (src/lib.rt:10)
+    ensures b ≢ 0 → result ≡ a / b
+    panics_only_if { b ≡ 0 }
+  Result: not fixed: AnTT's values meet the contract with two results: at `known.divide-first.result` = `1`, `known.divide-second.result` = `0`, `known.args.a` = `0`, `known.args.b` = `0`
+  Ran at 20 of 25 inputs tried: 5 panicked or did not return (see Observed)
+  Other verified implementations: none of the 38 tried proved
+  Observed: this implementation panics at (0, 0)
+  Observed: this implementation panics at (1, 0)
+  Observed: this implementation panics at (2, 0)
+  Observed: this implementation panics at (3, 0)
+  Observed: this implementation panics at (4294967295, 0)
+  Panics and ending: where its total_if / panics_only_if clauses allow them (listed below where a verified implementation does)
+  Requirement divide_never_panics::divide_never_panics: NOT SHOWN: the contracts that it calls didn't prove it, and nothing was asked of it at any input (see above)
+
+get(items: &[u32], i: usize) -> u32  (src/lib.rt:21)
+    ensures i < length items.now → item_at items.now i ≡ Some result
+    panics_only_if { length items.now ≤ i }
+  Result: not shown to be fixed: the proof that two calls return the same failed, without values
+  Ran at 16 of 40 inputs tried: 24 panicked or did not return (see Observed)
+  Other verified implementations: none of the 21 tried proved
+  Observed: this implementation panics at ([], 0)
+  Observed: this implementation panics at ([], 1)
+  Observed: this implementation panics at ([], 2)
+  Observed: this implementation panics at ([0], 1)
+  Observed: this implementation panics at ([], 3)
+  Observed: this implementation panics at ([0], 2)
+  Observed: this implementation panics at ([1], 1)
+  Observed: this implementation panics at ([], 18446744073709551615)
+  Observed: this implementation panics at ([0], 3)
+  Observed: this implementation panics at ([1], 2)
+  Observed: this implementation panics at ([0], 18446744073709551615)
+  Observed: this implementation panics at ([1], 3)
+  Observed: this implementation panics at ([0, 0], 2)
+  Observed: this implementation panics at ([1], 18446744073709551615)
+  Observed: this implementation panics at ([0, 0], 3)
+  Observed: this implementation panics at ([0, 1], 2)
+  Observed: this implementation panics at ([0, 0], 18446744073709551615)
+  Observed: this implementation panics at ([0, 1], 3)
+  Observed: this implementation panics at ([1, 0], 2)
+  Observed: this implementation panics at ([0, 1], 18446744073709551615)
+  Observed: this implementation panics at ([1, 0], 3)
+  Observed: this implementation panics at ([1, 1], 2)
+  Observed: this implementation panics at ([1, 0], 18446744073709551615)
+  Observed: this implementation panics at ([1, 1], 3)
+  Panics and ending: where its total_if / panics_only_if clauses allow them (listed below where a verified implementation does)
+  Requirement required::get_in_range: REQUIRED OR VACUOUS: the contracts that it calls imply it (proved), and whether any input meets its requires wasn't asked (see above)
+
+half(n: u32) -> u32  (src/lib.rt:32)
+    ensures result ≡ n / 2
+    total_if { n ≤ 100 }
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 5 of 5 inputs tried
+  Other verified implementations: none of the 10 tried proved
+  Panics and ending: where its total_if / panics_only_if clauses allow them (listed below where a verified implementation does)
+  Requirement half_always_ends::half_always_ends: NOT SHOWN: the contracts that it calls didn't prove it, and nothing was asked of it at any input (see above)
+  Requirement required::half_small: REQUIRED OR VACUOUS: the contracts that it calls imply it (proved), and whether any input meets its requires wasn't asked (see above)
+
+Requirements:
+  divide_never_panics::divide_never_panics: NOT SHOWN: the contracts that it calls didn't prove it, and nothing was asked of it at any input (see above)
+  half_always_ends::half_always_ends: NOT SHOWN: the contracts that it calls didn't prove it, and nothing was asked of it at any input (see above)
+  prohibited::seven_halves_four: NOT SHOWN: the contracts that it calls didn't prove it, and nothing was asked of it at any input (see above)
+  required::get_in_range: REQUIRED OR VACUOUS: the contracts that it calls imply it (proved), and whether any input meets its requires wasn't asked (see above)
+  required::half_small: REQUIRED OR VACUOUS: the contracts that it calls imply it (proved), and whether any input meets its requires wasn't asked (see above)
+  required::seven_halves: HOLDS of its own body (proved), which does more than call one function with its own arguments: not asked whether the contracts alone imply it
+  zero_divisor_gives_zero::zero_divisor_gives_zero: NOT SHOWN: the contracts that it calls didn't prove it, and nothing was asked of it at any input (see above)
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0

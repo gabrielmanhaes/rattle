@@ -16,13 +16,15 @@ Evidence words, kept apart on purpose:
 
 ## 1. Results in brief
 
-1. **Adequacy analysis works on its corpus and in the signature experiment, without false assurances.**
+1. **Adequacy analysis finds real gaps, with running verified alternatives; every new corpus so far found a class of
+   false assurance, each since fixed.**
    `tools/follows/adequacy.sh` answers "what could a different verified implementation legally do?" by writing
    alternative implementations and having the compiler prove them; each one it shows is a complete verified
    implementation that it also runs. Two scorers found 10 false assurances and 17–21 misses in v1 on a 24-crate corpus
    with ground truth written in advance; after fixes driven by that scoring, v2 had 0 false assurances and 0 misses on
-   the same corpus (so v2's corpus is no longer held out; a fresh corpus is in §3). Three critical defects found by an
-   adversarial round were fixed with regression cases.
+   the same corpus. A fresh 16-crate corpus then found 5 more, all one defect (a mark statement that ignored
+   `panics_only_if`/`total_if` clauses), and a formal-verification persona review found REQUIRED reported for
+   requirements that don't rest on the contract; all were fixed with regression cases (§3).
 2. **Throwing the implementation away works when the spec pins what callers need, and fails silently when it
    doesn't.** In S1 (a search crate), 3 of 3 fresh agents asked to "make it fast for recent keys" wrote a backward scan
    that proves, keeps every contract, and returns the *last* duplicate where callers relied on the first: all fail the
@@ -52,9 +54,12 @@ Evidence words, kept apart on purpose:
 
 ### 2.1 `adequacy.sh`: what could another verified implementation legally do?
 
-Model and evidence levels: `ADEQUACY_MODEL.md`. Prior art and novelty: `ADEQUACY_PRIOR_ART.md` (closest:
-underspecification checks in Alloy-style tools, specification mutation, spec-completeness work for Dafny/Verus; none
-produce *verified* alternative implementations of a Rust contract and run them).
+Model and evidence levels: `ADEQUACY_MODEL.md`. Prior art: `ADEQUACY_PRIOR_ART.md`. Each question has precedents:
+the double-call determinacy check (Q3) is DafnyCert's strong certificate and a published OpenJML check; verified,
+executed alternative implementations that differ at an input (Q5) are DafnyCert's weak certificate and Fonseca et
+al.'s verifying patches; REQUIRED/NOT REQUIRED/PROHIBITED (Q7–Q9) follow RAT/RATSY. What is new here is narrower: the
+questions asked through an unmodified verifying compiler, requirements kept as an ordinary crate in git and re-asked
+of every replacement through `follows`, and an explicit record of accepted freedom.
 
 For each public function the tool asks, by generating Rattle code and having the compiler prove it: can anyone call
 it (Q1), can an implementation return (Q2), does the contract fix the result (Q3), which simple inputs does `requires`
@@ -83,17 +88,43 @@ attack fixtures moved from 60 directories (487 files) to 60 `.case` files.
 | Evidence | Result | Where |
 |---|---|---|
 | Corpus, 24 crates, truth written by separate agents before the tool ran | v1: false assurances 10, misses 17–21, incorrect 0–2. v2 (after fixes driven by v1's scoring, so not held out): FA 0, M 0; incorrect: scorer 1 2 (wording), scorer 2 6 extra rows (vacuous "fixed (proved)" under NO CALLER/NO RESULT), all fixed afterwards | `corpus/score_v{1,2}_scorer{1,2}.md` |
-| Fresh corpus, 16 crates written after v2 by new agents | see `corpus/v3/` | §3.1 |
+| Fresh corpus, 16 crates written after v2 by new agents | FA 5 (one defect, fixed), M 1–2, incorrect 2; correct-weaker 39–43% | §3.1 |
 | Adversarial round A1 on adequacy | 3 critical (false REQUIRED from a requirements crate that skips proofs; stale theorems; local helper taken for the API), all fixed with cases; 4 understatement issues documented | `research/notes/adversarial-adequacy-A1.md` |
+| Persona reviews of the PR (5) | 1 critical: REQUIRED for a requirement whose body drops the API's result, or whose `requires` no input meets; fixed (REQUIRED now needs the body to be the call and the `nocall` claim to fail; new verdicts HOLDS of its own body, VACUOUS), case `requirement_body`. Also: theorem names matched as substrings, fixed | `reviews/`, §9 |
 | Adversarial rounds 1–4 on follows | 60 attack cases, 60/60 pass | `tools/follows/tests/attacks/*.case` |
 | Spec mutation (drop one `requires`/`ensures`) | 8 of 8 mutants that still prove change the adequacy result of the right function; 6 mutants don't build | `experiment/mutation/` |
 | Signature S1/S2 | adequacy reported the exact gap each time, with a running alternative (`[0,0,0]`: `Some(0)` vs `Some(1)`) | `experiment/SIGNATURE_RESULTS.md` |
 | Workflow campaign, 39 runs in D | in the logged and shown part of each report (its last 6,000 characters): open results only in rle (bytes past the output) and parse (fields over 10 digits), both accepted; every requirement REQUIRED; `--behavior` ran in 13 of 39 (the rest were spec changes, fixed since) | §5 |
-| Regression tests | `tests/cases.sh` 26/26, `tests/attacks.sh` 60/60, `tests/adequacy.sh` 7/7 | after the last tool change |
+| Regression tests | `tests/cases.sh` 26/26, `tests/attacks.sh` 60/60, `tests/adequacy.sh` 9/9 | after the last tool change |
 
 ### 3.1 Fresh corpus
 
-(Filled in from `corpus/v3/`.)
+`corpus/v3/`: 16 new crates (owners c and d) written after v2 by two new agents who read only the README and the
+model, with every OPEN, NOT REQUIRED, REQUIRED and PROHIBITED claim checked by a build (`corpus/v3/crates/*/*/_witnesses`,
+`_checks`). The tool ran once (`corpus/v3/reports/`), then two new scorers, who didn't see earlier scores, scored it.
+
+| | correct | correct-weaker | incorrect | **false assurance** | missed | items |
+|---|---|---|---|---|---|---|
+| scorer 1 | 86 | 70 | 2 | **5** | 1 | 164 |
+| scorer 2 | 90 | 64 | 2 | **5** | 2 | 163 |
+
+- **All 5 false assurances are one defect**, found by both scorers: for a function with a `panics_only_if` or
+  `total_if` clause in a `#![total]` crate, the report said "the mark rules out panics, and not ending", beside its own
+  observed panics. The clauses take the place of the mark; the tool read the crate's mark. **Fixed** after scoring:
+  the clauses are printed with the contract, the line says they decide, and alternatives that panic or loop are tried
+  (case `tests/adequacy/ending_clauses.case`; re-runs of the two affected crates in `corpus/v3/reports_after_fix/`).
+  This corpus is therefore no longer held out either.
+- The 2 incorrect items: a requirement whose `requires` no implementation can return under reported "HOLDS of its own
+  body" (truth VACUOUS); a function whose `requires` is contradictory reported "fixed (proved)" without NO CALLER
+  (vacuously true, misleading).
+- Correct-but-weaker is high (39–43%): "HOLDS of its own body" wherever a requirement is a literal call rather than a
+  wrapper (the fix for the persona review's finding costs this), and the claims generator failing on 4 crates (unit
+  results, a parse error in generated code), which leaves requirements NOT SHOWN.
+
+So on fresh material, the tool's verified alternatives and requirement verdicts made no false assurance, and one
+class of mark statements did; each corpus so far has found at least one class of false assurance before it was fixed.
+That is the honest summary of its reliability: useful, not yet trustworthy without review of its wording on new
+kinds of contracts.
 
 ## 4. Signature experiment: throw the implementation away
 
@@ -212,6 +243,11 @@ taken to mean, and most were right. Changed as a result:
 - Corpus v2 is no longer called held out; a fresh corpus was written.
 - Counts corrected: 5 families tie (not 6), 4 differ (not 3).
 
+After the critics, five persona reviews of the PR (`reviews/`, `reviews/RESPONSE.md`) found a false REQUIRED (a
+requirement that drops the API's result, or that no input can call) and substring matching of theorem names; both
+were fixed with cases. The fresh corpus (§3.1) then found the mark-statement false assurance, also fixed. The PR's
+attack fixtures shrank from 8,384 to 4,035 lines, with every case's files unchanged byte for byte.
+
 Not changed, with reasons: the critics' estimate that Bazel contention explains the C/D cost (the methodologist
 itself argues it doesn't); the request to rebuild per-event FAQs (a design fix for a future run, listed in §10).
 
@@ -226,6 +262,9 @@ itself argues it doesn't); the request to rebuild per-event FAQs (a design fix f
   agents who asked. Two "reasonably discoverable" ambiguity tests were missed by all 36 cells.
 - Review decisions didn't gate; D's spec owner got adequacy reports cut to their last 6,000 characters; only D's
   prompt told the spec owner to look for missing requirements.
+- Each new corpus so far found a class of false assurance in adequacy's wording; the current version has passed no
+  corpus it wasn't fixed against. The claims generator fails on some requirement shapes (unit results, a construct
+  in generated code that doesn't parse), leaving those requirements NOT SHOWN.
 - Adequacy only tries few inputs and simple types (integers, bool, slices, `Option`); finding no alternative doesn't
   make a contract complete; `&mut` results are not pinned; time, memory and stack are never analysed; a spec skeleton
   is not checked for satisfiability before implementers start; `accepted` waives every freedom of a function at once.

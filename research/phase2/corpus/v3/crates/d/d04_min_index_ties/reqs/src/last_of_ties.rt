@@ -1,0 +1,11 @@
+//! NOT REQUIRED: every later item is larger than the one `first_min` picks. Every implementation breaks it at
+//! `[0, 0]`, where the contract forces position 0; it holds at `[0]`, so it isn't PROHIBITED.
+
+ghost { from native.List use get_elem? as item_at };
+
+pub fn later_ones_larger(items: &[u32]) -> usize
+    requires { 1 ≤ length items.now }
+    ensures { (j x y : ℕ) → result < j → item_at items.now j ≡ Some x → item_at items.now result ≡ Some y → y < x }
+{
+    subject::first_min(items)
+}

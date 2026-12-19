@@ -1,0 +1,16 @@
+//! Narrowing a count to a byte, saturating.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// `x` as a byte, or 255 if it is larger.
+pub fn to_byte(x: u32) -> u8
+    ensures fits { x ≤ 255 → result ≡ x }
+    ensures saturates { 65535 < x → result ≡ 255 }
+{
+    if x > 255 {
+        255
+    } else {
+        x as u8
+    }
+}

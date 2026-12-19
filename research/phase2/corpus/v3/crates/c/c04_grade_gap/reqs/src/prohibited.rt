@@ -1,0 +1,7 @@
+//! PROHIBITED: 95 never gets 3.
+
+pub fn ninety_five_gets_three() -> u8
+    ensures { result ≡ 3 }
+{
+    subject::grade(95)
+}

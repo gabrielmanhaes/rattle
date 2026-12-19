@@ -1,0 +1,6 @@
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "reqs",
+    deps = ["//build/adequacy_corpus/d/d04_min_index_ties/crate:subject"],
+)

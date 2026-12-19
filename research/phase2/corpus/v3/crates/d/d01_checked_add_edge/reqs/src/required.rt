@@ -1,0 +1,16 @@
+//! REQUIRED: the contract implies these.
+
+/// 2 + 3 is 5.
+pub fn two_and_three() -> Option<u8>
+    ensures { result ≡ Some 5 }
+{
+    subject::checked_add(2, 3)
+}
+
+/// A sum that overflows gives `None`: no byte is that large.
+pub fn none_on_overflow(a: u8, b: u8) -> Option<u8>
+    requires { 255 < a + b }
+    ensures { result ≡ None }
+{
+    subject::checked_add(a, b)
+}

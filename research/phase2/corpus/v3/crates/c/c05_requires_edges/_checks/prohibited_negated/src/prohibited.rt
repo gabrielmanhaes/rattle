@@ -1,0 +1,7 @@
+//! The negation of `prohibited.rt`: builds, so its requirement is PROHIBITED.
+
+pub fn sums_eleven() -> u32
+    ensures { result ≢ 11 }
+{
+    subject::header_sum(&[1, 2, 3, 4])
+}

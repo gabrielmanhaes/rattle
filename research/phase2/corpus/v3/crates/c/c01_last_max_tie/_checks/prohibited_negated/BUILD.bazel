@@ -1,0 +1,7 @@
+load("//bazel:rules.bzl", "rattle_library")
+
+# A check, not a case: `prohibited.rt` with its `ensures` negated; builds, so the requirement is PROHIBITED.
+rattle_library(
+    name = "reqs",
+    deps = ["//build/adequacy_corpus/c/c01_last_max_tie/crate:subject"],
+)

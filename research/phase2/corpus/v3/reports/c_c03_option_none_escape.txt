@@ -1,0 +1,38 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: asking which requirements each contract implies
+adequacy: //build/adequacy_corpus/c/c03_option_none_escape/crate:subject, requirements //build/adequacy_corpus/c/c03_option_none_escape/reqs:reqs
+
+find_nonzero(items: &[u32]) -> Option<usize>  (src/lib.rt:10)
+    ensures (i : ℕ) → result ≡ Some i → (i < length items.now) × (item_at items.now i ≢ Some 0)
+    ensures (i j : ℕ) → result ≡ Some i → j < i → item_at items.now j ≡ Some 0
+  Ran at 40 of 40 inputs tried
+  Result: OPEN: other verified implementations differ from this one; 15 of 160 tried were proved against this contract:
+    at ([1]): this one gives Some(0); another gives None
+    at ([0, 1]): this one gives Some(1); another gives None
+    at ([1, 1]): this one gives Some(0); another gives None
+    at ([0, 2]): this one gives Some(1); another gives None
+    and 11 more (--json lists all)
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+  Requirement none_means_all_zero::none_means_all_zero: NOT REQUIRED: a verified implementation breaks it: at ([1]) it returns None (proved)
+  Requirement required::hit_is_nonzero: REQUIRED by the contracts that it calls (proved)
+
+or_default(x: Option<u32>, fallback: u32) -> u32  (src/lib.rt:25)
+    ensures (v : ℕ) → x ≡ Some v → result ≡ v
+    ensures x ≡ None → result ≡ fallback
+  Result: not asked whether the contract fixes it (the probe calls it twice, which needs each argument to be a number or a shared reference)
+  Other implementations: not tried: this version can't write a value of `x`'s type, `Option<u32>`
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+Requirements:
+  finds_second::finds_second: NOT SHOWN: the contracts that it calls didn't prove it, and no other implementation's result was tried against it
+  none_means_all_zero::none_means_all_zero: NOT REQUIRED: a verified implementation breaks it: at ([1]) it returns None (proved)
+  prohibited::finds_zero: PROHIBITED: the contracts that it calls imply that it never holds (proved)
+  required::hit_is_nonzero: REQUIRED by the contracts that it calls (proved)
+  required::keeps_value: HOLDS of its own body (proved), which does more than call one function with its own arguments: not asked whether the contracts alone imply it
+  required::none_among_zeros: HOLDS of its own body (proved), which does more than call one function with its own arguments: not asked whether the contracts alone imply it
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 35

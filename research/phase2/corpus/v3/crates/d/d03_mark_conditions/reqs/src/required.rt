@@ -1,0 +1,31 @@
+//! REQUIRED: the contracts imply these.
+
+/// 10 divided by 2 is 5, and the call ends without panicking.
+#[total]
+pub fn ten_by_two() -> u32
+    ensures { result ≡ 5 }
+{
+    subject::divide(10, 2)
+}
+
+/// If dividing by 0 returns, it returns 0 (`a / 0` is 0 in the logic).
+pub fn by_zero_gives_zero(a: u32) -> u32
+    ensures { result ≡ 0 }
+{
+    subject::divide(a, 0)
+}
+
+/// Counting down from 50 ends, with 0.
+#[total]
+pub fn fifty_ends() -> u32
+    ensures { result ≡ 0 }
+{
+    subject::countdown(50)
+}
+
+/// Counting down from 200 gives 0, if it ends.
+pub fn two_hundred_gives_zero() -> u32
+    ensures { result ≡ 0 }
+{
+    subject::countdown(200)
+}

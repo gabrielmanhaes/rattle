@@ -1,0 +1,17 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌-◌
+from RattleGenerated.Prelude use Some, length
+from Rattle.subject.crate.given use first_min-given
+from native.List use get_elem?
+from std.Path use ◌≡◌
+
+abbrev pub first_min {𝓁} : first_min-given {𝓁, _}
+first_min = record {
+  loop-i = λ now.
+    (now.i ≤ length now.items.now) × (now.best < now.i)
+    × ((j x y : ℕ) → j < now.i → get_elem? now.items.now j ≡ Some x → get_elem? now.items.now now.best ≡ Some y → y ≤ x)
+    × ((j x y : ℕ) → j < now.best → get_elem? now.items.now j ≡ Some x → get_elem? now.items.now now.best ≡ Some y → y < x);
+  loop-i-measure = λ now. length now.items - now.i;
+}

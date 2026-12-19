@@ -1,0 +1,7 @@
+//! The negation of `wraps`.
+
+pub fn does_not_wrap() -> u8
+    ensures { result ≢ 112 }
+{
+    subject::to_byte(70000)
+}

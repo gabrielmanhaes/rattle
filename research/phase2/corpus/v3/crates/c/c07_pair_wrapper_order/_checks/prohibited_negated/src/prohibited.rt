@@ -1,0 +1,10 @@
+//! The negation of `prohibited.rt`: builds, so its requirement is PROHIBITED.
+
+ghost { from native.List use get_elem? as item_at };
+
+pub fn invents_two(items: &mut [u32])
+    requires { (length items.old ≡ 2) × (item_at items.old 0 ≡ Some 1) × (item_at items.old 1 ≡ Some 0) }
+    ensures { item_at items.new 0 ≢ Some 2 }
+{
+    subject::smaller_first(items)
+}

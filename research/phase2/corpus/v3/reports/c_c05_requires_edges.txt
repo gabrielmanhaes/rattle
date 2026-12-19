@@ -1,0 +1,39 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: asking which requirements each contract implies
+adequacy: //build/adequacy_corpus/c/c05_requires_edges/crate:subject, requirements //build/adequacy_corpus/c/c05_requires_edges/reqs:reqs
+
+overflowed(x: u8) -> u8  (src/lib.rt:10)
+    requires { 256 ≤ x }
+    ensures result ≡ 0
+  NO CALLER: no input meets the requires (proved)
+  Ran at 0 of 5 inputs tried: 5 not proved to meet the requires
+  Panics and ending: nothing to ask, no call meets the requires
+  Requirement vacuous::overflowed_one: VACUOUS: no input meets its own requires (proved), so nothing is known of it
+  Requirement vacuous::overflowed_not_one: VACUOUS: no input meets its own requires (proved), so nothing is known of it
+
+drop_front(items: &[u32]) -> u32  (src/lib.rt:18)
+    requires { 2 ≤ length items.now }
+    requires { specs.IsSorted items.now }
+    requires { (x y : ℕ) → item_at items.now 0 ≡ Some x → item_at items.now 1 ≡ Some y → y < x }
+    ensures result ≡ 7
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 0 of 40 inputs tried: 40 not proved to meet the requires
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+header_sum(bytes: &[u8]) -> u32  (src/lib.rt:28)
+    requires { length bytes.now ≡ 4 }
+    ensures specs.IsSum4 bytes.now result
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 0 of 40 inputs tried: 40 not proved to meet the requires
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+Requirements:
+  prohibited::sums_eleven: PROHIBITED: the contracts that it calls imply that it never holds (proved)
+  required::sums_ten: HOLDS of its own body (proved), which does more than call one function with its own arguments: not asked whether the contracts alone imply it
+  vacuous::overflowed_not_one: VACUOUS: no input meets its own requires (proved), so nothing is known of it
+  vacuous::overflowed_one: VACUOUS: no input meets its own requires (proved), so nothing is known of it
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 25

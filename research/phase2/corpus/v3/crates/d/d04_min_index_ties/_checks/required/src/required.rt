@@ -1,0 +1,20 @@
+//! REQUIRED: the contracts imply these.
+
+ghost { from native.List use get_elem? as item_at };
+
+/// When two items tie, `first_min` picks position 0.
+pub fn first_of_two_ties(items: &[u32]) -> usize
+    requires { length items.now ≡ 2 }
+    requires { item_at items.now 0 ≡ item_at items.now 1 }
+    ensures { result ≡ 0 }
+{
+    subject::first_min(items)
+}
+
+/// What `any_min` picks is no larger than the first item.
+pub fn any_at_most_first(items: &[u32]) -> usize
+    requires { 1 ≤ length items.now }
+    ensures { (x y : ℕ) → item_at items.now 0 ≡ Some x → item_at items.now result ≡ Some y → y ≤ x }
+{
+    subject::any_min(items)
+}

@@ -1,0 +1,8 @@
+//! VACUOUS: no `u32` is below 0, so this requirement's own `requires` admits nothing.
+
+pub fn half_of_negative(x: u32) -> u32
+    requires { x < 0 }
+    ensures { result ≡ 7 }
+{
+    subject::exact_half(x)
+}

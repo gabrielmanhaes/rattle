@@ -1,0 +1,25 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌-◌
+from RattleGenerated.Prelude use Some, length
+from Rattle.subject.crate.given use last_max-given, last_max_loose-given
+from native.List use get_elem?
+from std.Path use ◌≡◌
+
+abbrev pub last_max {𝓁} : last_max-given {𝓁, _}
+last_max = record {
+  loop-i = λ now.
+    (now.i ≤ length now.items.now) × (now.best < now.i)
+    × ((j x y : ℕ) → j < now.i → get_elem? now.items.now j ≡ Some x → get_elem? now.items.now now.best ≡ Some y → x ≤ y)
+    × ((j x y : ℕ) → now.best < j → j < now.i → get_elem? now.items.now j ≡ Some x → get_elem? now.items.now now.best ≡ Some y → x < y);
+  loop-i-measure = λ now. length now.items - now.i;
+}
+
+abbrev pub last_max_loose {𝓁} : last_max_loose-given {𝓁, _}
+last_max_loose = record {
+  loop-i = λ now.
+    (now.i ≤ length now.items.now) × (now.best < now.i)
+    × ((j x y : ℕ) → j < now.i → get_elem? now.items.now j ≡ Some x → get_elem? now.items.now now.best ≡ Some y → x ≤ y);
+  loop-i-measure = λ now. length now.items - now.i;
+}

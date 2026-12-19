@@ -79,7 +79,6 @@ lower_bound(items: &[u32], key: u32) -> usize  (src/lib.rt:12)
   Ran at 35 of 40 inputs tried: 5 not proved to meet the requires
   Other verified implementations: none of the 70 tried proved
   Panics and ending: the mark rules out panics, and not ending (#[total])
-  Accepted: any result that the contract allows (requirements' module `accepted`)
 
 contains(items: &[u32], key: u32) -> bool  (src/lib.rt:26)
     requires { specs.IsSorted items.now }
@@ -99,11 +98,11 @@ find(items: &[u32], key: u32) -> Option<usize>  (src/lib.rt:35)
     at ([0; 40], 0): this one gives Some(0); another gives Some(1)
   Panics and ending: the mark rules out panics, and not ending (#[total])
   Requirement first_match: NOT SHOWN: it tells apart two verified implementations at ([0, 0, 0], 0): it holds of this one's Some(0) (proved), and wasn't shown of another's Some(1) (the contract allows that result there: proved)
+  Requirement a_match: REQUIRED by the contracts that it calls (proved)
 
 Requirements:
   a_match: REQUIRED by the contracts that it calls (proved)
   first_match: NOT SHOWN: it tells apart two verified implementations at ([0, 0, 0], 0): it holds of this one's Some(0) (proved), and wasn't shown of another's Some(1) (the contract allows that result there: proved)
-  accepted::lower_bound: any result that its contract allows is accepted
 
 Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
 A result that no other implementation was found for may still be open: this tries few inputs and results.

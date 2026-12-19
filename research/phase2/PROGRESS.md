@@ -134,3 +134,17 @@ alternatives; "N tried" counts beyond 60; claim ids collide across requirements.
   deferred to campaign end with the behavior-gate change (keeps the tool fixed for the last D events).
 - attacks.sh: 60/60 ok after round4_marks_panics became harmless (identical crates: each follows, exit 0); the 60
   old case directories deleted (commit 373df3e65). tests/adequacy.sh: 7/7 ok after the corpus-v2 wording fixes.
+
+## After the campaign (2026-12-19 afternoon)
+- Counterargument group (counter/): 3 critics; report revised (defects counted three ways, review didn't gate,
+  proofs-fixed economics scenario, dedup and select attributions corrected, H1-H4 downgraded).
+- PR #1 updated: title, description, follows branch commit 306b1dd87 (tree-copy via make_pr_commit.sh).
+- Persona reviews (reviews/): FV researcher found false REQUIRED (unrelated body / vacuous requires) -> fixed
+  (REQUIRED needs wrapper body + failed nocall; HOLDS / VACUOUS / REQUIRED OR VACUOUS verdicts; case requirement_body);
+  theorem names matched as whole identifiers (in_theorem); claims crate rewritten fresh each prune round (stale
+  dropped rows made every claims build fail); demo accepted::lower_bound removed; README exit codes, FOLLOWS_RUN.
+- Attack fixtures compacted (=== DIR <- base, === PATH patch): 8,384 -> 4,035 lines, 60/60 byte-identical.
+- Fresh corpus v3 (16 crates, owners c/d, new authors and scorers): 5 FA, all the marks line ignoring
+  total_if/panics_only_if -> fixed (describe mark "clauses", ending clauses printed, panic/loop alternatives tried;
+  case ending_clauses). reports_after_fix/ for c06, d03.
+- Tests after the last change: adequacy 9/9; cases and attacks rerunning.

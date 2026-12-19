@@ -1,0 +1,41 @@
+//! Witness for c01_last_max_tie: both contracts word for word; `last_max_loose` returns the FIRST largest position
+//! (it moves only on `>`), e.g. 0 at `[5, 5]`, where the case's body returns 1.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// The last position of a largest item.
+pub fn last_max(items: &[u32]) -> usize
+    requires { 1 ≤ length items.now }
+    ensures within { result < length items.now }
+    ensures largest { specs.IsMaxAt items.now result }
+    ensures last { specs.LaterSmaller items.now result }
+{
+    let mut best = 0;
+    let mut i = 1;
+    while i < items.len() {
+        if items[i] >= items[best] {
+            best = i;
+        }
+        i += 1;
+    }
+    best
+}
+
+/// The last position of a largest item.
+pub fn last_max_loose(items: &[u32]) -> usize
+    requires { 1 ≤ length items.now }
+    ensures within { result < length items.now }
+    ensures largest { specs.IsMaxAt items.now result }
+    ensures last { specs.LaterNotLarger items.now result }
+{
+    let mut best = 0;
+    let mut i = 1;
+    while i < items.len() {
+        if items[i] > items[best] {
+            best = i;
+        }
+        i += 1;
+    }
+    best
+}

@@ -1,0 +1,16 @@
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use List, Some
+from native.List use get_elem?
+from std.Path use ◌≡◌
+
+-- No item is larger than the one at position `at`.
+abbrev pub IsMaxAt : List ℕ → ℕ → Type 0
+IsMaxAt items at = (i x y : ℕ) → get_elem? items i ≡ Some x → get_elem? items at ≡ Some y → x ≤ y
+
+-- Every item after position `at` is smaller than the one there.
+abbrev pub LaterSmaller : List ℕ → ℕ → Type 0
+LaterSmaller items at = (j x y : ℕ) → at < j → get_elem? items j ≡ Some x → get_elem? items at ≡ Some y → x < y
+
+-- No item after position `at` is larger than the one there.
+abbrev pub LaterNotLarger : List ℕ → ℕ → Type 0
+LaterNotLarger items at = (j x y : ℕ) → at < j → get_elem? items j ≡ Some x → get_elem? items at ≡ Some y → x ≤ y

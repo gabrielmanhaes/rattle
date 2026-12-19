@@ -1,0 +1,7 @@
+//! FIXED: two calls with the same argument agree wherever both return.
+
+pub fn exact_half_pins(x: u32) -> (u32, u32)
+    ensures { result.0 ≡ result.1 }
+{
+    (subject::exact_half(x), subject::exact_half(x))
+}

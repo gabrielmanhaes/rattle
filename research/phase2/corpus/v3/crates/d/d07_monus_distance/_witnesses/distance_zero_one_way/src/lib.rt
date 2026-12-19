@@ -1,0 +1,26 @@
+//! Witness for d07: the same contracts, word for word; `distance` is 0 whenever `a` is larger.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// How far apart `a` and `b` are.
+pub fn distance(a: u32, b: u32) -> u32
+    ensures { specs.Distance a b result }
+{
+    if a > b {
+        0
+    } else {
+        b - a
+    }
+}
+
+/// How far apart `a` and `b` are.
+pub fn gap(a: u32, b: u32) -> u32
+    ensures { specs.Gap a b result }
+{
+    if a > b {
+        a - b
+    } else {
+        b - a
+    }
+}

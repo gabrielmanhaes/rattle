@@ -1,0 +1,7 @@
+//! The negation of `prohibited.rt`: builds, so its requirement is PROHIBITED.
+
+pub fn seven_halves_four() -> u32
+    ensures { result ≢ 4 }
+{
+    subject::divide(7, 2)
+}

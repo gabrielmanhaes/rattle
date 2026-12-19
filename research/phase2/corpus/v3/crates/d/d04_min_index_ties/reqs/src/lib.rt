@@ -1,0 +1,10 @@
+//! What callers of `first_min` and `any_min` need. Only `required` builds; each other module fails the build on its
+//! own.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod required;
+pub mod last_of_ties;
+pub mod any_picks_first;
+pub mod first_picks_second;

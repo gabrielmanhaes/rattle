@@ -1,0 +1,12 @@
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use List, Some
+from native.List use get_elem?
+from std.Path use ◌≡◌
+
+-- No item is smaller than the one at position `at`.
+abbrev pub IsMinAt : List ℕ → ℕ → Type 0
+IsMinAt items at = (i x y : ℕ) → get_elem? items i ≡ Some x → get_elem? items at ≡ Some y → y ≤ x
+
+-- The item at position `at` is smaller than every item before it.
+abbrev pub SmallerThanBefore : List ℕ → ℕ → Type 0
+SmallerThanBefore items at = (j x y : ℕ) → j < at → get_elem? items j ≡ Some x → get_elem? items at ≡ Some y → y < x

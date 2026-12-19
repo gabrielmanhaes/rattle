@@ -1,0 +1,26 @@
+//! Ordering a pair in place. `sort_pair`'s contract fixes the result; `smaller_first` is a wrapper around it
+//! whose own contract keeps only the "same pair" half, so callers of the wrapper can't rely on the order.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// Puts the smaller of the two items first.
+pub fn sort_pair(items: &mut [u32])
+    requires { length items.old ≡ 2 }
+    ensures same { specs.SamePair items.old items.new }
+    ensures ordered { specs.Ordered items.new }
+{
+    if items[0] > items[1] {
+        let t = items[0];
+        items[0] = items[1];
+        items[1] = t;
+    }
+}
+
+/// Puts the smaller of the two items first.
+pub fn smaller_first(items: &mut [u32])
+    requires { length items.old ≡ 2 }
+    ensures same { specs.SamePair items.old items.new }
+{
+    sort_pair(items)
+}

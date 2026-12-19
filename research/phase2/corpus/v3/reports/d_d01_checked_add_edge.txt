@@ -1,0 +1,26 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: asking which requirements each contract implies
+adequacy: //build/adequacy_corpus/d/d01_checked_add_edge/crate:subject, requirements //build/adequacy_corpus/d/d01_checked_add_edge/reqs:reqs
+
+checked_add(a: u8, b: u8) -> Option<u8>  (src/lib.rt:7)
+    ensures (s : ℕ) → result ≡ Some s → s ≡ a + b
+    ensures a + b < 255 → result ≢ None
+  Result: not fixed: AnTT's values meet the contract with two results: at `known.checked_add-first.result` = `std.Option.none`, `known.checked_add-second.result` = `std.Option.some 255`, `known.args.a` = `255`, `known.args.b` = `0`
+  Ran at 25 of 25 inputs tried
+  Result: OPEN: other verified implementations differ from this one; 1 of 115 tried were proved against this contract:
+    at (0, 255): this one gives Some(255); another gives None
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+  Requirement required::none_on_overflow: REQUIRED by the contracts that it calls (proved)
+  Requirement some_when_fits::some_when_fits: NOT REQUIRED: a verified implementation breaks it: at (0, 255) it returns None (proved)
+
+Requirements:
+  required::none_on_overflow: REQUIRED by the contracts that it calls (proved)
+  required::two_and_three: HOLDS of its own body (proved), which does more than call one function with its own arguments: not asked whether the contracts alone imply it
+  some_when_fits::some_when_fits: NOT REQUIRED: a verified implementation breaks it: at (0, 255) it returns None (proved)
+  wraps::wraps: PROHIBITED: the contracts that it calls imply that it never holds (proved)
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 29

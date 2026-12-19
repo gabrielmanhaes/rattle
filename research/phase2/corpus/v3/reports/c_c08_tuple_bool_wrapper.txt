@@ -1,0 +1,51 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: asking which requirements each contract implies
+adequacy: //build/adequacy_corpus/c/c08_tuple_bool_wrapper/crate:subject, requirements //build/adequacy_corpus/c/c08_tuple_bool_wrapper/reqs:reqs
+
+min_max(a: u32, b: u32) -> (u32, u32)  (src/lib.rt:8)
+    ensures (result.0 ≤ a) × (result.0 ≤ b)
+    ensures (a ≤ result.1) × (b ≤ result.1)
+  Result: not fixed: AnTT's values meet the contract with two results: at `known.min_max-second.result.1` = `1`, `known.min_max-first.result.0` = `0`, `known.min_max-first.result.1` = `0`, `known.min_max-second.result.0` = `0`, `known.args.a` = `0`, `known.args.b` = `0`
+  Other implementations: not tried: this version can't write a value of its result's type, `(u32, u32)`
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+low_of(a: u32, b: u32) -> u32  (src/lib.rt:16)
+    ensures (result ≤ a) × (result ≤ b)
+  Result: not fixed: AnTT's values meet the contract with two results: at `known.low_of-first.result` = `1`, `known.low_of-second.result` = `0`, `known.args.a` = `1`, `known.args.b` = `1`
+  Ran at 25 of 25 inputs tried
+  Result: OPEN: other verified implementations differ from this one; 29 of 53 tried were proved against this contract:
+    at (1, 1): this one gives 1; another gives 0
+    at (1, 2): this one gives 1; another gives 0
+    at (2, 1): this one gives 1; another gives 0
+    at (1, 3): this one gives 1; another gives 0
+    and 25 more (--json lists all)
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+in_range(x: u32, lo: u32, hi: u32) -> bool  (src/lib.rt:23)
+    ensures lo ≤ hi → result ≡ true → (lo ≤ x) × (x ≤ hi)
+    ensures lo ≤ hi → result ≡ false → (x < lo) ⊎ (hi < x)
+  Result: not fixed: AnTT's values meet the contract with two results: at `known.in_range-first.result` = `std.Bool.true`, `known.in_range-second.result` = `std.Bool.false`, `known.args.lo` = `1`, `known.args.x` = `0`, `known.args.hi` = `0`
+  Ran at 40 of 40 inputs tried
+  Result: OPEN: other verified implementations differ from this one; 15 of 40 tried were proved against this contract:
+    at (0, 1, 0): this one gives false; another gives true
+    at (0, 2, 0): this one gives false; another gives true
+    at (1, 1, 0): this one gives false; another gives true
+    at (0, 2, 1): this one gives false; another gives true
+    and 11 more (--json lists all)
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+  Requirement empty_range_rejects::empty_range_rejects: NOT REQUIRED: a verified implementation breaks it: at (0, 1, 0) it returns true (proved)
+
+Requirements:
+  empty_range_rejects::empty_range_rejects: NOT REQUIRED: a verified implementation breaks it: at (0, 1, 0) it returns true (proved)
+  low_is_exact::low_is_exact: NOT SHOWN: the contracts that it calls didn't prove it, and no other implementation's result was tried against it
+  pair_is_exact::pair_is_exact: NOT SHOWN: the contracts that it calls didn't prove it, and no other implementation's result was tried against it
+  prohibited::pair_high_zero: PROHIBITED: the contracts that it calls imply that it never holds (proved)
+  required::low_of_zero: HOLDS of its own body (proved), which does more than call one function with its own arguments: not asked whether the contracts alone imply it
+  required::pair_low_bounded: HOLDS of its own body (proved), which does more than call one function with its own arguments: not asked whether the contracts alone imply it
+  required::two_in_one_to_three: HOLDS of its own body (proved), which does more than call one function with its own arguments: not asked whether the contracts alone imply it
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 37

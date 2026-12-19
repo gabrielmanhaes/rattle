@@ -1,0 +1,7 @@
+//! The negation of `prohibited.rt`: builds, so its requirement is PROHIBITED.
+
+pub fn pair_high_zero() -> (u32, u32)
+    ensures { result.1 ≢ 0 }
+{
+    subject::min_max(1, 2)
+}

@@ -1,0 +1,8 @@
+//! PROHIBITED: lowering leaves the count as it was.
+
+pub fn lower_keeps(count: &mut u32)
+    requires { 0 < count.old }
+    ensures { count.new ≡ count.old }
+{
+    subject::lower(count)
+}

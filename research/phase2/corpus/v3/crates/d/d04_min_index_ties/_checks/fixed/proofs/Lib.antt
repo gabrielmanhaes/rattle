@@ -1,0 +1,24 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use ◌<◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_set_same, at_set_other, has_some
+from Rattle.reqs.crate.needs use pins-first_min_pins-returns-goal
+
+pub ruleset default_tactic = (auto, at_bound, at_set_same, at_set_other)
+
+-- Two first smallest positions are one: at r1 < r2, `first` of r2 makes item r1 larger than item r2, and
+-- `smallest` of r1 makes it at most item r2; the other way round likewise.
+pub pins-first_min_pins-returns {𝓁} : pins-first_min_pins-returns-goal {𝓁}
+pins-first_min_pins-returns known =
+  let items = known.args.items.now in
+  let one = known.first_min in
+  let two = known.first_min-2 in
+  let at1 = has_some items one.result one.ensures.within in
+  let at2 = has_some items two.result two.ensures.within in
+  let le12 = one.ensures.smallest two.result at2.0 at1.0 at2.1 at1.1 in
+  let le21 = two.ensures.smallest one.result at1.0 at2.0 at1.1 at2.1 in
+  let f1 : two.result < one.result → at1.0 < at2.0 = λ lt. one.ensures.first two.result at2.0 at1.0 lt at2.1 at1.1 in
+  let f2 : one.result < two.result → at2.0 < at1.0 = λ lt. two.ensures.first one.result at1.0 at2.0 lt at1.1 at2.1 in
+  grind_qf only (le12, le21, f1, f2)

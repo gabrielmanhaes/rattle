@@ -1,0 +1,30 @@
+//! Witness for d03: the same contracts, word for word; `countdown` never returns when `n` is above 100.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// `a` divided by `b`, rounded down. It may panic when `b` is 0, and only then.
+pub fn divide(a: u32, b: u32) -> u32
+    panics_only_if { b ≡ 0 }
+    ensures { result ≡ a / b }
+{
+    if b == 0 {
+        panic!("division by zero");
+    }
+    a / b
+}
+
+/// Counts `n` down to 0, and returns 0. It need not end when `n` is above 100.
+pub fn countdown(n: u32) -> u32
+    total_if { n ≤ 100 }
+    ensures { result ≡ 0 }
+{
+    if n > 100 {
+        loop {}
+    }
+    let mut i = n;
+    while i > 0 {
+        i -= 1;
+    }
+    i
+}

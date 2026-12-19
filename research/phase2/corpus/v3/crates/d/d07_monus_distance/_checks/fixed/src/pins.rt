@@ -1,0 +1,7 @@
+//! FIXED: two calls of `gap` with the same arguments agree.
+
+pub fn gap_pins(a: u32, b: u32) -> (u32, u32)
+    ensures { result.0 ≡ result.1 }
+{
+    (subject::gap(a, b), subject::gap(a, b))
+}

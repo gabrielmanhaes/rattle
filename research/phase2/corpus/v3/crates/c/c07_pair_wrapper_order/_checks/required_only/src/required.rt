@@ -1,0 +1,22 @@
+//! REQUIRED: the contracts imply these.
+
+ghost { from native.List use get_elem? as item_at };
+
+/// `sort_pair` turns `[1, 0]` into `[0, 1]`.
+pub fn sorts_one_zero(items: &mut [u32])
+    requires { (length items.old ≡ 2) × (item_at items.old 0 ≡ Some 1) × (item_at items.old 1 ≡ Some 0) }
+    ensures { (item_at items.new 0 ≡ Some 0) × (item_at items.new 1 ≡ Some 1) }
+{
+    subject::sort_pair(items)
+}
+
+/// `smaller_first` keeps the sum of the two items.
+pub fn wrapper_keeps_sum(items: &mut [u32])
+    requires { length items.old ≡ 2 }
+    ensures {
+        (a b c d : ℕ) → item_at items.old 0 ≡ Some a → item_at items.old 1 ≡ Some b
+        → item_at items.new 0 ≡ Some c → item_at items.new 1 ≡ Some d → a + b ≡ c + d
+    }
+{
+    subject::smaller_first(items)
+}

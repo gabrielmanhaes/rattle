@@ -1,0 +1,11 @@
+//! NOT REQUIRED (true of this crate's body): every item from position `n` on is kept. Another verified
+//! implementation writes 7 at position `n`.
+
+ghost { from native.List use get_elem? as item_at };
+
+pub fn keeps_rest(items: &mut [u32], n: usize)
+    requires { n ≤ length items.old }
+    ensures { (i : ℕ) → n ≤ i → item_at items.new i ≡ item_at items.old i }
+{
+    subject::clear_prefix(items, n)
+}

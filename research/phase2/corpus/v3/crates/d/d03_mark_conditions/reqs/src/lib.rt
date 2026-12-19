@@ -1,0 +1,9 @@
+//! What a caller of `divide` and `countdown` needs. A requirement's own mark is part of what it asks: a `#[total]`
+//! one needs the call to end and not panic. Only `required` builds; each other module fails the build on its own.
+
+#![targets("x86_64-linux")]
+
+pub mod required;
+pub mod no_panic_at_zero;
+pub mod ends_above_hundred;
+pub mod prohibited;

@@ -1,0 +1,30 @@
+//! Lowering a positive count, two ways, and reading an optional count.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// Some count below `x`.
+pub fn step_down(x: u32) -> u32
+    requires { 0 < x }
+    ensures { result < x }
+{
+    x - 1
+}
+
+/// Lowers `count` below where it was. A `&mut u32` parameter: not a slice.
+pub fn lower(count: &mut u32)
+    requires { 0 < count.old }
+    ensures { count.new < count.old }
+{
+    *count = step_down(*count);
+}
+
+/// The count, if there is one.
+pub fn or_zero(count: Option<u32>) -> u32
+    ensures { (v : ℕ) → count ≡ Some v → result ≡ v }
+{
+    match count {
+        Some(v) => v,
+        None => 0,
+    }
+}

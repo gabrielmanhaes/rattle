@@ -1,0 +1,7 @@
+//! PROHIBITED: the high of 1 and 2 is never 0.
+
+pub fn pair_high_zero() -> (u32, u32)
+    ensures { result.1 ≡ 0 }
+{
+    subject::min_max(1, 2)
+}

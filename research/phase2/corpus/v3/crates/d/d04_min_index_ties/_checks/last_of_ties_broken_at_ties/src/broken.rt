@@ -1,0 +1,11 @@
+//! At two tied items, `later_ones_larger` fails for every implementation.
+
+ghost { from native.List use get_elem? as item_at };
+
+pub fn later_ones_larger_fails_on_ties(items: &[u32]) -> usize
+    requires { length items.now ≡ 2 }
+    requires { item_at items.now 0 ≡ item_at items.now 1 }
+    ensures { ¬ ((j x y : ℕ) → result < j → item_at items.now j ≡ Some x → item_at items.now result ≡ Some y → y < x) }
+{
+    subject::first_min(items)
+}

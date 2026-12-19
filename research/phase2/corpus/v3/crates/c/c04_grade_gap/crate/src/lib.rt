@@ -1,0 +1,32 @@
+//! Letter grades. The contract forgets the band from 50 to 59, which none of 0–3 or 255 falls in.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// The grade of a score: 4 from 90, 3 from 80, 2 from 70, 1 from 60, else 0.
+pub fn grade(score: u8) -> u8
+    ensures top { 90 ≤ score → result ≡ 4 }
+    ensures good { (80 ≤ score) × (score < 90) → result ≡ 3 }
+    ensures fair { (70 ≤ score) × (score < 80) → result ≡ 2 }
+    ensures pass { (60 ≤ score) × (score < 70) → result ≡ 1 }
+    ensures fail { score < 50 → result ≡ 0 }
+{
+    if score >= 90 {
+        4
+    } else if score >= 80 {
+        3
+    } else if score >= 70 {
+        2
+    } else if score >= 60 {
+        1
+    } else {
+        0
+    }
+}
+
+/// Some bonus from 0 to 10; which one is up to the implementation.
+pub fn bonus(score: u8) -> u8
+    ensures { result ≤ 10 }
+{
+    if score >= 90 { 10 } else { 0 }
+}

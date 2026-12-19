@@ -1,0 +1,8 @@
+//! NOT REQUIRED (true of this crate's body): `half` ends at every input. Another verified implementation runs
+//! forever above 100.
+
+pub fn half_always_ends(n: u32) -> u32
+    ensures { result ≡ n / 2 }
+{
+    subject::half(n)
+}

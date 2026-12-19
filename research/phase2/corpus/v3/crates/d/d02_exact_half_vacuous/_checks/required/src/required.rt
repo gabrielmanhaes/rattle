@@ -1,0 +1,15 @@
+//! REQUIRED: the contract implies these, and calls that return exist.
+
+/// Half of 10 is 5.
+pub fn half_of_ten() -> u32
+    ensures { result ≡ 5 }
+{
+    subject::exact_half(10)
+}
+
+/// Where it returns, the result is `x / 2`.
+pub fn rounds_down(x: u32) -> u32
+    ensures { result ≡ x / 2 }
+{
+    subject::exact_half(x)
+}

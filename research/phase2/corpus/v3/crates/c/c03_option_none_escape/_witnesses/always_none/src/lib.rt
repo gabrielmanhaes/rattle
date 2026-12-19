@@ -1,0 +1,27 @@
+//! Witness for c03_option_none_escape: both contracts word for word; `find_nonzero` always returns `None`,
+//! e.g. at `[1]` and `[0, 1]`, where the case's body returns `Some 0` and `Some 1`.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use get_elem? as item_at };
+
+/// The position of the first item that isn't 0, or `None` when every item is 0.
+pub fn find_nonzero(items: &[u32]) -> Option<usize>
+    ensures hit { (i : ℕ) → result ≡ Some i → (i < length items.now) × (item_at items.now i ≢ Some 0) }
+    ensures first { (i j : ℕ) → result ≡ Some i → j < i → item_at items.now j ≡ Some 0 }
+{
+    let _ = items;
+    None
+}
+
+/// The value in `x`, or `fallback` when there is none.
+pub fn or_default(x: Option<u32>, fallback: u32) -> u32
+    ensures some { (v : ℕ) → x ≡ Some v → result ≡ v }
+    ensures none { x ≡ None → result ≡ fallback }
+{
+    match x {
+        Some(v) => v,
+        None => fallback,
+    }
+}

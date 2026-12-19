@@ -1,0 +1,10 @@
+//! What callers of `distance` and `gap` need. Only `required` builds; each other module fails the build on its own.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod required;
+pub mod one_from_zero;
+pub mod symmetric;
+pub mod apart_is_positive;
+pub mod prohibited;

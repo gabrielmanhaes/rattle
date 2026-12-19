@@ -1,0 +1,10 @@
+//! What a caller of `find_nonzero` and `or_default` needs. Only `required` builds: each other module states a
+//! requirement that the contracts don't imply, and fails the build on its own.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod required;
+pub mod finds_second;
+pub mod none_means_all_zero;
+pub mod prohibited;

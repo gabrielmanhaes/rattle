@@ -1,0 +1,19 @@
+//! What callers of `step_down`, `lower` and `or_zero` need. Only `required` and `accepted` build; each other module
+//! fails the build on its own.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// Any result that `step_down`'s contract allows will do.
+pub mod accepted {
+    pub fn step_down(x: u32) -> u32
+        requires { 0 < x }
+    {
+        subject::step_down(x)
+    }
+}
+
+pub mod required;
+pub mod lower_by_one;
+pub mod none_gives_zero;
+pub mod prohibited;

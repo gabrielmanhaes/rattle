@@ -1,0 +1,6 @@
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "reqs",
+    deps = ["//build/adequacy_corpus/c/c06_panic_and_end_clauses/crate:subject"],
+)

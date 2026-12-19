@@ -1,0 +1,7 @@
+//! NOT REQUIRED (relational, two calls): the distance is the same either way round. True of this implementation.
+
+pub fn symmetric(a: u32, b: u32) -> (u32, u32)
+    ensures { result.0 ≡ result.1 }
+{
+    (subject::distance(a, b), subject::distance(b, a))
+}

@@ -1,0 +1,11 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- `d` is `a - b` or `b - a`.
+abbrev pub Distance : ℕ → ℕ → ℕ → Type 0
+Distance a b d = (d ≡ a - b) ⊎ (d ≡ b - a)
+
+-- Adding `d` to one of `a` and `b` gives the other.
+abbrev pub Gap : ℕ → ℕ → ℕ → Type 0
+Gap a b d = (b + d ≡ a) ⊎ (a + d ≡ b)

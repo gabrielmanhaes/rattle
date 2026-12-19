@@ -1,0 +1,45 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+tools/follows/lib.sh: line 394: 319899 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 320949 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 321555 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 322178 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 394: 322865 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+adequacy: writing other implementations of each contract
+adequacy: asking which requirements each contract implies
+adequacy: //build/adequacy_corpus/d/d03_mark_conditions/crate:subject, requirements //build/adequacy_corpus/d/d03_mark_conditions/reqs:reqs
+
+Accounted for:
+  no requirement's claims were asked: expected an expression, found `)` (note: the element of `Unit` is `tt`; there is no absurd pattern: name the argument and match on it with no case, `f zero i = elim i [ ]`; a function out of an empty type is `elim [ ]`)	build/follows/corpus3/claims/src/no_panic_at_zero.rt:9:18
+
+divide(a: u32, b: u32) -> u32  (src/lib.rt:7)
+    ensures result ≡ a / b
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 20 of 25 inputs tried: 5 panicked or did not return (see Observed)
+  Other verified implementations: none of the 38 tried proved
+  Observed: this implementation panics at (0, 0)
+  Observed: this implementation panics at (1, 0)
+  Observed: this implementation panics at (2, 0)
+  Observed: this implementation panics at (3, 0)
+  Observed: this implementation panics at (4294967295, 0)
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+countdown(n: u32) -> u32  (src/lib.rt:18)
+    ensures result ≡ 0
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 5 of 5 inputs tried
+  Other verified implementations: none of the 5 tried proved
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+Requirements:
+  ends_above_hundred::two_hundred_ends: NOT SHOWN: the contracts that it calls didn't prove it, and nothing was asked of it at any input (see above)
+  no_panic_at_zero::no_panic_at_zero: NOT SHOWN: the contracts that it calls didn't prove it, and nothing was asked of it at any input (see above)
+  prohibited::rounds_up: NOT SHOWN: the contracts that it calls didn't prove it, and nothing was asked of it at any input (see above)
+  required::by_zero_gives_zero: HOLDS of its own body (proved), which does more than call one function with its own arguments: not asked whether the contracts alone imply it
+  required::fifty_ends: HOLDS of its own body (proved), which does more than call one function with its own arguments: not asked whether the contracts alone imply it
+  required::ten_by_two: HOLDS of its own body (proved), which does more than call one function with its own arguments: not asked whether the contracts alone imply it
+  required::two_hundred_gives_zero: HOLDS of its own body (proved), which does more than call one function with its own arguments: not asked whether the contracts alone imply it
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 23

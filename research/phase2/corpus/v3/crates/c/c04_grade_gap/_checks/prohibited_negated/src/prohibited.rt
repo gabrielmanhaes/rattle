@@ -1,0 +1,7 @@
+//! The negation of `prohibited.rt`: builds, so its requirement is PROHIBITED.
+
+pub fn ninety_five_gets_three() -> u8
+    ensures { result ≢ 3 }
+{
+    subject::grade(95)
+}

@@ -1,0 +1,26 @@
+//! REQUIRED: the contracts imply these, marks included (the crate is `#![total]`).
+
+ghost { from native.List use get_elem? as item_at };
+
+/// 7 divided by 2 is 3, with no panic.
+pub fn seven_halves() -> u32
+    ensures { result ≡ 3 }
+{
+    subject::divide(7, 2)
+}
+
+/// An item in range is the item, with no panic.
+pub fn get_in_range(items: &[u32], i: usize) -> u32
+    requires { i < length items.now }
+    ensures { item_at items.now i ≡ Some result }
+{
+    subject::get(items, i)
+}
+
+/// Half of a number up to 100 ends.
+pub fn half_small(n: u32) -> u32
+    requires { n ≤ 100 }
+    ensures { result ≡ n / 2 }
+{
+    subject::half(n)
+}

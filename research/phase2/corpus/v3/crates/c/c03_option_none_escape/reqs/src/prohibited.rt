@@ -1,0 +1,7 @@
+//! PROHIBITED: in `[0, 1]` position 0 (an item 0) is never the answer.
+
+pub fn finds_zero() -> Option<usize>
+    ensures { result ≡ Some 0 }
+{
+    subject::find_nonzero(&[0, 1])
+}

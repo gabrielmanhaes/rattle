@@ -1,0 +1,2 @@
+-- Nothing: this crate's clauses use the prelude only.
+from Prim.Native.Nat use ℕ

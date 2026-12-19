@@ -1,0 +1,7 @@
+//! NOT REQUIRED (true of this crate's body): `low_of(2, 3)` is 2.
+
+pub fn low_is_exact() -> u32
+    ensures { result ≡ 2 }
+{
+    subject::low_of(2, 3)
+}

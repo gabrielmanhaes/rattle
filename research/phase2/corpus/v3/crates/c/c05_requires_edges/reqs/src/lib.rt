@@ -1,0 +1,10 @@
+//! What callers of the three functions need. `required` and `vacuous` build; `prohibited` fails the build on its
+//! own. The requirements in `vacuous` hold only because no caller can meet the API function's `requires`: each is
+//! there with its negation, and both build.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod required;
+pub mod vacuous;
+pub mod prohibited;

@@ -1,0 +1,6 @@
+//! Check for c06_panic_and_end_clauses: `reqs` with only `required`; builds, so each requirement in it (marks included) is REQUIRED.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod required;

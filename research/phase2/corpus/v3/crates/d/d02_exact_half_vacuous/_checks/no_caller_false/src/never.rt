@@ -1,0 +1,8 @@
+//! `offset_in`'s `requires` (with `Below hi lo` unfolded) proves `x < x`: no input meets it.
+
+pub fn no_input(x: u32, lo: u32, hi: u32) -> u32
+    requires { (hi < lo) × (lo ≤ x) × (x < hi) }
+    ensures { x < x }
+{
+    0
+}

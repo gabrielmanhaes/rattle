@@ -1,0 +1,10 @@
+//! What a caller of `to_byte` needs. Only `required` builds; each other module fails the build on its own.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod required;
+pub mod saturates;
+pub mod monotone;
+pub mod thousand;
+pub mod prohibited;

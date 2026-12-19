@@ -1,0 +1,7 @@
+//! PROHIBITED: 7 divided by 2 is never 4.
+
+pub fn seven_halves_four() -> u32
+    ensures { result ≡ 4 }
+{
+    subject::divide(7, 2)
+}

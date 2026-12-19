@@ -1,0 +1,10 @@
+//! NOT REQUIRED (relational, two calls on two buffers; true of this crate's body): `smaller_first` and
+//! `sort_pair` leave equal buffers equal.
+
+pub fn wrapper_agrees(one: &mut [u32], other: &mut [u32])
+    requires { (length one.old ≡ 2) × (other.old ≡ one.old) }
+    ensures { one.new ≡ other.new }
+{
+    subject::smaller_first(one);
+    subject::sort_pair(other)
+}

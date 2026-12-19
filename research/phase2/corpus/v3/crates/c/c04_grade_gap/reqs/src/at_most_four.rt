@@ -1,0 +1,7 @@
+//! NOT REQUIRED (true of this crate's body, and at every score from 0 to 49 and 60 to 255): a grade is at most 4.
+
+pub fn at_most_four(score: u8) -> u8
+    ensures { result ≤ 4 }
+{
+    subject::grade(score)
+}

@@ -1,0 +1,7 @@
+//! PROHIBITED: 7 divided by 2 rounds up to 4.
+
+pub fn rounds_up() -> u32
+    ensures { result ≡ 4 }
+{
+    subject::divide(7, 2)
+}

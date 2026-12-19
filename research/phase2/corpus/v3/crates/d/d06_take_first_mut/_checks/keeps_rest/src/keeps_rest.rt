@@ -1,0 +1,9 @@
+//! NOT REQUIRED: every item but the first is kept. True of this implementation; another may overwrite the last.
+
+ghost { from native.List use get_elem? as item_at };
+
+pub fn keeps_rest(items: &mut [u32]) -> Option<u32>
+    ensures { (i : ℕ) → 1 ≤ i → item_at items.new i ≡ item_at items.old i }
+{
+    subject::take_first(items)
+}

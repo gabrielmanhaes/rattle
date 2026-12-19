@@ -1,0 +1,10 @@
+//! PROHIBITED: a first item of 5 stays 5.
+
+ghost { from native.List use get_elem? as item_at };
+
+pub fn first_kept(items: &mut [u32]) -> Option<u32>
+    requires { item_at items.old 0 ≡ Some 5 }
+    ensures { item_at items.new 0 ≡ Some 5 }
+{
+    subject::take_first(items)
+}

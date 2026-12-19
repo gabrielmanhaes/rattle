@@ -1,0 +1,25 @@
+//! Check for c05_requires_edges: `overflowed`'s and `drop_front`'s `requires`, word for word, prove `result < result`, which is false, so
+//! no input meets them (NO CALLER). `drop_front`'s needs the two items named by the body to find it.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use get_elem? as item_at };
+
+pub fn overflowed(x: u8) -> u8
+    requires { 256 ≤ x }
+    ensures { result < result }
+{
+    x
+}
+
+pub fn drop_front(items: &[u32]) -> u32
+    requires { 2 ≤ length items.now }
+    requires { specs.IsSorted items.now }
+    requires { (x y : ℕ) → item_at items.now 0 ≡ Some x → item_at items.now 1 ≡ Some y → y < x }
+    ensures { result < result }
+{
+    let first = items[0];
+    let second = items[1];
+    first - second
+}

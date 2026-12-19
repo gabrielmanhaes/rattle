@@ -1,0 +1,6 @@
+//! Check for c01_last_max_tie: `reqs` with only `required`; builds, so each requirement in it is REQUIRED.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod required;

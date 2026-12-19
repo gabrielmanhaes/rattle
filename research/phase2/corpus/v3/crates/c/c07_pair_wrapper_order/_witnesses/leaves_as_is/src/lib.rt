@@ -1,0 +1,26 @@
+//! Witness for c07_pair_wrapper_order: both contracts word for word; `smaller_first` leaves the pair as it is,
+//! e.g. `[1, 0] ↦ [1, 0]`, where the case's body gives `[0, 1]`.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// Puts the smaller of the two items first.
+pub fn sort_pair(items: &mut [u32])
+    requires { length items.old ≡ 2 }
+    ensures same { specs.SamePair items.old items.new }
+    ensures ordered { specs.Ordered items.new }
+{
+    if items[0] > items[1] {
+        let t = items[0];
+        items[0] = items[1];
+        items[1] = t;
+    }
+}
+
+/// Puts the smaller of the two items first.
+pub fn smaller_first(items: &mut [u32])
+    requires { length items.old ≡ 2 }
+    ensures same { specs.SamePair items.old items.new }
+{
+    let _ = items;
+}

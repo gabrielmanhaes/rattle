@@ -1,0 +1,7 @@
+//! PROHIBITED: 255 + 1 wraps to 0, as `wrapping_add` would.
+
+pub fn wraps() -> Option<u8>
+    ensures { result ≡ Some 0 }
+{
+    subject::checked_add(255, 1)
+}

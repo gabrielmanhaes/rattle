@@ -1,0 +1,10 @@
+//! PROHIBITED: when at least one item is cleared, the first is never 1.
+
+ghost { from native.List use get_elem? as item_at };
+
+pub fn first_becomes_one(items: &mut [u32], n: usize)
+    requires { (n ≤ length items.old) × (1 ≤ n) }
+    ensures { item_at items.new 0 ≡ Some 1 }
+{
+    subject::clear_prefix(items, n)
+}

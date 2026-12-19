@@ -1,0 +1,9 @@
+//! NOT REQUIRED: every sum that fits in a byte is returned. True of this implementation; at a sum of exactly 255
+//! another may return `None`.
+
+pub fn some_when_fits(a: u8, b: u8) -> Option<u8>
+    requires { a + b ≤ 255 }
+    ensures { result ≡ Some (a + b) }
+{
+    subject::checked_add(a, b)
+}

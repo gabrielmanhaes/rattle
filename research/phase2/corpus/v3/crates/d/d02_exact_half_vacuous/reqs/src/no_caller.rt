@@ -1,0 +1,8 @@
+//! VACUOUS: `offset_in`'s `requires` holds for no input, so nothing can call it.
+
+pub fn offset_below_end(x: u32, lo: u32, hi: u32) -> u32
+    requires { (hi < lo) × (lo ≤ x) × (x < hi) }
+    ensures { result < hi }
+{
+    subject::offset_in(x, lo, hi)
+}

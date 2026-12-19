@@ -1,0 +1,6 @@
+//! NOT REQUIRED (false of this crate's body, which panics when `b` is 0): `divide` never panics.
+
+#[never_panics]
+pub fn divide_never_panics(a: u32, b: u32) -> u32 {
+    subject::divide(a, b)
+}

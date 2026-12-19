@@ -1,0 +1,8 @@
+//! NOT REQUIRED: lowering takes off exactly 1. True of this implementation; another may lower to 0.
+
+pub fn lower_by_one(count: &mut u32)
+    requires { 0 < count.old }
+    ensures { count.new + 1 ≡ count.old }
+{
+    subject::lower(count)
+}

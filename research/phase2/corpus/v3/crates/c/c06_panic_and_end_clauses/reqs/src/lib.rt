@@ -1,0 +1,12 @@
+//! What callers of `divide`, `get` and `half` need. Some requirements are marks (`#[total]`, `#[never_panics]`)
+//! rather than `ensures`: the build checks those too. Only `required` builds: each other module states a
+//! requirement that the contracts don't imply, and fails the build on its own.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod required;
+pub mod zero_divisor_gives_zero;
+pub mod divide_never_panics;
+pub mod half_always_ends;
+pub mod prohibited;

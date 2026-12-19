@@ -1,0 +1,5 @@
+from Prim.Native.Nat use ℕ, ◌<◌
+
+-- `a` is below `b`.
+abbrev pub Below : ℕ → ℕ → Type 0
+Below a b = a < b

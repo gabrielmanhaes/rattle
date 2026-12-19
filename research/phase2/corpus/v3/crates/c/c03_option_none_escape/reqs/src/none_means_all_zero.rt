@@ -1,0 +1,9 @@
+//! NOT REQUIRED (true of this crate's body): `None` means that every item is 0.
+
+ghost { from native.List use get_elem? as item_at };
+
+pub fn none_means_all_zero(items: &[u32]) -> Option<usize>
+    ensures { result ≡ None → (i : ℕ) → i < length items.now → item_at items.now i ≡ Some 0 }
+{
+    subject::find_nonzero(items)
+}

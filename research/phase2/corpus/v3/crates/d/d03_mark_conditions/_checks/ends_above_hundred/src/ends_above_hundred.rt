@@ -1,0 +1,8 @@
+//! NOT REQUIRED: counting down from 200 ends. True of this implementation; another may loop above 100.
+
+#[total]
+pub fn two_hundred_ends() -> u32
+    ensures { result ≡ 0 }
+{
+    subject::countdown(200)
+}

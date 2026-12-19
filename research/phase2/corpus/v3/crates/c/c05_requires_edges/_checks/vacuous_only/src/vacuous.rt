@@ -1,0 +1,17 @@
+//! VACUOUS: each holds, and so does its negation, because no input meets the API function's `requires`.
+
+/// `overflowed` gives 1 (its own contract says 0).
+pub fn overflowed_one(x: u8) -> u8
+    requires { 256 ≤ x }
+    ensures { result ≡ 1 }
+{
+    subject::overflowed(x)
+}
+
+/// `overflowed` doesn't give 1.
+pub fn overflowed_not_one(x: u8) -> u8
+    requires { 256 ≤ x }
+    ensures { result ≢ 1 }
+{
+    subject::overflowed(x)
+}

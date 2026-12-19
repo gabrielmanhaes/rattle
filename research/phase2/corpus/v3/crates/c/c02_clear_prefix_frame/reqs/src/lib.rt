@@ -1,0 +1,10 @@
+//! What a caller of `clear_prefix` needs. Only `required` builds: each other module states a requirement that the
+//! contract doesn't imply, and fails the build on its own.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod required;
+pub mod keeps_rest;
+pub mod zero_changes_nothing;
+pub mod prohibited;

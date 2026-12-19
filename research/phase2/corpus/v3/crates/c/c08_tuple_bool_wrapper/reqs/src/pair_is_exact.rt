@@ -1,0 +1,7 @@
+//! NOT REQUIRED (true of this crate's body): `min_max(1, 2)` is `(1, 2)`.
+
+pub fn pair_is_exact() -> (u32, u32)
+    ensures { (result.0 ≡ 1) × (result.1 ≡ 2) }
+{
+    subject::min_max(1, 2)
+}

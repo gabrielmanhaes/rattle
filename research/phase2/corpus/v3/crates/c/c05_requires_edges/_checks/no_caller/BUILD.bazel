@@ -1,0 +1,6 @@
+load("//bazel:rules.bzl", "rattle_library")
+
+# A check, not a case: under each NO CALLER function's `requires`, word for word, a body proves `result < result`.
+rattle_library(
+    name = "probe",
+)

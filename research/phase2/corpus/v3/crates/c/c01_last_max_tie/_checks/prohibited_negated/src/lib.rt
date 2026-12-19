@@ -1,0 +1,6 @@
+//! Check for c01_last_max_tie: `prohibited.rt` with its `ensures` negated; builds, so the requirement is PROHIBITED.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod prohibited;

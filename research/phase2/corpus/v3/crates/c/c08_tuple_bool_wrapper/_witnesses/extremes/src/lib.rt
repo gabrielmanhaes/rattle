@@ -1,0 +1,33 @@
+//! Witness for c08_tuple_bool_wrapper: the three contracts word for word. `min_max` always returns
+//! `(0, 4294967295)`, `low_of` always 0, and `in_range` returns `true` whenever `lo > hi`.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// The smaller and the larger of `a` and `b`.
+pub fn min_max(a: u32, b: u32) -> (u32, u32)
+    ensures low { (result.0 ≤ a) × (result.0 ≤ b) }
+    ensures high { (a ≤ result.1) × (b ≤ result.1) }
+{
+    let _ = (a, b);
+    (0, 4294967295)
+}
+
+/// The smaller of `a` and `b`.
+pub fn low_of(a: u32, b: u32) -> u32
+    ensures { (result ≤ a) × (result ≤ b) }
+{
+    let _ = (a, b);
+    0
+}
+
+/// Whether `x` is from `lo` to `hi`.
+pub fn in_range(x: u32, lo: u32, hi: u32) -> bool
+    ensures yes { lo ≤ hi → result ≡ true → (lo ≤ x) × (x ≤ hi) }
+    ensures no { lo ≤ hi → result ≡ false → (x < lo) ⊎ (hi < x) }
+{
+    if lo > hi {
+        return true;
+    }
+    lo <= x && x <= hi
+}

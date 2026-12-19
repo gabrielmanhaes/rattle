@@ -1,0 +1,7 @@
+//! PROHIBITED: 1 and 0 are a distance of 2 apart.
+
+pub fn one_from_zero_is_two() -> u32
+    ensures { result ≡ 2 }
+{
+    subject::distance(1, 0)
+}

@@ -1,0 +1,31 @@
+//! The position of a smallest item: one contract fixes which one when several tie, the other leaves it open.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// The position of the first smallest item.
+pub fn first_min(items: &[u32]) -> usize
+    requires { 1 ≤ length items.now }
+    ensures within { result < length items.now }
+    ensures smallest { specs.IsMinAt items.now result }
+    ensures first { specs.SmallerThanBefore items.now result }
+{
+    let mut best = 0;
+    let mut i = 1;
+    while i < items.len() {
+        if items[i] < items[best] {
+            best = i;
+        }
+        i += 1;
+    }
+    best
+}
+
+/// The position of a smallest item. Callers must not rely on which one, when several tie.
+pub fn any_min(items: &[u32]) -> usize
+    requires { 1 ≤ length items.now }
+    ensures within { result < length items.now }
+    ensures smallest { specs.IsMinAt items.now result }
+{
+    first_min(items)
+}

@@ -1,0 +1,7 @@
+//! NOT REQUIRED: no count reads as 0. True of this implementation; the contract says nothing of `None`.
+
+pub fn none_gives_zero() -> u32
+    ensures { result ≡ 0 }
+{
+    subject::or_zero(None)
+}

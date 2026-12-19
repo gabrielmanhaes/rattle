@@ -1,0 +1,19 @@
+//! REQUIRED: the contract implies these.
+
+ghost { from native.List use get_elem? as item_at };
+
+/// An empty buffer gives `None`.
+pub fn empty_gives_none(items: &mut [u32]) -> Option<u32>
+    requires { length items.old ≡ 0 }
+    ensures { result ≡ None }
+{
+    subject::take_first(items)
+}
+
+/// Of three items, the middle one is kept.
+pub fn middle_of_three_kept(items: &mut [u32]) -> Option<u32>
+    requires { length items.old ≡ 3 }
+    ensures { item_at items.new 1 ≡ item_at items.old 1 }
+{
+    subject::take_first(items)
+}

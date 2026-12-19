@@ -1,0 +1,12 @@
+//! NOT REQUIRED: when two items tie, `any_min` picks position 0. True of this implementation (it calls
+//! `first_min`), but another may pick 1.
+
+ghost { from native.List use get_elem? as item_at };
+
+pub fn any_first_of_two_ties(items: &[u32]) -> usize
+    requires { length items.now ≡ 2 }
+    requires { item_at items.now 0 ≡ item_at items.now 1 }
+    ensures { result ≡ 0 }
+{
+    subject::any_min(items)
+}

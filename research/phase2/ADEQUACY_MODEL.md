@@ -67,14 +67,19 @@ still be allowed by the contract.
 
 A **requirement** is a public function of a separate crate (the requirements crate) that calls the API and states,
 in its own `ensures`, what the developer needs: e.g. `first_match`, which calls `search::find` and ensures that no
-earlier item is the key. Its build is ordinary Rattle: it proves exactly when the API's contracts imply it. A
+earlier item is the key. Its build is ordinary Rattle. When its body is just the call, with its own arguments, it
+proves exactly when the API's contract implies it; a body that does more (drops the result, returns a constant) can
+prove its own `ensures`, and a `requires` that no input meets makes any `ensures` prove. (The first version of this
+model said "exactly when" without these conditions; a persona review found both cases reported REQUIRED.) A
 function in the requirements crate's module `accepted` declares instead that *any* result the named API function's
 contract allows is acceptable. Both live in git next to the spec, so decisions persist across replacements: when a
 replacement keeps the old contract (follows), every REQUIRED requirement still holds of it, by transitivity.
 
 | Classification | Evidence |
 |---|---|
-| REQUIRED | the requirement's build proves (Q7) |
+| REQUIRED | the requirement's build proves (Q7), its body is just the API call, and its `nocall` claim (no input meets its `requires`) was not proved |
+| HOLDS OF ITS OWN BODY | the build proves, but the body does more than the call: not a statement about the contract |
+| VACUOUS | its `nocall` claim proves |
 | PROHIBITED | the `never` claim proves (Q9) |
 | NOT REQUIRED | a Q5 alternative is verified, and the `breaks` claim for its result at x0 proves (Q8) |
 | NOT SHOWN, tells implementations apart | the `holds` claim proves for `f`'s own result at x0, the contract allows another result there (Q5, proved), and `holds` was not shown for that result. Strong evidence of a gap, but ¬R is not proved |

@@ -1,0 +1,7 @@
+//! NOT REQUIRED (true of this crate's body): in `[0, 1]` the nonzero item at position 1 is found.
+
+pub fn finds_second() -> Option<usize>
+    ensures { result ≡ Some 1 }
+{
+    subject::find_nonzero(&[0, 1])
+}

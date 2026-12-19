@@ -1,0 +1,9 @@
+//! The result (not the buffer) is FIXED: it is the old first item.
+
+ghost { from native.List use get_elem? as item_at };
+
+pub fn take_first_result(items: &mut [u32]) -> Option<u32>
+    ensures { result ≡ item_at items.old 0 }
+{
+    subject::take_first(items)
+}

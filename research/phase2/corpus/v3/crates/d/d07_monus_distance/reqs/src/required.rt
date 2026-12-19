@@ -1,0 +1,29 @@
+//! REQUIRED: the contracts imply these.
+
+/// A number is no distance from itself.
+pub fn same_is_zero(a: u32) -> u32
+    ensures { result ≡ 0 }
+{
+    subject::distance(a, a)
+}
+
+/// The distance is at most the larger of the two.
+pub fn at_most_larger(a: u32, b: u32) -> u32
+    ensures { result ≤ max a b }
+{
+    subject::distance(a, b)
+}
+
+/// 1 and 0 are a gap of 1 apart.
+pub fn gap_one_from_zero() -> u32
+    ensures { result ≡ 1 }
+{
+    subject::gap(1, 0)
+}
+
+/// Relational, two calls: the gap is the same either way round.
+pub fn gap_symmetric(a: u32, b: u32) -> (u32, u32)
+    ensures { result.0 ≡ result.1 }
+{
+    (subject::gap(a, b), subject::gap(b, a))
+}

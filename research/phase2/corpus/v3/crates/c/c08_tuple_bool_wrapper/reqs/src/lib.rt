@@ -1,0 +1,11 @@
+//! What callers of `min_max`, `low_of` and `in_range` need. Only `required` builds: each other module states a
+//! requirement that the contracts don't imply, and fails the build on its own.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod required;
+pub mod pair_is_exact;
+pub mod low_is_exact;
+pub mod empty_range_rejects;
+pub mod prohibited;

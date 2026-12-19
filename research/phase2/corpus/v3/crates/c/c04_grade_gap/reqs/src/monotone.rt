@@ -1,0 +1,8 @@
+//! NOT REQUIRED (relational, two calls; true of this crate's body): a higher score never gets a lower grade.
+
+pub fn monotone(low: u8, high: u8) -> (u8, u8)
+    requires { low ≤ high }
+    ensures { result.0 ≤ result.1 }
+{
+    (subject::grade(low), subject::grade(high))
+}

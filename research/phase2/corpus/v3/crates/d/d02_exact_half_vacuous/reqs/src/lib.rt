@@ -1,0 +1,10 @@
+//! What a caller of `exact_half` and `offset_in` needs. `required` and the three vacuous modules build; the others
+//! fail the build on their own.
+
+#![targets("x86_64-linux")]
+
+pub mod required;
+pub mod odd_input;
+pub mod no_caller;
+pub mod impossible_requires;
+pub mod prohibited;

@@ -1,0 +1,7 @@
+//! NOT REQUIRED (true of this crate's body): 55 fails.
+
+pub fn fifty_five_fails() -> u8
+    ensures { result ≡ 0 }
+{
+    subject::grade(55)
+}

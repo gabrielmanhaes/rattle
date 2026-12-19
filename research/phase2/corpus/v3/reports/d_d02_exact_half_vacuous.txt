@@ -1,0 +1,43 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: asking which requirements each contract implies
+adequacy: //build/adequacy_corpus/d/d02_exact_half_vacuous/crate:subject, requirements //build/adequacy_corpus/d/d02_exact_half_vacuous/reqs:reqs
+
+exact_half(x: u32) -> u32  (src/lib.rt:6)
+    ensures result + result ≡ x
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 2 of 5 inputs tried: 3 panicked or did not return (see Observed)
+  Other verified implementations: none of the 3 tried proved
+  Observed: this implementation did not return in 10 seconds at (1)
+  Observed: this implementation did not return in 10 seconds at (3)
+  Observed: this implementation did not return in 10 seconds at (4294967295)
+  Panics and ending: nothing rules out a panic or never returning (partial)
+  Verified implementations that fail where this one doesn't:
+    at (0): another verified implementation panics
+    at (0): another verified implementation never returns
+    at (2): another verified implementation panics
+    at (2): another verified implementation never returns
+  Requirement impossible_requires::half_of_negative: VACUOUS: no input meets its own requires (proved), so nothing is known of it
+  Requirement required::rounds_down: REQUIRED by the contracts that it calls (proved)
+
+offset_in(x: u32, lo: u32, hi: u32) -> u32  (src/lib.rt:17)
+    requires nonempty { specs.Below hi lo }
+    requires inside { (lo ≤ x) × (x < hi) }
+    ensures result + lo ≡ x
+  NO CALLER: no input meets the requires (proved)
+  Ran at 0 of 40 inputs tried: 40 not proved to meet the requires
+  Panics and ending: nothing to ask, no call meets the requires
+  Requirement no_caller::offset_below_end: VACUOUS: no input meets its own requires (proved), so nothing is known of it
+
+Requirements:
+  impossible_requires::half_of_negative: VACUOUS: no input meets its own requires (proved), so nothing is known of it
+  no_caller::offset_below_end: VACUOUS: no input meets its own requires (proved), so nothing is known of it
+  odd_input::half_of_three: HOLDS of its own body (proved), which does more than call one function with its own arguments: not asked whether the contracts alone imply it
+  prohibited::half_of_four_is_three: NOT SHOWN: the contracts that it calls didn't prove it, and no other implementation's result was tried against it
+  required::half_of_ten: HOLDS of its own body (proved), which does more than call one function with its own arguments: not asked whether the contracts alone imply it
+  required::rounds_down: REQUIRED by the contracts that it calls (proved)
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 61

@@ -1,0 +1,27 @@
+//! REQUIRED: the contract (and the type) imply these.
+
+ghost { from native.List use get_elem? as item_at };
+
+/// Clearing at least one item clears the first.
+pub fn clears_first(items: &mut [u32], n: usize)
+    requires { (n ≤ length items.old) × (1 ≤ n) }
+    ensures { item_at items.new 0 ≡ Some 0 }
+{
+    subject::clear_prefix(items, n)
+}
+
+/// The item two past the cleared ones is kept.
+pub fn keeps_two_past(items: &mut [u32], n: usize)
+    requires { n ≤ length items.old }
+    ensures { item_at items.new (n + 1) ≡ item_at items.old (n + 1) }
+{
+    subject::clear_prefix(items, n)
+}
+
+/// The buffer keeps its length (the contract doesn't say it; a `&mut [u32]` can't change length).
+pub fn keeps_length(items: &mut [u32], n: usize)
+    requires { n ≤ length items.old }
+    ensures { length items.new ≡ length items.old }
+{
+    subject::clear_prefix(items, n)
+}

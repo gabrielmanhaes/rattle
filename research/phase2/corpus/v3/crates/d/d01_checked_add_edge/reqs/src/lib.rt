@@ -1,0 +1,9 @@
+//! What a caller of `checked_add` needs. Only `required` builds: each other module states a requirement that the
+//! contract doesn't imply, and fails the build on its own.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod required;
+pub mod some_when_fits;
+pub mod wraps;

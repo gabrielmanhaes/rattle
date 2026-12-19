@@ -1,0 +1,7 @@
+//! VACUOUS: no implementation returns at 3, so this holds of every one, and so does its negation.
+
+pub fn half_of_three() -> u32
+    ensures { result ≡ 1 }
+{
+    subject::exact_half(3)
+}

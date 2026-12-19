@@ -1,0 +1,6 @@
+load("//bazel:rules.bzl", "rattle_library")
+
+# A witness, not a case: another verified implementation of c01's contract (word for word).
+rattle_library(
+    name = "subject",
+)

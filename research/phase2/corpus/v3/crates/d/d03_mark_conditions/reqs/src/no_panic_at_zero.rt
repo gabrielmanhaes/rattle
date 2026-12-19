@@ -1,0 +1,6 @@
+//! NOT REQUIRED: dividing by 0 doesn't panic. This implementation panics there.
+
+#[never_panics]
+pub fn no_panic_at_zero(a: u32) -> u32 {
+    subject::divide(a, 0)
+}

@@ -1,0 +1,44 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: asking which requirements each contract implies
+adequacy: //build/adequacy_corpus/d/d04_min_index_ties/crate:subject, requirements //build/adequacy_corpus/d/d04_min_index_ties/reqs:reqs
+
+first_min(items: &[u32]) -> usize  (src/lib.rt:7)
+    requires { 1 ≤ length items.now }
+    ensures result < length items.now
+    ensures specs.IsMinAt items.now result
+    ensures specs.SmallerThanBefore items.now result
+  Result: not shown to be fixed: the proof that two calls return the same failed, without values
+  Ran at 39 of 40 inputs tried: 1 not proved to meet the requires
+  Other verified implementations: none of the 58 tried proved
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+  Requirement first_picks_second::first_second_of_two_ties: PROHIBITED: the contracts that it calls imply that it never holds (proved)
+  Requirement last_of_ties::later_ones_larger: NOT SHOWN: the contracts that it calls didn't prove it, and no other implementation's result was tried against it
+  Requirement required::first_of_two_ties: REQUIRED by the contracts that it calls (proved)
+
+any_min(items: &[u32]) -> usize  (src/lib.rt:25)
+    requires { 1 ≤ length items.now }
+    ensures result < length items.now
+    ensures specs.IsMinAt items.now result
+  Ran at 39 of 40 inputs tried: 1 not proved to meet the requires
+  Result: OPEN: other verified implementations differ from this one; 13 of 58 tried were proved against this contract:
+    at ([0, 0]): this one gives 0; another gives 1
+    at ([1, 1]): this one gives 0; another gives 1
+    at ([2, 2]): this one gives 0; another gives 1
+    at ([0, 0, 0]): this one gives 0; another gives 1
+    and 9 more (--json lists all)
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+  Requirement any_picks_first::any_first_of_two_ties: NOT REQUIRED: a verified implementation breaks it: at ([0, 0]) it returns 1 (proved)
+  Requirement required::any_at_most_first: REQUIRED by the contracts that it calls (proved)
+
+Requirements:
+  any_picks_first::any_first_of_two_ties: NOT REQUIRED: a verified implementation breaks it: at ([0, 0]) it returns 1 (proved)
+  first_picks_second::first_second_of_two_ties: PROHIBITED: the contracts that it calls imply that it never holds (proved)
+  last_of_ties::later_ones_larger: NOT SHOWN: the contracts that it calls didn't prove it, and no other implementation's result was tried against it
+  required::any_at_most_first: REQUIRED by the contracts that it calls (proved)
+  required::first_of_two_ties: REQUIRED by the contracts that it calls (proved)
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 40

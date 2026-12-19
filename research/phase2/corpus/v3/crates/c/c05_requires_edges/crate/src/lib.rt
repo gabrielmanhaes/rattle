@@ -1,0 +1,33 @@
+//! Preconditions at the edges: one only the type range makes impossible, one contradictory over the items,
+//! and one met only by inputs longer than three items.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use get_elem? as item_at };
+
+/// Meant for a byte that overflowed. No `u8` is 256 or more, so no caller can meet the `requires`.
+pub fn overflowed(x: u8) -> u8
+    requires { 256 ≤ x }
+    ensures { result ≡ 0 }
+{
+    x
+}
+
+/// The drop from the first item to the second, in a sorted list where the second is smaller: no such list.
+pub fn drop_front(items: &[u32]) -> u32
+    requires { 2 ≤ length items.now }
+    requires { specs.IsSorted items.now }
+    requires { (x y : ℕ) → item_at items.now 0 ≡ Some x → item_at items.now 1 ≡ Some y → y < x }
+    ensures { result ≡ 7 }
+{
+    items[0] - items[1]
+}
+
+/// The sum of a four-byte header.
+pub fn header_sum(bytes: &[u8]) -> u32
+    requires { length bytes.now ≡ 4 }
+    ensures { specs.IsSum4 bytes.now result }
+{
+    bytes[0] as u32 + bytes[1] as u32 + bytes[2] as u32 + bytes[3] as u32
+}

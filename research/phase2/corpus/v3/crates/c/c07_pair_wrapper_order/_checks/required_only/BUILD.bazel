@@ -1,0 +1,7 @@
+load("//bazel:rules.bzl", "rattle_library")
+
+# A check, not a case: `reqs` with only `required`; builds, so each requirement in it is REQUIRED.
+rattle_library(
+    name = "reqs",
+    deps = ["//build/adequacy_corpus/c/c07_pair_wrapper_order/crate:subject"],
+)

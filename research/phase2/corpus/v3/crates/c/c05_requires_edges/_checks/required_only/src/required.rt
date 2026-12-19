@@ -1,0 +1,8 @@
+//! REQUIRED: the contract implies this.
+
+/// The header `[1, 2, 3, 4]` sums to 10.
+pub fn sums_ten() -> u32
+    ensures { result ≡ 10 }
+{
+    subject::header_sum(&[1, 2, 3, 4])
+}

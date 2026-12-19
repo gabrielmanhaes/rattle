@@ -1,0 +1,18 @@
+//! Witness for d05: the same contract, word for word; it returns 0 for counts from 256 to 65535.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// `x` as a byte, or 255 if it is larger.
+pub fn to_byte(x: u32) -> u8
+    ensures fits { x ≤ 255 → result ≡ x }
+    ensures saturates { 65535 < x → result ≡ 255 }
+{
+    if x > 65535 {
+        255
+    } else if x > 255 {
+        0
+    } else {
+        x as u8
+    }
+}

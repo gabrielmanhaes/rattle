@@ -1,0 +1,11 @@
+//! PROHIBITED: when two items tie, `first_min` picks position 1.
+
+ghost { from native.List use get_elem? as item_at };
+
+pub fn first_second_of_two_ties(items: &[u32]) -> usize
+    requires { length items.now ≡ 2 }
+    requires { item_at items.now 0 ≡ item_at items.now 1 }
+    ensures { result ≡ 1 }
+{
+    subject::first_min(items)
+}

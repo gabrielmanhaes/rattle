@@ -1,0 +1,24 @@
+//! Witness for d02: the same contracts, word for word; `exact_half` panics at odd numbers instead of looping.
+
+#![targets("x86_64-linux")]
+
+/// Exactly half of `x`. An odd number has no exact half: there it never returns.
+#[partial]
+pub fn exact_half(x: u32) -> u32
+    ensures { result + result ≡ x }
+{
+    if x % 2 == 1 {
+        panic!("odd")
+    }
+    x / 2
+}
+
+/// How far `x` is into the window from `lo` (included) to `hi` (excluded), which must not be empty.
+#[total]
+pub fn offset_in(x: u32, lo: u32, hi: u32) -> u32
+    requires nonempty { specs.Below hi lo }
+    requires inside { (lo ≤ x) × (x < hi) }
+    ensures { result + lo ≡ x }
+{
+    x - lo
+}
