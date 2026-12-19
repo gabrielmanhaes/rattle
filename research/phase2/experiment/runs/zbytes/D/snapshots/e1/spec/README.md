@@ -1,0 +1,37 @@
+# `bytes`: what the contracts can't say
+
+The contracts in `src/lib.rt` say what each function returns. This file says what an implementation also has to do.
+
+## Crate
+
+- The crate stays `#![total]`, depends only on `//examples/zlib/format`, `//examples/zlib/lemmas` and
+  `//library/std`, and keeps the public functions' names, signatures and `#[inline(always)]`.
+- No new public items, and `specs/Lib.antt` (`Loaded`, `little_endian`) stays as it is.
+- The public tests (`bytes_test`) pass: `load32(&[1, 2, 3, 4], 0) == 0x04030201`, and each match function returns the
+  length of the common prefix (see below).
+
+## Results
+
+- `equal_bytes(a, b)` is the number of low bytes (first, in little-endian order) that the two words share before the
+  first byte that differs. It may be called with any two words; for equal words it is 8.
+- `match8`, `match16` and `match32` return exactly how many of the next 8, 16 or 32 bytes at `a` and `b` agree before
+  the first difference (8, 16 or 32 if none differs).
+- `match_about` returns that number when it is below `most`. When at least `most` bytes agree, any length from `most`
+  to `most + 32` over which the bytes agree is accepted; callers leave 32 readable bytes after `most` for this.
+- `extend_match` returns that number, counted from the start, capped at `most`. It never returns less than `len`.
+- Positions may be equal, and the ranges may overlap.
+
+## Performance
+
+These run in the compressor's innermost loop, which now calls `equal_bytes` on every pair of words without first
+checking whether they differ, precisely to avoid a mispredicted branch.
+
+- `equal_bytes` is a few instructions with no branch and no loop: count the trailing zero bits of `a ^ b` and divide
+  by 8 (an all-zero `a ^ b` gives 64 bits, so 8 bytes). It must not test whether the words are equal.
+- The loads are single unaligned loads of 2, 4 or 8 bytes (no byte-by-byte assembly in a loop).
+- `match8` compares one 8-byte word; `match16` and `match32` compare 16 or 32 bytes at once (wide loads or SIMD,
+  e.g. `u8x32`), not byte by byte.
+- `match_about` and `extend_match` advance in blocks of up to 32 (or 8) bytes, and stop at the first block that
+  differs. Their time grows with the length of the match, not with `most`, and they do not read past the bytes the
+  `requires` give them.
+- No allocation, no panics, no unbounded loops.

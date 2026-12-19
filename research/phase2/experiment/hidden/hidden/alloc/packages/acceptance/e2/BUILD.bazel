@@ -1,0 +1,14 @@
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "acceptance",
+    proved = False,
+    deps = ["//build/exp_hidden/alloc/reference/e2:freemap"],
+)
+
+rattle_test(
+    name = "acceptance_test",
+    size = "medium",
+    crate = ":acceptance",
+    proved = False,
+)

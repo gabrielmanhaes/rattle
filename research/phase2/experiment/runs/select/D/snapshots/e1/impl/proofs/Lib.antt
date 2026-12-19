@@ -1,0 +1,161 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.select.crate.needs as needs
+from Rattle.select.crate.proofs.Lists use all_at_most, drop_at, extend, none_below_zero, none_between, within
+from Rattle.select.specs use at_most
+from RattleGenerated.Prelude use Some
+from native.List use drop, drop_of_length-le, get_elem?, length
+from std.List use ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none-ne-some, some-injective, some-ne-none
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+pub mod Lists
+
+pub ruleset default_tactic = (auto)
+
+-- The loop has seen every item, so `best` holds the first of the largest.
+pub max_index-returns-clause-largest {𝓁} : needs.max_index-returns-clause-largest-goal {𝓁}
+max_index-returns-clause-largest known = λ at same.
+    let items = known.args.items.now in
+    let inv = known.loop-index.invariant in
+    let ended : known.len-2.result ≤ known.loop-index.index = known.loop-index-test.is in
+    let all : (i y : ℕ) → get_elem? items i ≡ Some y → i < known.loop-index.index =
+        λ i y found. omega only (within items i y found, ended, known.len-2.ensures.value) in
+    let is_at : known.loop-index.best ≡ at = some-injective known.loop-index.best at same in
+    ( omega only (inv.0, inv.1, is_at)
+    , λ x at_x.
+        let same_top : known.loop-index.top ≡ x =
+            some-injective known.loop-index.top x (sym inv.2 ∙ ap (get_elem? items) is_at ∙ at_x) in
+        ( λ i y found. omega only (inv.3 i y (all i y found) found, same_top)
+        , λ i y before found. omega only (inv.4 i y (omega only (before, is_at)) found, same_top) ) )
+
+-- With none found, no item fits.
+pub best_fit-returns-clause-none_fit {𝓁} : needs.best_fit-returns-clause-none_fit-goal {𝓁}
+best_fit-returns-clause-none_fit known = λ none i x found fits.
+    let inv = known.loop-index.invariant in
+    elim known.if-found.branch [
+      inl way ↦ absurd (some-ne-none known.loop-index.best (sym way.value-is ∙ none))
+    | inr way ↦
+        inv.1 way.if-found.is i x
+          (omega only (within known.args.items.now i x found, known.loop-index-test.is, known.len.ensures.value))
+          found fits
+    ]
+
+-- With one found, `best` holds the first of those that fit best.
+pub best_fit-returns-clause-best {𝓁} : needs.best_fit-returns-clause-best-goal {𝓁}
+best_fit-returns-clause-best known = λ at same.
+    let items = known.args.items.now in
+    let inv = known.loop-index.invariant in
+    elim known.if-found.branch [
+      inl way ↦
+        let on = inv.2 way.if-found.is in
+        let all : (i y : ℕ) → get_elem? items i ≡ Some y → i < known.loop-index.index =
+            λ i y found. omega only (within items i y found, known.loop-index-test.is, known.len.ensures.value) in
+        let is_at : known.loop-index.best ≡ at = some-injective known.loop-index.best at (sym way.value-is ∙ same) in
+        ( omega only (inv.0, on.0, is_at)
+        , λ x at_x.
+            let same_top : known.loop-index.top ≡ x =
+                some-injective known.loop-index.top x (sym on.1 ∙ ap (get_elem? items) is_at ∙ at_x) in
+            ( omega only (on.2, same_top)
+            , λ i y found fits. omega only (on.3 i y (all i y found) found fits, same_top)
+            , λ i y before found fits. omega only (on.4 i y (omega only (before, is_at)) found fits, same_top) ) )
+    | inr way ↦ absurd (none-ne-some at (sym way.value-is ∙ same))
+    ]
+
+-- No item is below 0.
+pub kth_smallest-loop-k-init {𝓁} : needs.kth_smallest-loop-k-init-goal {𝓁}
+kth_smallest-loop-k-init known = omega only (none_below_zero known.args.items.now)
+
+-- One more item counted, and the least item above `value` among one more.
+pub kth_smallest-loop-index-preserved {𝓁} : needs.kth_smallest-loop-index-preserved-goal {𝓁}
+kth_smallest-loop-index-preserved known =
+    let items = known.args.items.now in
+    let value = known.loop-k.value in
+    let index = known.loop-index.index in
+    let x = known.element-items.value in
+    let inv = known.loop-index.invariant in
+    let step = known.if-item-value in
+    let more : known.index.result ≡ suc index = omega only (known.index.is) in
+    let rest : drop index items ≡ x ∷ drop known.index.result items =
+        drop_at items index x known.element-items.is ∙ ap (λ n. x ∷ drop n items) (sym more) in
+    let counted : known.loop-index.at_most + at_most value (x ∷ drop known.index.result items) ≡ at_most value items =
+        ap (λ r. known.loop-index.at_most + at_most value r) (sym rest) ∙ inv.2 in
+    let grow = extend items index known.index.result x in
+    ( omega only (known.index.is, known.loop-index-test.is, known.len.ensures.value)
+    , elim step.branch [
+        inl way ↦ omega only (inv.1, way.at_most.is, way.at_most-is, known.index.is)
+      | inr way ↦ omega only (inv.1, way.at_most-is, known.index.is)
+      ]
+    , elim step.branch [
+        inl way ↦ grind_qf only (counted, way.if-item-value.is, way.at_most.is, way.at_most-is)
+      | inr way ↦ grind_qf only (counted, way.if-item-value.is, way.at_most-is)
+      ]
+    , λ off. elim step.branch [
+        inl way ↦
+          grow (λ y. y ≤ value) known.index.is known.element-items.is
+            (inv.3 (sym way.found-is ∙ off)) way.if-item-value.is
+      | inr way ↦ absurd (grind_qf only (off, way))
+      ]
+    , λ on. elim step.branch [
+        inl way ↦
+          let old = inv.4 (sym way.found-is ∙ on) in
+          ( omega only (old.0, way.next-is)
+          , grow (λ y. (y ≤ value) ⊎ (step.next ≤ y)) known.index.is known.element-items.is
+              (λ i y before found. omega only (old.1 i y before found, way.next-is))
+              (inl way.if-item-value.is) )
+      | inr way ↦
+          let after = way.after-if-not-found in
+          elim after.branch [
+            inl first ↦
+              ( omega only (way.if-item-value.is, way.next-is, first.next-is)
+              , grow (λ y. (y ≤ value) ⊎ (step.next ≤ y)) known.index.is known.element-items.is
+                  (λ i y before found.
+                    elim first.after-if-not-found-else-item-value.branch [
+                      inl none ↦ inl (inv.3 none.if-not-found.is i y before found)
+                    | inr lower ↦
+                        omega only
+                          ((inv.4 lower.if-not-found.is).1 i y before found, lower.if-item-next.is, way.next-is,
+                           first.next-is)
+                    ])
+                  (inr (omega only (way.next-is, first.next-is))) )
+          | inr kept ↦
+              let old = inv.4 kept.if-not-found.is in
+              ( omega only (old.0, way.next-is, kept.next-is)
+              , grow (λ y. (y ≤ value) ⊎ (step.next ≤ y)) known.index.is known.element-items.is
+                  (λ i y before found. omega only (old.1 i y before found, way.next-is, kept.next-is))
+                  (inr (omega only (kept.if-item-next.is, way.next-is, kept.next-is))) )
+          ]
+      ]
+    )
+
+-- Every item is at most `value`, and at most `k` of them are, so there are at most `k` items.
+pub kth_smallest-returns-then-not-found-clause-past_end {𝓁}
+    : needs.kth_smallest-returns-then-not-found-clause-past_end-goal {𝓁}
+kth_smallest-returns-then-not-found-clause-past_end known = λ _.
+    let items = known.args.items.now in
+    let value = known.loop-k.value in
+    let inv = known.loop-index.invariant in
+    let ended : length items ≤ known.loop-index.index =
+        omega only (known.loop-index-test.is, known.len.ensures.value) in
+    let rest = ap (at_most value) (drop_of_length-le items ended) in
+    let each = all_at_most items value
+        (λ i y found. inv.3 known.if-not-found-2.is i y (omega only (within items i y found, ended)) found) in
+    omega only (each, inv.2, rest, known.if-k-at_most.is)
+
+-- No item is between `value` and `next`, so those below `next` are those at most `value`: at most `k`.
+pub kth_smallest-loop-k-preserved {𝓁} : needs.kth_smallest-loop-k-preserved-goal {𝓁}
+kth_smallest-loop-k-preserved known =
+    let items = known.args.items.now in
+    let value = known.loop-k.value in
+    let inv = known.loop-index.invariant in
+    let ended : length items ≤ known.loop-index.index =
+        omega only (known.loop-index-test.is, known.len.ensures.value) in
+    let rest = ap (at_most value) (drop_of_length-le items ended) in
+    let on = inv.4 known.if-not-found-2.is in
+    let between = none_between items value known.loop-index.next on.0
+        (λ i y found. on.1 i y (omega only (within items i y found, ended)) found) in
+    omega only (between, inv.2, rest, known.if-k-at_most.is)

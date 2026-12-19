@@ -1,0 +1,79 @@
+//! Reading unsigned decimal numbers from the fields of a text protocol.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// The number that `text` spells in ASCII decimal digits, or `None` if it isn't one.
+/// Spaces (byte 32 only) before and after the digits are ignored: `b"  42 "` gives `Some(42)`.
+/// Spaces between digits are not: `b"4 2"` gives `None`.
+/// A `text` that is empty or only spaces is not a number: it gives `None`.
+pub fn parse_u32(text: &[u8]) -> Option<u32>
+    ensures reads {
+        0 < length (specs.trimmed text.now) → specs.AreDigits (specs.trimmed text.now)
+          → specs.value (specs.trimmed text.now) < 4294967296
+          → result ≡ Some (specs.value (specs.trimmed text.now))
+    }
+    ensures rejects { ¬ specs.AreDigits (specs.trimmed text.now) → result ≡ None }
+    ensures rejects_empty { length (specs.trimmed text.now) ≡ 0 → result ≡ None }
+{
+    let len = text.len();
+    // Leading spaces, then digits, then only trailing spaces.
+    let mut start = 0;
+    while start < len && text[start] == b' ' {
+        start += 1;
+    }
+    prove! { specs.trimmed text.now ≡ specs.drop_trailing (drop start text.now) };
+    let (value, after) = read_digits(text, start)?;
+    let mut end = after;
+    while end < len && text[end] == b' ' {
+        end += 1;
+    }
+    prove! { specs.all_spaces (drop after text.now) ≡ leb len end };
+    if after == start || end < len {
+        return None;
+    }
+    Some(value)
+}
+
+/// The number that the ASCII digits at the start of `text` spell. `used[0]` gets how many there are.
+pub fn parse_prefix(text: &[u8], used: &mut [usize]) -> Option<u32>
+    requires { length used.old ≡ 1 }
+    ensures reads {
+        specs.StartsWithDigit text.now → specs.lead_value text.now < 4294967296
+          → (result ≡ Some (specs.lead_value text.now)) × (used.new ≡ [ specs.lead_count text.now ])
+    }
+    ensures rejects { ¬ specs.StartsWithDigit text.now → result ≡ None }
+{
+    let (value, after) = read_digits(text, 0)?;
+    if after == 0 {
+        return None;
+    }
+    used[0] = after;
+    Some(value)
+}
+
+/// Reads the ASCII digits of `text` from `start` on. Gives the number that they spell and the index after them, or
+/// `None` if that number doesn't fit in a `u32`.
+fn read_digits(text: &[u8], start: usize) -> Option<(u32, usize)>
+    ensures read {
+        (value after : ℕ) → result ≡ Some (value, after)
+          → (value ≡ specs.lead_value (drop start text.now))
+            × (after ≡ start + specs.lead_count (drop start text.now))
+    }
+    ensures too_large { result ≡ None → 4294967296 ≤ specs.lead_value (drop start text.now) }
+{
+    let len = text.len();
+    let mut index = start;
+    let mut value: u32 = 0;
+    while index < len && b'0' <= text[index] && text[index] <= b'9' {
+        let digit = (text[index] - b'0') as u32;
+        // `value * 10 + digit` would pass `u32::MAX`, 4294967295.
+        if value > 429_496_729 || (value == 429_496_729 && digit > 5) {
+            return None;
+        }
+        value = value * 10 + digit;
+        index += 1;
+    }
+    Some((value, index))
+}

@@ -1,0 +1,25 @@
+a_a01_deterministic done
+a_a02_any_max_index done
+a_a03_sort_sorted_only done
+a_a04_vacuous done
+a_a05_partial_impossible done
+a_a06_overconstrained done
+a_a07_wrong_average done
+a_a08_mut_unconstrained done
+a_a09_partial_panics done
+a_a10_helper_spec done
+a_a11_unsupported done
+a_a12_requirements done
+b_01_parse_digit done
+b_02_abs_diff done
+b_03_clamp done
+b_04_find_first done
+b_05_find_any done
+b_06_saturating_add done
+b_07_bump_frame_gap done
+b_08_no_caller_window done
+b_09_no_result_spin done
+b_10_fetch_increment done
+b_11_struct_counter done
+b_12_percent_reqs done
+finished

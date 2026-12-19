@@ -1,0 +1,18 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+mod Counts
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.select.crate.needs use kth_smallest-loop-lo-init-goal
+from Rattle.select.crate.proofs.Counts use all_at_most, below_next, below_zero
+
+pub ruleset default_tactic = (auto, at_bound, below_zero, below_next)
+
+-- Every item is at most the largest, so more than `k` are.
+pub kth_smallest-loop-lo-init {𝓁} : kth_smallest-loop-lo-init-goal {𝓁}
+kth_smallest-loop-lo-init known =
+    let largest = known.max_index.ensures.largest known.in-Some.field-0 known.in-Some.is in
+    let all = largest.1 known.element-items.value known.element-items.is in
+    grind only (all_at_most known.element-items.value known.args.items.now all,
+        below_zero known.args.items.now, known.if-k-len.is, known.len.ensures.value)

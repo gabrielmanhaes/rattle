@@ -1,0 +1,26 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.reqs.crate.needs use merge_writes_everything-returns-goal
+from Rattle.merge.specs use Sorted
+from native.Nat use le_refl
+from native.List use Perm-length-eq, length-append, take_of_length-le
+from std.List use Perm
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+from RattleGenerated.Prelude use length, take, ◌+◌, ◌++◌, ◌≤◌
+
+pub ruleset default_tactic = (auto)
+
+pub merge_writes_everything-returns {𝓁} : merge_writes_everything-returns-goal {𝓁}
+merge_writes_everything-returns known =
+  let e = known.merge.ensures in
+  let m = e.merged.0 in
+  let whole : known.merge.result ≡ length known.args.a.now + length known.args.b.now = grind_qf in
+  let r = known.merge.result in
+  let ab = known.args.a.now ++ known.args.b.now in
+  let p = e.merged.1.1 in
+  let full : length m ≡ r = Perm-length-eq p ∙ length-append known.args.a.now known.args.b.now ∙ sym whole in
+  let front : take r known.args.out.new ≡ m =
+      ap (take r) known.end-out ∙ e.merged.2 ∙ take_of_length-le m (subst (λ k. k ≤ r) (sym full) (le_refl r)) in
+  (whole, subst (λ o. Sorted (take r o)) (sym known.end-out) e.sorted, subst (λ l. Perm l ab) (sym front) p)

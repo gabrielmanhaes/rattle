@@ -1,0 +1,64 @@
+//! Run-length encoding of bytes.
+//!
+//! An encoding is a sequence of pairs `count, byte`, each standing for `count` copies of `byte`. A well-formed
+//! encoding (`specs.IsValid`) has an even length and no pair whose count is 0; `encode` writes only those, and
+//! `decode` rejects anything else as corrupt.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// Encodes `input` into the front of `out`, and returns how many bytes it wrote, or `None` if `out` is too short.
+/// What it writes is a well-formed encoding (even length, every count at least 1), so `decode` accepts it.
+pub fn encode(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures decodes { (n : ℕ) → result ≡ Some n → (n ≤ length out.new) × (specs.Expand (take n out.new) ≡ input.now) }
+    ensures valid { (n : ℕ) → result ≡ Some n → specs.IsValid (take n out.new) ≡ true }
+    ensures fits { 2 * length input.now ≤ length out.old → ¬ (result ≡ None) }
+{
+    let mut i: usize = 0;
+    let mut n: usize = 0;
+    'pairs: while i < input.len() {
+        let byte = input[i];
+        let mut count: usize = 1;
+        'run: while count < 255 && count < input.len() - i && input[i + count] == byte {
+            count += 1;
+        }
+        if out.len() - n < 2 {
+            return None;
+        }
+        out[n] = count as u8;
+        out[n + 1] = byte;
+        n += 2;
+        i += count;
+    }
+    Some(n)
+}
+
+/// Decodes `input` into the front of `out`, and returns how many bytes it wrote, or `None` if `out` is too short.
+/// Returns `None` for corrupt input: an odd length, or any pair whose count is 0. What `out` holds after a `None` is
+/// unspecified.
+pub fn decode(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures decodes { (n : ℕ) → result ≡ Some n → (n ≤ length out.new) × (take n out.new ≡ specs.Expand input.now) }
+    ensures rejects { specs.IsValid input.now ≡ false → result ≡ None }
+    ensures fits { specs.IsValid input.now ≡ true → length (specs.Expand input.now) ≤ length out.old → ¬ (result ≡ None) }
+{
+    let mut i: usize = 0;
+    let mut n: usize = 0;
+    'pairs: while i < input.len() {
+        if input.len() - i < 2 {
+            return None;
+        }
+        let count = input[i] as usize;
+        let byte = input[i + 1];
+        if count == 0 || count > out.len() - n {
+            return None;
+        }
+        let end = n + count;
+        'copies: while n < end {
+            out[n] = byte;
+            n += 1;
+        }
+        i += 2;
+    }
+    Some(n)
+}

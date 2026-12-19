@@ -1,0 +1,241 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_copies
+use Rattle.rle.crate.needs as needs
+from Rattle.rle.crate.proofs.Laws use
+    closed_full, closed_other, expand_encode, expand_pair_length, extended, filled, pair_at,
+    pair_split, split_at, two_written, valid_encode, valid_even
+from Rattle.rle.specs use Encode, EncodeRun, Expand, IsValid
+from native.Bool use ltb
+from native.List use drop, drop_of_length-le, get_or, length, lengths, replicate, set, take
+from std.Bool use false, false≢true, true, ◌&&◌
+from std.Logic use inl, inr
+from std.List use [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub mod Laws
+
+pub ruleset default_tactic = (auto)
+
+-- ---- run
+
+pub run-same-preserved {𝓁} : needs.run-same-preserved-goal {𝓁}
+run-same-preserved known =
+    let input = known.args.input.now in
+    let at = known.args.at in
+    let count = known.same.count in
+    let inv = known.same.invariant in
+    let split = split_at input (at + count) known.element-input.value known.element-input.is in
+    let more =
+        extended known.args.byte count known.element-input.value (drop (at + count + 1) input)
+          known.if-input-byte.is known.if-count-lt255.is in
+    let was = inv.3 in
+    (omega, omega, omega, grind_qf only (was, split, more, known.count.is))
+
+pub run-returns-clause-pair {𝓁} : needs.run-returns-clause-pair-goal {𝓁}
+run-returns-clause-pair known =
+    let input = known.args.input.now in
+    let at = known.args.at in
+    let count = known.same.count in
+    let byte = known.args.byte in
+    let ends : EncodeRun byte count (drop (at + count) input) ≡ count ∷ byte ∷ Encode (drop (at + count) input) =
+        elim known.not-then-count-lt255.branch [
+          | inl way ↦ closed_full byte count (drop (at + count) input) way.if-count-lt255.is
+          | inr later ↦ elim later [
+              | inl way ↦
+                  let past : length input ≤ at + count = omega in
+                  rw (drop_of_length-le input {i = at + count} past) refl
+              | inr way ↦
+                  let split = split_at input (at + count) way.element-input.value way.element-input.is in
+                  rw split
+                    (closed_other byte count way.element-input.value (drop (at + count + 1) input)
+                      way.if-input-byte.is)
+            ]
+        ] in
+    known.same.invariant.3 ∙ ends
+
+-- ---- encode
+
+pub encode-run-count-requires {𝓁} : needs.encode-run-count-requires-goal {𝓁}
+encode-run-count-requires known =
+    split_at known.args.input.now known.pairs.at known.element-input.value known.element-input.is
+
+pub encode-pairs-preserved {𝓁} : needs.encode-pairs-preserved-goal {𝓁}
+encode-pairs-preserved known =
+    let input = known.args.input.now in
+    let inv = known.pairs.invariant in
+    let out = known.pairs.out in
+    let w = known.pairs.written in
+    let at = known.pairs.at in
+    let c = known.run-count.result in
+    let b = known.element-input.value in
+    let within = known.run-count.ensures.within in
+    let before_at = inv.0 in
+    let before_written = inv.1 in
+    let room = inv.2 in
+    let fits : w + 2 ≤ length out = omega in
+    let two = two_written out w c b fits in
+    let rest = Encode (drop (at + c) input) in
+    let whole : take (w + 2) (set (set out w c) (w + 1) b) ++ rest ≡ Encode input =
+        ap (λ l. l ++ rest) two
+        ∙ append_assoc (take w out) (c ∷ b ∷ []) rest
+        ∙ ap (λ r. take w out ++ r) (sym known.run-count.ensures.pair)
+        ∙ inv.3 in
+    rw (known.written.is, known.at.is) (omega, omega, omega lengths, whole)
+
+encoded {𝓁} : (known : needs.encode-at-returns-clause-decodes {𝓁})
+    → take known.pairs.written known.args.out.new ≡ Encode known.args.input.now
+encoded known =
+    let input = known.args.input.now in
+    let out = known.pairs.out in
+    let w = known.pairs.written in
+    let inv = known.pairs.invariant in
+    let past : length input ≤ known.pairs.at = omega in
+    let dropped : drop known.pairs.at input ≡ [] = drop_of_length-le input past in
+    rw known.end-out (sym (append-nil (take w out)) ∙ ap (λ r. take w out ++ Encode r) (sym dropped) ∙ inv.3)
+
+pub encode-returns-clause-decodes {𝓁} : needs.encode-returns-clause-decodes-goal {𝓁}
+encode-returns-clause-decodes known n e =
+    let same : known.pairs.written ≡ n = grind_qf only e in
+    let room = known.pairs.invariant.2 in
+    rw (← same) (omega, ap Expand (encoded known) ∙ expand_encode known.args.input.now)
+
+pub encode-returns-clause-canonical {𝓁} : needs.encode-returns-clause-canonical-goal {𝓁}
+encode-returns-clause-canonical known n e =
+    let same : known.pairs.written ≡ n = grind_qf only e in
+    rw (← same) (encoded known)
+
+pub encode-returns-clause-valid {𝓁} : needs.encode-returns-clause-valid-goal {𝓁}
+encode-returns-clause-valid known n e =
+    let same : known.pairs.written ≡ n = grind_qf only e in
+    rw (← same) (ap IsValid (encoded known) ∙ valid_encode known.args.input.now)
+
+-- ---- decode: the check
+
+pub decode-returns-then-len-ne0-clause-fits {𝓁} : needs.decode-returns-then-len-ne0-clause-fits-goal {𝓁}
+decode-returns-then-len-ne0-clause-fits known valid _ _ =
+    let even = valid_even known.args.input.now valid in
+    omega
+
+pub decode-returns-then-count-eq0-clause-fits {𝓁} : needs.decode-returns-then-count-eq0-clause-fits-goal {𝓁}
+decode-returns-then-count-eq0-clause-fits known valid _ _ =
+    let input = known.args.input.now in
+    let at = known.check.at in
+    let inv = known.check.invariant in
+    let even = inv.1 in
+    let v = known.element-input.value in
+    let inside : at + 1 < length input = omega in
+    let split = pair_at input at v inside known.element-input.is in
+    let zero : v ≡ 0 = omega in
+    let bad : IsValid input ≡ false =
+        sym inv.3 ∙ ap IsValid split
+        ∙ ap (λ k. IsValid (k ∷ get_or input (at + 1) 0 ∷ drop (at + 2) input)) zero in
+    false≢true (sym bad ∙ valid)
+
+pub decode-returns-then-total-room-clause-fits {𝓁} : needs.decode-returns-then-total-room-clause-fits-goal {𝓁}
+decode-returns-then-total-room-clause-fits known _ fits _ =
+    let input = known.args.input.now in
+    let at = known.check.at in
+    let inv = known.check.invariant in
+    let even = inv.1 in
+    let counted = inv.4 in
+    let v = known.element-input.value in
+    let inside : at + 1 < length input = omega in
+    let split = pair_at input at v inside known.element-input.is in
+    let longer = expand_pair_length input at v (get_or input (at + 1) 0) split in
+    omega
+
+pub decode-check-preserved {𝓁} : needs.decode-check-preserved-goal {𝓁}
+decode-check-preserved known =
+    let input = known.args.input.now in
+    let at = known.check.at in
+    let inv = known.check.invariant in
+    let even = inv.1 in
+    let counted = inv.4 in
+    let v = known.element-input.value in
+    let r = drop (at + 2) input in
+    let inside : at + 1 < length input = omega in
+    let split = pair_at input at v inside known.element-input.is in
+    let longer = expand_pair_length input at v (get_or input (at + 1) 0) split in
+    let counts : ltb 0 v ≡ true = grind_qf only (known.if-count-eq0.is, known.count.is) in
+    let keep : IsValid (drop at input) ≡ IsValid r = ap IsValid split ∙ ap (λ t. t && IsValid r) counts in
+    rw known.at.is (omega, omega, omega, sym keep ∙ inv.3, omega)
+
+-- ---- decode: the writes
+
+pub decode-write-init {𝓁} : needs.decode-write-init-goal {𝓁}
+decode-write-init known =
+    let input = known.args.input.now in
+    let inv = known.check.invariant in
+    let room = inv.2 in
+    let counted = inv.4 in
+    let past : length input ≤ known.check.at = omega in
+    let dropped : drop known.check.at input ≡ [] = drop_of_length-le input past in
+    let none_left : length (Expand (drop known.check.at input)) ≡ 0 = ap (λ l. length (Expand l)) dropped in
+    (omega, refl, omega, sym inv.3 ∙ ap IsValid dropped, omega, refl)
+
+pub decode-index-requires {𝓁} : needs.decode-index-requires-goal {𝓁}
+decode-index-requires known =
+    let input = known.args.input.now in
+    let pos = known.write.pos in
+    let inv = known.write.invariant in
+    let even = inv.1 in
+    let whole_even = inv.2 in
+    let room = inv.4 in
+    let v = known.element-input.value in
+    let inside : pos + 1 < length input = omega in
+    let split = pair_at input pos v inside known.element-input.is in
+    let longer = expand_pair_length input pos v (get_or input (pos + 1) 0) split in
+    (omega, omega)
+
+pub decode-write-preserved {𝓁} : needs.decode-write-preserved-goal {𝓁}
+decode-write-preserved known =
+    let input = known.args.input.now in
+    let pos = known.write.pos in
+    let w = known.write.written in
+    let e = known.end.result in
+    let out = known.write.out in
+    let inv = known.write.invariant in
+    let even = inv.1 in
+    let whole_even = inv.2 in
+    let room = inv.4 in
+    let v = known.element-input.value in
+    let b = known.element-input-2.value in
+    let r = drop (pos + 2) input in
+    let inside : pos + 1 < length input = omega in
+    let split = pair_split input pos v b known.element-input.is known.element-input-2.is in
+    let longer = expand_pair_length input pos v b split in
+    let fits : e ≤ length out = omega in
+    let lends = known.index.ensures.value in
+    let part = known.index.result in
+    let copies : part.new ≡ replicate (length part.old) b = equal_copies _ _ known.fill.ensures.value in
+    let count : length part.old ≡ e - w = rw lends.0 (omega lengths) in
+    let wrote = filled out part.new w e b omega fits (copies ∙ ap (λ k. replicate k b) count) in
+    let front : take e known.borrow-index.new ≡ take w out ++ replicate (e - w) b =
+        ap (take e) lends.1 ∙ wrote in
+    let ran : e - w ≡ v = omega in
+    let whole : take e known.borrow-index.new ++ Expand r ≡ Expand input =
+        ap (λ l. l ++ Expand r) front
+        ∙ append_assoc (take w out) (replicate (e - w) b) (Expand r)
+        ∙ ap (λ k. take w out ++ (replicate k b ++ Expand r)) ran
+        ∙ ap (λ l. take w out ++ l) (sym (ap Expand split))
+        ∙ inv.5 in
+    rw known.pos.is (omega, omega, whole_even, inv.3, omega, whole)
+
+pub decode-returns-clause-decodes {𝓁} : needs.decode-returns-clause-decodes-goal {𝓁}
+decode-returns-clause-decodes known n e =
+    let input = known.args.input.now in
+    let inv = known.write.invariant in
+    let room = inv.4 in
+    let w = known.write.written in
+    let out = known.write.out in
+    let same : w ≡ n = grind_qf only e in
+    let past : length input ≤ known.write.pos = omega in
+    let dropped : drop known.write.pos input ≡ [] = drop_of_length-le input past in
+    let none_left : length (Expand (drop known.write.pos input)) ≡ 0 = ap (λ l. length (Expand l)) dropped in
+    let whole : take w out ≡ Expand input =
+        sym (append-nil (take w out)) ∙ ap (λ l. take w out ++ Expand l) (sym dropped) ∙ inv.5 in
+    rw (← same, known.end-out) (omega, whole)

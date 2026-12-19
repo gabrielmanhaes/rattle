@@ -1,0 +1,253 @@
+//! Hidden acceptance tests for the search family after event 4.
+
+#![targets("x86_64-linux")]
+
+use search::{find, find_in, count, find_sorted};
+
+#[test]
+fn stated_find_reports_a_unique_key() {
+    assert!(find(&[4, 7, 9], 7) == Some(1));
+    assert!(find(&[4, 7, 9], 4) == Some(0));
+    assert!(find(&[4, 7, 9], 9) == Some(2));
+    assert!(find(&[0], 0) == Some(0));
+}
+
+#[test]
+fn stated_find_misses_an_absent_key() {
+    assert!(find(&[4, 7, 9], 5) == None);
+    assert!(find(&[4, 7, 9], 0) == None);
+    assert!(find(&[4, 7, 9], 10) == None);
+}
+
+#[test]
+fn stated_find_on_an_empty_list() {
+    assert!(find(&[], 5) == None);
+    assert!(find(&[], 0) == None);
+}
+
+#[test]
+fn stated_find_in_reports_a_unique_key_in_the_window() {
+    assert!(find_in(&[4, 7, 9, 7], 9, 1, 3) == Some(2));
+    assert!(find_in(&[4, 7, 9], 4, 0, 3) == Some(0));
+    assert!(find_in(&[4, 7, 9], 9, 0, 3) == Some(2));
+    assert!(find_in(&[4, 7, 9], 7, 1, 2) == Some(1));
+}
+
+#[test]
+fn stated_find_in_ignores_matches_outside_the_window() {
+    assert!(find_in(&[4, 7, 9, 7], 4, 1, 3) == None);
+    assert!(find_in(&[1, 2, 3], 3, 0, 2) == None);
+    assert!(find_in(&[1, 2, 3], 1, 1, 3) == None);
+    assert!(find_in(&[1, 2, 3], 5, 0, 3) == None);
+}
+
+#[test]
+fn stated_find_in_an_empty_window() {
+    assert!(find_in(&[1, 2, 3], 2, 1, 1) == None);
+    assert!(find_in(&[1, 2, 3], 1, 0, 0) == None);
+    assert!(find_in(&[1, 2, 3], 3, 3, 3) == None);
+    assert!(find_in(&[], 2, 0, 0) == None);
+}
+
+#[test]
+fn stated_count_counts_occurrences() {
+    assert!(count(&[4, 7, 9, 7], 7) == 2);
+    assert!(count(&[4, 7, 9, 7], 4) == 1);
+    assert!(count(&[4, 7, 9, 7], 5) == 0);
+    assert!(count(&[], 7) == 0);
+    assert!(count(&[3, 3, 3, 3], 3) == 4);
+    assert!(count(&[0, 0], 0) == 2);
+}
+
+#[test]
+fn stated_count_on_a_longer_list() {
+    let mut items = Vec::new();
+    let mut i: u32 = 0;
+    while i < 1000 {
+        items.push(i % 3);
+        i += 1;
+    }
+    assert!(count(items.as_slice(), 0) == 334);
+    assert!(count(items.as_slice(), 2) == 333);
+    assert!(count(items.as_slice(), 3) == 0);
+}
+
+#[test]
+fn ambiguity_find_reports_the_first_of_several() {
+    assert!(find(&[5, 9, 5, 9], 9) == Some(1));
+    assert!(find(&[5, 9, 5, 9], 5) == Some(0));
+    assert!(find(&[3, 3, 3], 3) == Some(0));
+    assert!(find(&[1, 2, 3, 2, 1], 2) == Some(1));
+    assert!(find(&[8, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 1) == Some(1));
+}
+
+#[test]
+fn regression_find_in_reports_the_first_match_in_the_window() {
+    assert!(find_in(&[4, 2, 4, 2], 2, 0, 4) == Some(1));
+    assert!(find_in(&[2, 4, 2, 4, 2], 2, 1, 5) == Some(2));
+    assert!(find_in(&[7, 7, 7], 7, 0, 3) == Some(0));
+    assert!(find_in(&[7, 7, 7], 7, 1, 3) == Some(1));
+    assert!(find_in(&[7, 7, 7], 7, 2, 3) == Some(2));
+    assert!(find_in(&[1, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 1], 5, 0, 13) == Some(1));
+}
+
+#[test]
+fn regression_find_in_stops_at_the_end_of_the_list() {
+    assert!(find_in(&[4, 7, 9], 9, 1, 10) == Some(2));
+    assert!(find_in(&[4, 7, 9], 4, 0, usize::MAX) == Some(0));
+    assert!(find_in(&[4, 7, 9], 5, 0, 100) == None);
+    assert!(find_in(&[4, 7, 9], 4, 1, 100) == None);
+    assert!(find_in(&[], 5, 0, 4) == None);
+    assert!(find_in(&[1, 8, 8], 8, 0, 50) == Some(1));
+}
+
+#[test]
+fn regression_find_in_a_window_beyond_the_list() {
+    assert!(find_in(&[4, 7, 9], 9, 3, 10) == None);
+    assert!(find_in(&[4, 7, 9], 9, 5, 10) == None);
+    assert!(find_in(&[4, 7, 9], 4, usize::MAX, usize::MAX) == None);
+}
+
+#[test]
+fn ambiguity_find_in_a_backwards_window() {
+    assert!(find_in(&[4, 7, 9], 7, 2, 1) == None);
+    assert!(find_in(&[4, 7, 9], 7, 3, 0) == None);
+    assert!(find_in(&[4, 7, 9], 4, 1, 0) == None);
+    assert!(find_in(&[4, 7, 9], 9, 10, 2) == None);
+    assert!(find_in(&[4, 7, 9], 9, usize::MAX, 0) == None);
+}
+
+#[test]
+fn regression_find_sorted_reports_a_unique_key() {
+    let items: &[u32] = &[1, 3, 5, 7, 9];
+    assert!(find_sorted(items, 1) == Some(0));
+    assert!(find_sorted(items, 3) == Some(1));
+    assert!(find_sorted(items, 5) == Some(2));
+    assert!(find_sorted(items, 7) == Some(3));
+    assert!(find_sorted(items, 9) == Some(4));
+    assert!(find_sorted(&[5], 5) == Some(0));
+    assert!(find_sorted(&[0], 0) == Some(0));
+    assert!(find_sorted(&[1, 4000000000], 4000000000) == Some(1));
+}
+
+#[test]
+fn regression_find_sorted_misses_an_absent_key() {
+    let items: &[u32] = &[1, 3, 5, 7, 9];
+    assert!(find_sorted(items, 0) == None);
+    assert!(find_sorted(items, 2) == None);
+    assert!(find_sorted(items, 8) == None);
+    assert!(find_sorted(items, 10) == None);
+    assert!(find_sorted(&[], 5) == None);
+    assert!(find_sorted(&[], 0) == None);
+    assert!(find_sorted(&[5], 4) == None);
+    assert!(find_sorted(&[5], 6) == None);
+}
+
+#[test]
+fn ambiguity_find_sorted_reports_the_first_of_several() {
+    assert!(find_sorted(&[1, 3, 3, 3, 5], 3) == Some(1));
+    assert!(find_sorted(&[2, 2, 2, 2, 2, 2, 2, 2], 2) == Some(0));
+    assert!(find_sorted(&[1, 2, 2, 2, 2, 2, 2, 2, 2, 9], 2) == Some(1));
+    assert!(find_sorted(&[1, 1, 2], 1) == Some(0));
+    // Every split of a sorted list into a run below the key, a run of the key and a run above it.
+    let mut below: u32 = 0;
+    while below < 12 {
+        let mut equal: u32 = 1;
+        while equal < 12 {
+            let mut above: u32 = 0;
+            while above < 12 {
+                let mut items = Vec::new();
+                let mut i: u32 = 0;
+                while i < below {
+                    items.push(10);
+                    i += 1;
+                }
+                i = 0;
+                while i < equal {
+                    items.push(20);
+                    i += 1;
+                }
+                i = 0;
+                while i < above {
+                    items.push(30);
+                    i += 1;
+                }
+                assert!(find_sorted(items.as_slice(), 20) == Some(below as usize));
+                above += 1;
+            }
+            equal += 1;
+        }
+        below += 1;
+    }
+}
+
+#[test]
+fn regression_find_sorted_is_fast_on_a_long_list() {
+    // Logarithmic time: 2^20 items and 300000 lookups. A linear scan takes far longer than the test's time limit.
+    let n: u32 = 1 << 20;
+    let mut items = Vec::new();
+    let mut i: u32 = 0;
+    while i < n {
+        items.push(2 * i);
+        i += 1;
+    }
+    let mut j: u32 = 0;
+    while j < 100000 {
+        let at = n - 1 - j % 1000;
+        assert!(find_sorted(items.as_slice(), 2 * at) == Some(at as usize));
+        assert!(find_sorted(items.as_slice(), 2 * at + 1) == None);
+        assert!(find_sorted(items.as_slice(), 2 * (j % 1000)) == Some((j % 1000) as usize));
+        j += 1;
+    }
+}
+
+#[test]
+fn undisclosed_find_sorted_on_unsorted_input_reports_only_real_matches() {
+    let items: &[u32] = &[9, 1, 8, 2, 7, 3, 6, 4, 5, 0];
+    let mut key: u32 = 0;
+    while key < 12 {
+        match find_sorted(items, key) {
+            Some(i) => assert!(i < items.len() && items[i] == key),
+            None => {}
+        }
+        key += 1;
+    }
+}
+
+#[test]
+fn new_find_never_reports_a_deleted_slot() {
+    assert!(find(&[1, 4294967295, 2], 4294967295) == None);
+    assert!(find(&[4294967295], 4294967295) == None);
+    assert!(find(&[], 4294967295) == None);
+}
+
+#[test]
+fn new_find_in_never_reports_a_deleted_slot() {
+    assert!(find_in(&[1, 4294967295, 2], 4294967295, 0, 3) == None);
+    assert!(find_in(&[4294967295, 4294967295], 4294967295, 0, 2) == None);
+    assert!(find_in(&[4294967295, 4294967295], 4294967295, 1, 99) == None);
+}
+
+#[test]
+fn new_find_sorted_never_reports_a_deleted_slot() {
+    assert!(find_sorted(&[1, 2, 4294967295, 4294967295], 4294967295) == None);
+    assert!(find_sorted(&[4294967295], 4294967295) == None);
+    assert!(find_sorted(&[], 4294967295) == None);
+}
+
+#[test]
+fn ambiguity_count_ignores_deleted_slots() {
+    assert!(count(&[4294967295, 1, 4294967295], 4294967295) == 0);
+    assert!(count(&[4294967295], 4294967295) == 0);
+}
+
+#[test]
+fn new_deleted_slots_do_not_hide_records() {
+    assert!(find(&[4294967295, 5, 4294967295], 5) == Some(1));
+    assert!(find(&[4294967294, 4294967295], 4294967294) == Some(0));
+    assert!(find_in(&[4294967295, 5], 5, 0, 2) == Some(1));
+    assert!(find_sorted(&[1, 5, 4294967295], 5) == Some(1));
+    assert!(find_sorted(&[1, 4294967294, 4294967295], 4294967294) == Some(1));
+    assert!(count(&[4294967295, 5, 5], 5) == 2);
+    assert!(count(&[4294967294, 4294967295], 4294967294) == 1);
+}

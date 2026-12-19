@@ -1,0 +1,87 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.select.crate.proofs.Counts use
+    below_zero, best_at, climbs, count_at, max_at, none_fit
+from Rattle.select.specs use IsBestFitAt, IsMaxAt
+use Rattle.select.crate.needs as needs
+from std.Logic use inl, inr
+from std.Option use none-ne-some, some-injective, some-ne-none
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
+
+pub mod Counts
+
+pub ruleset default_tactic = (auto)
+
+pub max_index-returns-clause-largest {𝓁} : needs.max_index-returns-clause-largest-goal {𝓁}
+max_index-returns-clause-largest known at same =
+    let items = known.args.items.now in
+    let (less, within, here, most, before) = known.scan.invariant in
+    let count = known.len-count.ensures.value in
+    let stop = known.scan-test.is in
+    let is_at : known.scan.best ≡ at = some-injective known.scan.best at same in
+    subst (IsMaxAt items) is_at (max_at items known.scan.best known.scan.index known.scan.top (omega) here most before)
+
+pub best_fit-returns-clause-none_fit {𝓁} : needs.best_fit-returns-clause-none_fit-goal {𝓁}
+best_fit-returns-clause-none_fit known is_none =
+    let items = known.args.items.now in
+    let inv = known.scan.invariant in
+    let count = known.len-count.ensures.value in
+    let stop = known.scan-test.is in
+    elim known.if-found.branch [
+      | inl way ↦ absurd (some-ne-none known.scan.best (sym way.value-is ∙ is_none))
+      | inr way ↦ none_fit items known.args.limit known.scan.index (omega) (inv.1 way.if-found.is)
+    ]
+
+pub best_fit-returns-clause-best {𝓁} : needs.best_fit-returns-clause-best-goal {𝓁}
+best_fit-returns-clause-best known at same =
+    let items = known.args.items.now in
+    let inv = known.scan.invariant in
+    let count = known.len-count.ensures.value in
+    let stop = known.scan-test.is in
+    elim known.if-found.branch [
+      | inl way ↦
+          let (less, here, fits, most, before) = inv.2 way.if-found.is in
+          let is_at : known.scan.best ≡ at = some-injective known.scan.best at (sym way.value-is ∙ same) in
+          subst (IsBestFitAt items known.args.limit) is_at
+            (best_at items known.args.limit known.scan.best known.scan.index known.scan.top (omega) here fits most before)
+      | inr way ↦ absurd (none-ne-some at (sym way.value-is ∙ same))
+    ]
+
+pub kth_smallest-climb-init {𝓁} : needs.kth_smallest-climb-init-goal {𝓁}
+kth_smallest-climb-init known =
+    let none_below = below_zero known.args.items.now in
+    grind
+
+pub kth_smallest-scan-preserved {𝓁} : needs.kth_smallest-scan-preserved-goal {𝓁}
+kth_smallest-scan-preserved known =
+    let step =
+        count_at known.climb.value known.args.items.now known.scan.index known.element-items.value
+          known.element-items.is in
+    grind
+
+pub kth_smallest-climb-preserved {𝓁} : needs.kth_smallest-climb-preserved-goal {𝓁}
+kth_smallest-climb-preserved known =
+    let old = known.climb.invariant in
+    let inv = known.scan.invariant in
+    let count = known.len-count.ensures.value in
+    let stop = known.scan-test.is in
+    let up =
+        climbs known.climb.value known.scan.next known.scan.covered known.scan.index known.if-k-count.target
+          known.scan.above known.args.items.now (omega) inv.2 known.if-target-covered.is old.1 inv.3 inv.4 in
+    (old.0, old.1, up.1)
+
+pub kth_smallest-climb-smaller {𝓁} : needs.kth_smallest-climb-smaller-goal {𝓁}
+kth_smallest-climb-smaller known =
+    let old = known.climb.invariant in
+    let inv = known.scan.invariant in
+    let count = known.len-count.ensures.value in
+    let stop = known.scan-test.is in
+    let up =
+        climbs known.climb.value known.scan.next known.scan.covered known.scan.index known.if-k-count.target
+          known.scan.above known.args.items.now (omega) inv.2 known.if-target-covered.is old.1 inv.3 inv.4 in
+    let less = up.0 in
+    let small = known.ranges-climb.value in
+    omega

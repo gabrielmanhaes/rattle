@@ -1,0 +1,57 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Facts
+from Prim.Native.Nat use ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.select.crate.proofs.Facts use
+    all_at_most, at_most_end, at_most_next, below_next, below_zero, seen_next
+use Rattle.select.crate.needs as needs
+from native.List use length
+from std.Bool use true
+from std.Path use ◌≡◌
+
+pub ruleset default_tactic = (auto, at_bound, below_zero, at_most_next, at_most_end)
+
+-- The search for the smallest item above `value` keeps what it has seen.
+pub kth_smallest-loop-j-preserved {𝓁} : needs.kth_smallest-loop-j-preserved-goal {𝓁}
+kth_smallest-loop-j-preserved known =
+    let items = known.args.items.now in
+    let value = known.loop-k.value in
+    let x = known.element-items.value in
+    let (within, counted, sum, bigger, seen) = known.loop-j.invariant in
+    let step = at_most_next value items known.loop-j.j known.element-items.is in
+    let here : value < x → (known.if-item-value.found ≡ true) × (known.if-item-value.next ≤ x) =
+        λ above. grind in
+    let before : known.loop-j.found ≡ true
+          → (known.if-item-value.found ≡ true) × (known.if-item-value.next ≤ known.loop-j.next) =
+        λ was. grind in
+    (grind, grind, grind, grind,
+      seen_next items known.loop-j.j known.j.result value x known.j.is seen known.element-items.is here before)
+
+-- When no item is above `value`, every item is at most it, so `k` is past the end.
+pub kth_smallest-returns-then-not-found-clause-past_end {𝓁}
+    : needs.kth_smallest-returns-then-not-found-clause-past_end-goal {𝓁}
+kth_smallest-returns-then-not-found-clause-past_end known _ =
+    let items = known.args.items.now in
+    let value = known.loop-k.value in
+    let (_, _, counted, _, seen) = known.loop-j.invariant in
+    let past : length items ≤ known.loop-j.j = omega (known.loop-j-test.is, known.len-2.ensures.value) in
+    let all = all_at_most value items λ i x at.
+        grind only (seen i x (omega (at_bound items i at, past)) at, known.if-not-found-2.is) in
+    omega (all, counted, at_most_end value items known.loop-j.j past, known.if-k-upto.is)
+
+-- The next value has as many items below it as are at most this one, which are at most `k`.
+pub kth_smallest-loop-k-preserved {𝓁} : needs.kth_smallest-loop-k-preserved-goal {𝓁}
+kth_smallest-loop-k-preserved known =
+    let items = known.args.items.now in
+    let value = known.loop-k.value in
+    let next = known.loop-j.next in
+    let (_, _, counted, bigger, seen) = known.loop-j.invariant in
+    let found = known.if-not-found-2.is in
+    let past : length items ≤ known.loop-j.j = omega (known.loop-j-test.is, known.len-2.ensures.value) in
+    let same = below_next value next items (bigger found)
+        (λ i x at above. (seen i x (omega (at_bound items i at, past)) at above).1) in
+    (known.loop-k.invariant.0,
+      omega (same, counted, at_most_end value items known.loop-j.j past, known.if-k-upto.is))

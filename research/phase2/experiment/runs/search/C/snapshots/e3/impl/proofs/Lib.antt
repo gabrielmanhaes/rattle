@@ -1,0 +1,73 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.search.crate.needs as needs
+from Rattle.search.specs use occurrences
+from native.List use drop, get_elem?, length
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- A position that holds an item is within the list.
+below_length : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → i < length l
+below_length [] i x at = absurd cc
+below_length (y ∷ l) zero x at = omega
+below_length (y ∷ l) (suc i) x at = omega (below_length l i x at)
+
+-- The items from a position that holds `x` on are `x`, then those after it.
+drop_at : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → drop i l ≡ x ∷ drop (suc i) l
+drop_at [] i x at = absurd cc
+drop_at (y ∷ l) zero x at = cc
+drop_at (y ∷ l) (suc i) x at = drop_at l i x at
+
+pub find-returns-clause-miss {𝓁} : needs.find-returns-clause-miss-goal {𝓁}
+find-returns-clause-miss known missed (i, at) =
+    known.find_in.ensures.miss missed
+      (i, omega, omega (below_length _ i _ at, known.len.ensures.value), at)
+
+pub find_in-returns-clause-miss {𝓁} : needs.find_in-returns-clause-miss-goal {𝓁}
+find_in-returns-clause-miss known _ (i, from, below, at) =
+    known.loop-index.invariant.1
+      (i, from,
+        omega (below_length _ i _ at, known.len-len.ensures.value, known.loop-index-test.is,
+          known.if-end-len.branch),
+        at)
+
+pub count-loop-index-preserved {𝓁} : needs.count-loop-index-preserved-goal {𝓁}
+count-loop-index-preserved known =
+    let (within, counted, sums) = known.loop-index.invariant in
+    let step =
+        ap (occurrences known.args.key)
+          (drop_at known.args.items.now known.loop-index.index known.element-items.value
+            known.element-items.is) in
+    elim known.if-items-key.branch [
+      inl way ↦ (omega, omega, grind (step, sums))
+    | inr way ↦ (omega, omega, grind (step, sums))
+    ]
+
+pub find_sorted-loop-low-init {𝓁} : needs.find_sorted-loop-low-init-goal {𝓁}
+find_sorted-loop-low-init known =
+    (omega, omega known.len-len.ensures.value, λ i x below _. absurd omega,
+      λ j y past at. absurd (omega (below_length _ j y at, known.len-len.ensures.value)))
+
+pub find_sorted-returns-clause-miss {𝓁} : needs.find_sorted-returns-clause-miss-goal {𝓁}
+find_sorted-returns-clause-miss known missed (i, at) =
+    let (ordered, bounded, before, after) = known.loop-low.invariant in
+    let not_below : ¬ (i < known.loop-low.low) = λ below. omega (before i _ below at) in
+    let from_low : known.loop-low.low ≤ i = omega not_below in
+    elim known.after-if-low-len.branch [
+      inl way ↦ absurd cc
+    | inr way ↦ elim way.not-then-low-len.branch [
+        inl past ↦
+          absurd (omega (below_length _ i _ at, known.len-len.ensures.value, past.if-low-len.is))
+      | inr other ↦
+          let above = after _ _ (omega known.loop-low-test.is) other.element-items.is in
+          let below = known.requires _ _ _ _ from_low other.element-items.is at in
+          other.if-items-key-then-low-len.is (omega (above, below))
+      ]
+    ]

@@ -1,0 +1,32 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+use Rattle.bytes.crate.given {𝓁} as given
+from native.List use drop, take
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌
+
+-- `len` bytes match. The word at `done` ends the match below `done + 8`, and then the byte at `len` differs.
+abbrev pub match_about : given.match_about-given
+match_about = record {
+  loop-len = λ now.
+      (take now.len (drop now.a now.s.now) ≡ take now.len (drop now.b now.s.now))
+      × (now.len < now.done + 8 → take (now.len + 1) (drop now.a now.s.now) ≢ take (now.len + 1) (drop now.b now.s.now))
+      × (now.done ≤ now.len) × (now.len ≤ now.done + 8) × (now.done ≤ now.most);
+  loop-len-measure = λ now. now.most - now.done;
+}
+
+abbrev pub extend_match : given.extend_match-given
+extend_match = record {
+  loop-most = λ now.
+      (take now.len (drop now.a now.s.now) ≡ take now.len (drop now.b now.s.now))
+      × (now.args.len ≤ now.len) × (now.len ≤ now.most);
+  loop-most-measure = λ now. now.most - now.len;
+  loop-len = λ now.
+      (take now.len (drop now.a now.s.now) ≡ take now.len (drop now.b now.s.now))
+      × (now.args.len ≤ now.len) × (now.len ≤ now.most);
+  loop-len-measure = λ now. now.most - now.len;
+}

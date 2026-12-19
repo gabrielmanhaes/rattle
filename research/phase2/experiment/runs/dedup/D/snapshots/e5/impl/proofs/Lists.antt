@@ -1,0 +1,110 @@
+-- What one step of `dedup_sorted`'s loop does to the runs of what it has passed.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_bound, at_drop, at_set_other, at_set_same, same_or_not, take_next
+from Rattle.dedup.specs use ends_with, runs, runs_after
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff
+from native.List use
+    drop, drop-drop, drop-set_of_lt, get_elem?, length, length-set, set, take, take-set_of_le
+from std.Bool use cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- Runs
+
+-- What the runs of one more item are.
+abbrev pub after_run : List ℕ → ℕ → List ℕ
+after_run kept x = cond (ends_with x kept) kept (kept ++ [ x ])
+
+pub runs_after-snoc : (kept items : List ℕ) (x : ℕ)
+    → runs_after kept (items ++ [ x ]) ≡ after_run (runs_after kept items) x
+runs_after-snoc kept [] x = refl
+runs_after-snoc kept (y ∷ items) x = runs_after-snoc (after_run kept y) items x
+
+pub ends_with-snoc : (x : ℕ) (items : List ℕ) (last : ℕ) → ends_with x (items ++ [ last ]) ≡ eqb x last
+ends_with-snoc x [] last = refl
+ends_with-snoc x (_ ∷ []) last = refl
+ends_with-snoc x (_ ∷ y ∷ items) last = ends_with-snoc x (y ∷ items) last
+
+-- ---- One step of the loop
+
+-- The item at `i` is the same in both lists once they agree from `i` on.
+pub same_at : (old new : List ℕ) (i : ℕ) {y : ℕ}
+    → drop i new ≡ drop i old → get_elem? new i ≡ some y → get_elem? old i ≡ some y
+same_at old new i agree found =
+    sym (at_drop old i) ∙ ap (λ l. get_elem? l 0) (sym agree) ∙ at_drop new i ∙ found
+
+pub drop_both : (old new : List ℕ) (i : ℕ) → drop i new ≡ drop i old → drop (i + 1) new ≡ drop (i + 1) old
+drop_both old new i agree = sym (drop-drop 1 i new) ∙ ap (drop 1) agree ∙ drop-drop 1 i old
+
+-- The runs of `old[..i + 1]`, given those of `old[..i]`.
+pub runs_next : (old : List ℕ) (i : ℕ) {y : ℕ}
+    → get_elem? old i ≡ some y → runs (take (i + 1) old) ≡ after_run (runs (take i old)) y
+runs_next old i {y} found = ap runs (take_next old i found) ∙ runs_after-snoc [] (take i old) y
+
+-- Whether the first `kept` items end with `y`.
+pub ends_at : (items : List ℕ) (kept : ℕ) (y : ℕ) {last : ℕ}
+    → 1 ≤ kept
+    → get_elem? items (kept - 1) ≡ some last
+    → ends_with y (take kept items) ≡ eqb y last
+ends_at items kept y {last} least found =
+    let whole : kept - 1 + 1 ≡ kept = omega only least in
+    ap (λ n. ends_with y (take n items)) (sym whole)
+    ∙ ap (ends_with y) (take_next items (kept - 1) found)
+    ∙ ends_with-snoc y (take (kept - 1) items) last
+
+-- The item at `i` repeats the last one kept, so the loop only moves on.
+pub step_same : (old items : List ℕ) (kept i : ℕ) {y : ℕ}
+    → 1 ≤ kept
+    → take kept items ≡ runs (take i old)
+    → drop i items ≡ drop i old
+    → get_elem? items i ≡ some y
+    → get_elem? items (kept - 1) ≡ some y
+    → (take kept items ≡ runs (take (i + 1) old)) × (drop (i + 1) items ≡ drop (i + 1) old)
+step_same old items kept i {y} least runs_so_far agree at_i at_last =
+    let ends : ends_with y (runs (take i old)) ≡ true =
+      ap (ends_with y) (sym runs_so_far) ∙ ends_at items kept y least at_last ∙ (eqb-eq-true_iff y y).1 refl in
+    (runs_so_far
+      ∙ ap (λ b. cond b (runs (take i old)) (runs (take i old) ++ [ y ])) (sym ends)
+      ∙ sym (runs_next old i (same_at old items i agree at_i)),
+      drop_both old items i agree)
+
+-- The item at `i` starts a new run, so the loop swaps it to `kept`.
+pub step_kept : (old items : List ℕ) (kept i : ℕ) {x y last : ℕ}
+    → 1 ≤ kept
+    → kept ≤ i
+    → take kept items ≡ runs (take i old)
+    → drop i items ≡ drop i old
+    → get_elem? items kept ≡ some x
+    → get_elem? items i ≡ some y
+    → get_elem? items (kept - 1) ≡ some last
+    → y ≢ last
+    → (take (kept + 1) (set (set items kept y) i x) ≡ runs (take (i + 1) old))
+      × (drop (i + 1) (set (set items kept y) i x) ≡ drop (i + 1) old)
+step_kept old items kept i {x} {y} {last} least below runs_so_far agree at_kept at_i at_last differs =
+    let swapped = set (set items kept y) i x in
+    let moved : get_elem? swapped kept ≡ some y = elim (same_or_not kept i) [
+      | inl same ↦
+          let x_is_y : some x ≡ some y = sym at_kept ∙ ap (get_elem? items) same ∙ at_i in
+          ap (get_elem? swapped) same
+          ∙ at_set_same (set items kept y) i x
+              (omega only (at_bound items i at_i, length-set items kept y))
+          ∙ x_is_y
+      | inr other ↦
+          at_set_other (set items kept y) i kept x other
+          ∙ at_set_same items kept y (at_bound items kept at_kept)
+    ] in
+    let front : take kept swapped ≡ take kept items =
+      take-set_of_le kept (set items kept y) i x below ∙ take-set_of_le kept items kept y omega in
+    let ends : ends_with y (runs (take i old)) ≡ false =
+      ap (ends_with y) (sym runs_so_far) ∙ ends_at items kept y least at_last
+      ∙ (eqb-eq-false_iff y last).1 differs in
+    (take_next swapped kept moved
+      ∙ ap (λ l. l ++ [ y ]) (front ∙ runs_so_far)
+      ∙ ap (λ b. cond b (runs (take i old)) (runs (take i old) ++ [ y ])) (sym ends)
+      ∙ sym (runs_next old i (same_at old items i agree at_i)),
+      drop-set_of_lt (i + 1) (set items kept y) i x omega
+      ∙ drop-set_of_lt (i + 1) items kept y (omega only below)
+      ∙ drop_both old items i agree)

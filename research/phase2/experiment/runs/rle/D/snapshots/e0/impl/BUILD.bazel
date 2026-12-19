@@ -1,0 +1,13 @@
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "rle",
+    unproved_tests = ["tests"],
+)
+
+rattle_test(
+    name = "rle_test",
+    size = "small",
+    crate = ":rle",
+    proved = False,
+)

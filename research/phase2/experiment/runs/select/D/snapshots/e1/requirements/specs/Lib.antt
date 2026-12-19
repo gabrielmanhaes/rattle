@@ -1,0 +1,45 @@
+-- The stakeholder's words, stated apart from `select`'s own specs.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌+◌
+from RattleGenerated.Prelude use List, Some
+from native.Bool use leb, ltb
+from native.List use get_elem?, length
+from std.Bool use cond
+from std.List use [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- Position `at` holds `x`.
+abbrev pub At : List ℕ → ℕ → ℕ → Type 0
+At items at x = get_elem? items at ≡ Some x
+
+-- Position `at` holds a largest item: no item is greater.
+abbrev pub Largest : List ℕ → ℕ → Type 0
+Largest items at = (at < length items) × ((x i y : ℕ) → At items at x → At items i y → y ≤ x)
+
+-- Each item before position `at` that is at most `limit` is below `x`.
+abbrev pub EarlierBelow : List ℕ → ℕ → ℕ → ℕ → Type 0
+EarlierBelow items limit at x = (i y : ℕ) → i < at → At items i y → y ≤ limit → y < x
+
+-- Position `at` holds the first of the largest items: each item before it is smaller.
+abbrev pub FirstLargest : List ℕ → ℕ → Type 0
+FirstLargest items at = (x i y : ℕ) → At items at x → i < at → At items i y → y < x
+
+-- No item is at most `limit`.
+abbrev pub NoneAtMost : List ℕ → ℕ → Type 0
+NoneAtMost items limit = (i y : ℕ) → At items i y → limit < y
+
+-- Position `at` holds an item at most `limit`, and no item at most `limit` is greater.
+abbrev pub LargestAtMost : List ℕ → ℕ → ℕ → Type 0
+LargestAtMost items limit at =
+    (at < length items)
+    × ((x : ℕ) → At items at x → (x ≤ limit) × ((i y : ℕ) → At items i y → y ≤ limit → y ≤ x))
+
+-- How many items are below `value`.
+abbrev pub below : ℕ → List ℕ → ℕ
+below _ [] = 0
+below value (x ∷ rest) = cond (ltb x value) 1 0 + below value rest
+
+-- How many items are at most `value`.
+abbrev pub at_most : ℕ → List ℕ → ℕ
+at_most _ [] = 0
+at_most value (x ∷ rest) = cond (leb x value) 1 0 + at_most value rest

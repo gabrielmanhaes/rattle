@@ -1,0 +1,72 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Counts
+
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.select.crate.needs use
+    best_fit-returns-clause-best-goal, best_fit-search-init-goal, kth_smallest-values-init-goal,
+    kth_smallest-values-preserved-goal, max_index-returns-clause-largest-goal
+from Rattle.select.crate.proofs.Counts use above_after, at_most_all, below_succ, below_zero, index_in
+from native.List use get_elem?
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- Every item is before `i`, so none is above `top`, the item at `best`.
+pub max_index-returns-clause-largest {𝓁} : max_index-returns-clause-largest-goal {𝓁}
+max_index-returns-clause-largest known = λ at same.
+    let inv = known.scan.invariant in
+    let is_best : known.scan.best ≡ at = grind_qf in
+    (omega, λ x at_x i y at_i.
+        let inside = index_in known.args.items.now i y at_i in
+        let no_more = inv.3 i y (omega) at_i in
+        let is_top : known.scan.top ≡ x = grind_qf in
+        omega)
+
+-- No item is at the end of the list.
+pub best_fit-search-init {𝓁} : best_fit-search-init-goal {𝓁}
+best_fit-search-init known =
+    (omega, omega, λ x pos _. absurd (omega),
+     λ x at_end. absurd (omega (index_in known.args.items.now known.len.result x at_end)))
+
+-- The item before `lo` fits, and in a sorted list every item from `hi = lo` on is above `limit`.
+pub best_fit-returns-clause-best {𝓁} : best_fit-returns-clause-best-goal {𝓁}
+best_fit-returns-clause-best known = λ sorted at same.
+    let inv = known.search.invariant in
+    let items = known.args.items.now in
+    elim known.if-lo-eq0.branch [
+      inl way ↦ absurd (grind_qf)
+    | inr way ↦
+        let is_at : known.search.lo - 1 ≡ at = grind_qf in
+        (omega, λ x at_x.
+            let fits = inv.2 x (omega) (ap (λ n. get_elem? items n) is_at ∙ at_x) in
+            (fits, λ i y at_i y_fits.
+                let either : (i ≤ at) ⊎ (known.search.hi ≤ i) = omega in
+                elim either [
+                  inl before ↦ sorted i at y x before at_i at_x
+                | inr after ↦ absurd (omega (above_after items known.args.limit known.search.hi sorted inv.3 i y after at_i))
+                ]))
+    ]
+
+-- At most 0 items are below 0, and every item is at most `u32::MAX`.
+pub kth_smallest-values-init {𝓁} : kth_smallest-values-init-goal {𝓁}
+kth_smallest-values-init known =
+    let items = known.args.items.now in
+    let none_below = below_zero items in
+    let all = at_most_all 4294967295 items (λ i x e. omega (known.ranges.items-items i x e)) in
+    elim known.if-k-len.branch [
+      inl way ↦ (omega, omega, omega)
+    | inr way ↦ (omega, omega, omega)
+    ]
+
+-- Moving `lo` past `mid` keeps what is below it: the items below `mid + 1` are those at most `mid`.
+pub kth_smallest-values-preserved {𝓁} : kth_smallest-values-preserved-goal {𝓁}
+kth_smallest-values-preserved known =
+    let step = below_succ known.mid.result known.args.items.now in
+    elim known.if-count_at_most-rank.branch [
+      inl way ↦ grind
+    | inr way ↦ grind
+    ]

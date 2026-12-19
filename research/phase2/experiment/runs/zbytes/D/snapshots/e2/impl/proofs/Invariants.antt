@@ -1,0 +1,35 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.bytes.crate.given use extend_match-given, match_about-given
+from native.List use drop, take
+from std.Path use ◌≡◌
+
+-- The bytes so far agree, and they are no more than `most`.
+abbrev pub match_about {𝓁} : match_about-given {𝓁, _}
+match_about = record {
+  blocks = λ now.
+    (now.len ≤ now.most) × (take now.len (drop now.a now.s.now) ≡ take now.len (drop now.b now.s.now));
+  blocks-measure = λ now. now.most - now.len;
+}
+
+-- The match only grows, up to `most`, and agrees so far.
+abbrev pub extend_match {𝓁} : extend_match-given {𝓁, _}
+extend_match = record {
+  wide = λ now.
+    (now.args.len ≤ now.len)
+    × (now.len ≤ now.most)
+    × (take now.len (drop now.a now.s.now) ≡ take now.len (drop now.b now.s.now));
+  wide-measure = λ now. now.most - now.len;
+  words = λ now.
+    (now.args.len ≤ now.len)
+    × (now.len ≤ now.most)
+    × (take now.len (drop now.a now.s.now) ≡ take now.len (drop now.b now.s.now));
+  words-measure = λ now. now.most - now.len;
+  tail = λ now.
+    (now.args.len ≤ now.len)
+    × (now.len ≤ now.most)
+    × (take now.len (drop now.a now.s.now) ≡ take now.len (drop now.b now.s.now));
+  tail-measure = λ now. now.most - now.len;
+}

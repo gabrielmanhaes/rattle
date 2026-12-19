@@ -1,0 +1,107 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The goals that the default tactic leaves.
+from RattleGenerated.Prelude use ThisTarget
+mod Answers {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.bytes.crate.needs {𝓁} as needs
+from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
+from Rattle.bytes.crate.proofs.Words use
+    count_all, count_equal, count_few, count_stops, loaded, not_before, one_more, shorter, step_equal,
+    step_stops
+from Rattle.lemmas.specs.Base use cases_lt
+from native.List use drop, take
+from native.Nat use min-le_left
+from std.Logic use inl, inr
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- loads
+
+pub load16-returns : needs.load16-returns-goal
+load16-returns known =
+    loaded 2 known.from_le_bytes.result (drop known.args.at known.args.s.now) known.from_le_bytes.range
+      (known.from_le_bytes.ensures.value.1 ∙ known.copy_chunk_at.ensures.value)
+
+pub load32-returns : needs.load32-returns-goal
+load32-returns known =
+    loaded 4 known.from_le_bytes.result (drop known.args.at known.args.s.now) known.from_le_bytes.range
+      (known.from_le_bytes.ensures.value.1 ∙ known.copy_chunk_at.ensures.value)
+
+pub load64-returns : needs.load64-returns-goal
+load64-returns known =
+    loaded 8 known.from_le_bytes.result (drop known.args.at known.args.s.now) known.from_le_bytes.range
+      (known.from_le_bytes.ensures.value.1 ∙ known.copy_chunk_at.ensures.value)
+
+-- ---- two words
+
+pub same_bytes-returns-clause-few : needs.same_bytes-returns-clause-few-goal
+same_bytes-returns-clause-few known =
+    count_few known.args.a known.args.b known.trailing_zeros.result known.trailing_zeros.ensures.value
+
+pub same_bytes-returns-clause-all : needs.same_bytes-returns-clause-all-goal
+same_bytes-returns-clause-all known =
+    count_all known.args.a known.args.b known.trailing_zeros.result known.trailing_zeros.ensures.value
+
+pub same_bytes-returns-clause-equal : needs.same_bytes-returns-clause-equal-goal
+same_bytes-returns-clause-equal known =
+    count_equal known.args.a known.args.b known.trailing_zeros.result known.trailing_zeros.ensures.value
+
+pub same_bytes-returns-clause-stops : needs.same_bytes-returns-clause-stops-goal
+same_bytes-returns-clause-stops known =
+    count_stops known.args.a known.args.b known.trailing_zeros.result known.trailing_zeros.ensures.value
+
+-- ---- a step
+
+pub step-returns-clause-equal : needs.step-returns-clause-equal-goal
+step-returns-clause-equal known =
+    step_equal known.args.s.now known.args.a known.args.b known.args.done known.same_bytes.result
+      known.load64.result known.load64-2.result known.same_bytes.ensures.most
+      known.load64.ensures.value.value known.load64-2.ensures.value.value known.requires.equal
+      known.same_bytes.ensures.equal
+
+pub step-returns-clause-stops : needs.step-returns-clause-stops-goal
+step-returns-clause-stops known below =
+    step_stops known.args.s.now known.args.a known.args.b known.args.done known.same_bytes.result
+      known.load64.result known.load64-2.result omega
+      known.load64.ensures.value.value known.load64-2.ensures.value.value
+      (known.same_bytes.ensures.stops omega)
+
+-- ---- longer matches
+
+pub match_about-returns-clause-equal : needs.match_about-returns-clause-equal-goal
+match_about-returns-clause-equal known =
+    shorter known.min.result known.loop-len.len (drop known.args.a known.args.s.now)
+      (drop known.args.b known.args.s.now)
+      (omega (known.min.ensures.value, min-le_left known.loop-len.len known.args.most))
+      known.loop-len.invariant.0
+
+-- The last word before `most` starts among the bytes that match.
+pub extend_match-step-requires-clause-equal : needs.extend_match-step-requires-clause-equal-goal
+extend_match-step-requires-clause-equal known =
+    shorter (known.args.most - 8) known.loop-most.len (drop known.args.a known.args.s.now)
+      (drop known.args.b known.args.s.now) (omega known.loop-most-test.is) known.loop-most.invariant.0
+
+-- So the match that it finds ends no sooner than the one that was known.
+pub extend_match-returns-then-most-ge8-clause-within :
+    needs.extend_match-returns-then-most-ge8-clause-within-goal
+extend_match-returns-then-most-ge8-clause-within known =
+    let r : ℕ = known.step.result in
+    let reached : known.loop-most.len ≤ r =
+      elim (cases_lt r known.args.most) [
+        | inl lt ↦
+            not_before r known.loop-most.len (drop known.args.a known.args.s.now)
+              (drop known.args.b known.args.s.now) known.loop-most.invariant.0
+              (known.step.ensures.stops (omega (lt, known.if-most-ge8.is)))
+        | inr ge ↦ omega (ge, known.loop-most.invariant.2)
+      ] in
+    (omega (reached, known.loop-most.invariant.1), omega (known.step.ensures.within.1, known.if-most-ge8.is))
+
+pub extend_match-loop-len-preserved : needs.extend_match-loop-len-preserved-goal
+extend_match-loop-len-preserved known =
+    (subst (λ (j : ℕ). take j (drop known.args.a known.args.s.now) ≡ take j (drop known.args.b known.args.s.now))
+        (sym known.len.is)
+        (one_more known.args.s.now known.args.a known.args.b known.loop-len.len known.element-s.value
+          known.element-s-2.value known.element-s.is known.element-s-2.is known.if-s-s.is
+          known.loop-len.invariant.0),
+      omega (known.len.is, known.loop-len.invariant.1),
+      omega (known.len.is, known.if-len-most-2.is))

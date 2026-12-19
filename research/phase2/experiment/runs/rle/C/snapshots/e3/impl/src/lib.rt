@@ -1,0 +1,94 @@
+//! Run-length encoding of bytes.
+//!
+//! An encoding is a sequence of pairs `count, byte`, each standing for `count` copies of `byte`. A well-formed
+//! encoding (`specs.IsValid`) has an even length and no pair whose count is 0; `encode` writes only those, and
+//! `decode` rejects anything else as corrupt.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// Encodes `input` into the front of `out`, and returns how many bytes it wrote, or `None` if `out` is too short.
+/// What it writes is a well-formed encoding (even length, every count at least 1), so `decode` accepts it.
+/// It is always exactly `specs.Encode input`, the one shortest encoding: each maximal run of equal bytes becomes pairs
+/// of 255 followed by one pair for the rest (1 to 255), so equal inputs always give equal bytes.
+pub fn encode(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures decodes { (n : ℕ) → result ≡ Some n → (n ≤ length out.new) × (specs.Expand (take n out.new) ≡ input.now) }
+    ensures canonical { (n : ℕ) → result ≡ Some n → take n out.new ≡ specs.Encode input.now }
+    ensures valid { (n : ℕ) → result ≡ Some n → specs.IsValid (take n out.new) ≡ true }
+    ensures fits { 2 * length input.now ≤ length out.old → ¬ (result ≡ None) }
+{
+    let len = input.len();
+    let room = out.len();
+    let mut at = 0;
+    let mut written = 0;
+    'pairs: while at < len {
+        let byte = input[at];
+        let count = run(input, at, byte);
+        if room - written < 2 {
+            return None;
+        }
+        out[written] = count as u8;
+        out[written + 1] = byte;
+        written += 2;
+        at += count;
+    }
+    Some(written)
+}
+
+/// How many copies of `byte`, which is `input[at]`, start at `at`, up to 255: the count of the pair that `encode`
+/// writes there.
+fn run(input: &[u8], at: usize, byte: u8) -> usize
+    requires { drop at input.now ≡ byte ∷ drop (at + 1) input.now }
+    ensures within { 1 ≤ result × result ≤ 255 × at + result ≤ length input.now }
+    ensures pair { specs.Encode (drop at input.now) ≡ result ∷ byte ∷ specs.Encode (drop (at + result) input.now) }
+{
+    let len = input.len();
+    let mut count = 1;
+    'same: while count < 255 && at + count < len && input[at + count] == byte {
+        count += 1;
+    }
+    count
+}
+
+/// Decodes `input` into the front of `out`, and returns how many bytes it wrote, or `None` if `out` is too short.
+/// Returns `None` for corrupt input: an odd length, or any pair whose count is 0. A call that returns `None` leaves
+/// `out` untouched: it checks the whole input and the room it needs before it writes anything (see README.md for what
+/// that check may cost).
+pub fn decode(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures decodes { (n : ℕ) → result ≡ Some n → (n ≤ length out.new) × (take n out.new ≡ specs.Expand input.now) }
+    ensures rejects { specs.IsValid input.now ≡ false → result ≡ None }
+    ensures fits { specs.IsValid input.now ≡ true → length (specs.Expand input.now) ≤ length out.old → ¬ (result ≡ None) }
+    ensures untouched { result ≡ None → out.new ≡ out.old }
+{
+    let len = input.len();
+    if len % 2 != 0 {
+        return None;
+    }
+    let room = out.len();
+    // One pass over the counts alone, before any write: each is at least 1, and together they fit in `out`. It stops
+    // at the first pair that doesn't fit, so `total` never passes `room + 255`.
+    let mut total = 0;
+    let mut at = 0;
+    'check: while at < len {
+        let count = input[at] as usize;
+        if count == 0 {
+            return None;
+        }
+        total += count;
+        if total > room {
+            return None;
+        }
+        at += 2;
+    }
+    // Every run fits now, so each is written as one block, with no more checks.
+    let mut written = 0;
+    let mut pos = 0;
+    'write: while pos < len {
+        let end = written + input[pos] as usize;
+        out[written..end].fill(input[pos + 1]);
+        written = end;
+        pos += 2;
+    }
+    Some(written)
+}

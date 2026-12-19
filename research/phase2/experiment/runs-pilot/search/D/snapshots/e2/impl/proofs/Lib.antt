@@ -1,0 +1,38 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.search.crate.needs use find-returns-clause-miss-goal, find_in-returns-clause-miss-goal
+from RattleGenerated.Prelude use List, Some
+from native.List use get_elem?, get_elem?-eq-none, length
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+lt_or_ge : (a b : ℕ) → (a < b) ⊎ (b ≤ a)
+lt_or_ge _ _ = omega
+
+-- A position that holds an item is inside the list.
+below_length : (items : List ℕ) (i key : ℕ) → get_elem? items i ≡ Some key → i < length items
+below_length items i _ at = elim (lt_or_ge i (length items)) [
+    inl inside ↦ inside
+  | inr past ↦ absurd (grind only (at, get_elem?-eq-none items past)) ]
+
+pub find-returns-clause-miss {𝓁} : find-returns-clause-miss-goal {𝓁}
+find-returns-clause-miss known missed found =
+    let (j, at) = found in
+    known.find_in.ensures.miss missed
+      (j, omega, omega only (below_length known.args.items.now j known.args.key at, known.len.ensures.value), at)
+
+pub find_in-returns-clause-miss {𝓁} : find_in-returns-clause-miss-goal {𝓁}
+find_in-returns-clause-miss known _ found =
+    let (j, from, below, at) = found in
+    elim (lt_or_ge j known.scan.i) [
+      inl before ↦ known.scan.invariant.1 (j, from, before, at)
+    | inr after ↦
+        let inside = below_length known.args.items.now j known.args.key at in
+        elim known.if-end-len.branch [
+          inl way ↦ omega only (after, below, known.scan-test.is, way.stop-is)
+        | inr way ↦ omega only (after, inside, known.scan-test.is, way.stop-is, way.len-stop.ensures.value) ] ]

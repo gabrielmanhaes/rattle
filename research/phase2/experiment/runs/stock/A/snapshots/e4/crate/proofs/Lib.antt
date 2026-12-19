@@ -1,0 +1,45 @@
+from RattleGenerated.Prelude use ThisTarget, inl, inr
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Counts
+
+from Rattle.core.specs.Lemmas.Auto use with_elements
+use Rattle.stock.crate.needs as needs
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.stock.crate.proofs.Counts use count_at, count_set_same, count_set_other, count_beyond, counts_same
+
+pub ruleset default_tactic = (with_elements, at_bound, count_at, count_set_same)
+
+pub reserve-returns-clause-others {𝓁} : needs.reserve-returns-clause-others-goal {𝓁}
+reserve-returns-clause-others known other differs = grind count_set_other
+
+pub release-returns-clause-others {𝓁} : needs.release-returns-clause-others-goal {𝓁}
+release-returns-clause-others known other differs = grind count_set_other
+
+pub reserve_order-loop-taken-preserved {𝓁} : needs.reserve_order-loop-taken-preserved-goal {𝓁}
+reserve_order-loop-taken-preserved known =
+    let (same_end, below, done, left) = known.loop-taken.invariant in
+    elim known.if-amount-ne0.branch [
+      inl way ↦ (same_end, grind_qf,
+        λ item is_done. grind (count_at, count_set_same, count_set_other),
+        λ item is_left. grind count_set_other)
+    | inr way ↦ (same_end, grind_qf,
+        λ item is_done. grind count_at,
+        λ item is_left. grind) ]
+
+pub reserve_order-loop-undone-preserved {𝓁} : needs.reserve_order-loop-undone-preserved-goal {𝓁}
+reserve_order-loop-undone-preserved known =
+    let (same_end, undone_below, stop_below, stop_in, taken_in, outside, restored, pending, left) =
+          known.loop-undone.invariant in
+    (same_end, grind_qf, stop_below, stop_in, taken_in, outside,
+      λ item is_restored. grind (count_at, count_set_same, count_set_other),
+      λ item from to. grind count_set_other,
+      λ item is_left. grind count_set_other)
+
+pub reserve_order-returns-then-stock-amount-clause-keeps {𝓁} :
+    needs.reserve_order-returns-then-stock-amount-clause-keeps-goal {𝓁}
+reserve_order-returns-then-stock-amount-clause-keeps known _ =
+    let (same_end, undone_below, stop_below, stop_in, taken_in, outside, restored, pending, left) =
+          known.loop-undone.invariant in
+    grind (known.end-stock,
+      counts_same known.loop-undone.stock known.args.stock.old grind_qf
+        (λ item. grind (count_beyond, restored item, outside item, left item)))

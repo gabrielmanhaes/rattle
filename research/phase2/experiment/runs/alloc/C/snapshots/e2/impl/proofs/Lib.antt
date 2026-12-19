@@ -1,0 +1,81 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from native.Decide use dec_le
+from native.List use get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, get_or-set-ne, get_or-set_same,
+    length, length-set
+from std.Bool use Bool, false, false≢true, true
+from std.List use List
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use sym, ◌∙◌, ◌≡◌
+use Rattle.freemap.crate.needs as needs
+
+pub ruleset default_tactic = (auto)
+
+-- A cell that indexing found is the cell that the specs read.
+read : (cells : List Bool) (i : ℕ) {x : Bool} → get_elem? cells i ≡ some x → get_or cells i false ≡ x
+read cells i there = grind only (there, get_elem?-eq-get_or, get_elem?-eq-none)
+
+-- A cell is never both free and used.
+both : {x : Bool} → x ≡ true → x ≡ false → ⊥
+both is_true is_false = false≢true (sym is_false ∙ is_true)
+
+pub free_run-loop-run-preserved {𝓁} : needs.free_run-loop-run-preserved-goal {𝓁}
+free_run-loop-run-preserved known =
+    let now = known.loop-run in
+    let cell = known.args.at + now.run in
+    let here = read known.args.free.now cell known.element-free.is ∙ known.if-not-free.is in
+    (omega only (known.run.is, known.loop-run-test.is),
+      λ i low high. elim (dec_le cell i) [
+        | yes last ↦ let same : i ≡ cell = omega only (last, high, known.run.is) in rw same here
+        | no earlier ↦ now.invariant.1 i low (omega only earlier)
+      ])
+
+pub free_run-returns-then-not-free-clause-used {𝓁} : needs.free_run-returns-then-not-free-clause-used-goal {𝓁}
+free_run-returns-then-not-free-clause-used known _ i low high =
+    let cell = known.args.at + known.loop-run.run in
+    let same : i ≡ cell = omega only (low, high) in
+    rw same (read known.args.free.now cell known.element-free.is ∙ known.if-not-free.is)
+
+-- The search skips the block that starts at `at` and those that start at most `run` after it, since each holds
+-- the used cell `at + run`.
+pub search-loop-at-preserved {𝓁} : needs.search-loop-at-preserved-goal {𝓁}
+search-loop-at-preserved known =
+    let now = known.loop-at in
+    let run = known.free_run-run in
+    let short : run.result < known.args.size = omega only (known.if-run-size.is, run.ensures.within) in
+    let cell = now.at + run.result in
+    (omega only (now.invariant.0, known.at.is),
+      λ start low high fits. elim (dec_le now.at start) [
+        | yes later ↦
+            both (fits.1 cell (omega only (later, high, known.at.is)) (omega only (short, later, high, known.at.is)))
+              (run.ensures.used short cell (omega only) (omega only))
+        | no earlier ↦ now.invariant.1 start low (omega only earlier) fits
+      ])
+
+pub fill-loop-done-preserved {𝓁} : needs.fill-loop-done-preserved-goal {𝓁}
+fill-loop-done-preserved known =
+    let now = known.loop-done in
+    let value = known.args.value in
+    let cell = known.args.at + now.done in
+    let within : cell < length now.free =
+      omega only (known.requires, now.free-keeps_length, known.loop-done-test.is) in
+    let kept = get_or-set-ne now.free cell in
+    (omega only (known.done.is, known.loop-done-test.is),
+      λ i low high. elim (dec_le cell i) [
+        | yes last ↦
+            let same : i ≡ cell = omega only (last, high, known.done.is) in
+            rw same (get_or-set_same now.free cell value false within)
+        | no earlier ↦ kept i value false (λ e. omega only (e, earlier)) ∙ now.invariant.1 i low (omega only earlier)
+      ],
+      (length-set now.free cell value ∙ now.free-keeps_length,
+        λ i outside. elim outside [
+          | inl before ↦ kept i value false (λ e. omega only (e, before)) ∙ now.invariant.2.1 i (inl before)
+          | inr after ↦
+              kept i value false (λ e. omega only (e, after, known.done.is))
+              ∙ now.invariant.2.1 i (inr (omega only (after, known.done.is)))
+        ]),
+      λ zero. absurd (omega only (zero, known.done.is)))

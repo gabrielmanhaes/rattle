@@ -1,0 +1,30 @@
+-- Counts in a table that one write changed.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
+from native.List use get_elem?, get_or, length, set
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use some
+from std.Path use ap, refl, ◌≡◌
+
+pub count_set_same : (list : List ℕ) (i v : ℕ) → i < length list → get_or (set list i v) i 0 ≡ v
+count_set_same [] _ _ below = absurd (omega only below)
+count_set_same (_ ∷ _) zero _ _ = refl
+count_set_same (_ ∷ rest) (suc i) v below = count_set_same rest i v (omega only below)
+
+pub count_set_other : (list : List ℕ) (i k v : ℕ) → k ≢ i → get_or (set list i v) k 0 ≡ get_or list k 0
+count_set_other [] _ _ _ _ = refl
+count_set_other (_ ∷ _) zero zero _ differs = absurd (differs refl)
+count_set_other (_ ∷ _) zero (suc _) _ _ = refl
+count_set_other (_ ∷ _) (suc _) zero _ _ = refl
+count_set_other (_ ∷ rest) (suc i) (suc k) v differs = count_set_other rest i k v λ e. differs (ap suc e)
+
+pub count_at : (list : List ℕ) (i : ℕ) {x : ℕ} → get_elem? list i ≡ some x → get_or list i 0 ≡ x
+count_at [] _ found = absurd (grind only found)
+count_at (_ ∷ _) zero found = grind only found
+count_at (_ ∷ rest) (suc i) found = count_at rest i found
+
+pub length_set : (list : List ℕ) (i v : ℕ) → length (set list i v) ≡ length list
+length_set [] _ _ = refl
+length_set (_ ∷ _) zero _ = refl
+length_set (_ ∷ rest) (suc i) v = ap suc (length_set rest i v)

@@ -1,0 +1,30 @@
+-- Facts about finding and counting the items of a list of numbers.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.select.specs use AllAtMost, at_most, below
+from native.List use get_elem?, length
+from std.List use List, [], ◌∷◌
+from std.Option use none-ne-some, some
+from std.Path use refl, ◌≡◌
+
+-- An item that is found lies within the list.
+pub found_within : (items : List ℕ) (i x : ℕ) → get_elem? items i ≡ some x → i < length items
+found_within [] _ x found = absurd (none-ne-some x found)
+found_within (_ ∷ _) zero _ _ = omega
+found_within (_ ∷ rest) (suc i) x found = omega only (found_within rest i x found)
+
+-- No item is below 0.
+pub none_below_zero : (items : List ℕ) → below 0 items ≡ 0
+none_below_zero [] = refl
+none_below_zero (_ ∷ rest) = grind only (none_below_zero rest)
+
+-- An item is below `value + 1` exactly when it is at most `value`.
+pub below_next : (value : ℕ) (items : List ℕ) → below (value + 1) items ≡ at_most value items
+below_next _ [] = refl
+below_next value (_ ∷ rest) = grind only (below_next value rest)
+
+-- If no item is above `top`, every item is at most `top`.
+pub all_at_most : (items : List ℕ) (top : ℕ) → AllAtMost items top → at_most top items ≡ length items
+all_at_most [] _ _ = refl
+all_at_most (x ∷ rest) top all =
+    grind only (all 0 x refl, all_at_most rest top (λ i y found. all (suc i) y found))

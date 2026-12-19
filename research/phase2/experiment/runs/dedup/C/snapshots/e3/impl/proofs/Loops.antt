@@ -1,0 +1,107 @@
+-- The loops that keep one item of each run.
+from RattleGenerated.Prelude use ThisTarget
+mod Loops ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, ◌+◌, ◌-◌
+from Rattle.dedup.crate.needs use
+    dedup_sorted-loop-index-preserved-goal, dedup_sorted-returns-clause-runs-goal,
+    keep_nonzero_runs-loop-index-preserved-goal, keep_nonzero_runs-returns-clause-runs-goal
+from Rattle.dedup.crate.proofs.Lists use
+    ends_with-take, front-next, front-set, nonzero-append, rest-next, rest-set, runs-push, runs-same
+from Rattle.dedup.specs use ends_with, nonzero, runs
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff
+from native.List use take, take_of_length-le
+from std.Bool use false, true
+from std.List use [], append-nil, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+pub dedup_sorted-loop-index-preserved {𝓁} : dedup_sorted-loop-index-preserved-goal {𝓁}
+dedup_sorted-loop-index-preserved known =
+    let now = known.loop-index in
+    let inv = now.invariant in
+    let old = known.args.items.old in
+    let v = known.element-items.value in
+    let w = known.element-items-2.value in
+    let front = front-next now.items old now.index v inv.3 known.element-items.is in
+    let rest = rest-next now.items old now.index inv.3 in
+    let kept_is : suc (now.kept - 1) ≡ now.kept = omega in
+    let last : ends_with v (take now.kept now.items) ≡ eqb v w =
+        ap (λ n. ends_with v (take n now.items)) (sym kept_is)
+        ∙ ends_with-take now.items (now.kept - 1) v w known.element-items-2.is in
+    elim known.if-item-items.branch [
+      | inl way ↦
+          rw (way.items-is, way.kept-is, way.kept.is, known.index.is)
+            (omega, omega, omega,
+              rest-set now.items old now.index now.kept v inv.1 rest,
+              front-set now.items now.kept v omega
+              ∙ runs-push (take now.index old) (take now.kept now.items) v inv.4
+                  (last ∙ (eqb-eq-false_iff v w).1 way.if-item-items.is)
+              ∙ ap runs (sym front))
+      | inr way ↦
+          rw (way.items-is, way.kept-is, known.index.is)
+            (omega, omega, omega, rest,
+              runs-same (take now.index old) (take now.kept now.items) v inv.4
+                (last ∙ (eqb-eq-true_iff v w).1 way.if-item-items.is)
+              ∙ ap runs (sym front))
+    ]
+
+pub dedup_sorted-returns-clause-runs {𝓁} : dedup_sorted-returns-clause-runs-goal {𝓁}
+dedup_sorted-returns-clause-runs known =
+    let now = known.loop-index in
+    ap (take now.kept) known.end-items ∙ now.invariant.4
+    ∙ ap runs (take_of_length-le known.args.items.old omega)
+
+pub keep_nonzero_runs-loop-index-preserved {𝓁} : keep_nonzero_runs-loop-index-preserved-goal {𝓁}
+keep_nonzero_runs-loop-index-preserved known =
+    let now = known.loop-index in
+    let inv = now.invariant in
+    let old = known.args.items.old in
+    let v = known.element-items.value in
+    let before = take now.index old in
+    let front = front-next now.items old now.index v inv.2 known.element-items.is in
+    let rest = rest-next now.items old now.index inv.2 in
+    let kept = take now.kept now.items in
+    elim known.if-item-ne0.branch [
+      | inl way ↦
+          let pushed : nonzero (take (now.index + 1) old) ≡ nonzero before ++ [ v ] =
+              ap nonzero front ∙ nonzero-append before [ v ] ∙ grind_qf in
+          elim way.after-if-kept-eq0.branch [
+            | inl wrote ↦
+                let differs : ends_with v kept ≡ false =
+                    elim wrote.after-if-kept-eq0-then-item-ne0.branch [
+                      | inl first ↦ ap (λ n. ends_with v (take n now.items)) first.if-kept-eq0.is
+                      | inr later ↦
+                          let kept_is : suc (now.kept - 1) ≡ now.kept = omega in
+                          ap (λ n. ends_with v (take n now.items)) (sym kept_is)
+                          ∙ ends_with-take now.items (now.kept - 1) v later.element-items-2.value
+                              later.element-items-2.is
+                          ∙ grind_qf
+                    ] in
+                rw (way.items-is, wrote.items-is, way.kept-is, wrote.kept-is, wrote.kept.is, known.index.is)
+                  (omega, omega,
+                    rest-set now.items old now.index now.kept v inv.0 rest,
+                    front-set now.items now.kept v omega
+                    ∙ runs-push (nonzero before) kept v inv.3 differs
+                    ∙ ap runs (sym pushed))
+            | inr same ↦
+                let kept_is : suc (now.kept - 1) ≡ now.kept = omega in
+                let repeats : ends_with v kept ≡ true =
+                    ap (λ n. ends_with v (take n now.items)) (sym kept_is)
+                    ∙ ends_with-take now.items (now.kept - 1) v same.element-items-2.value
+                        same.element-items-2.is
+                    ∙ grind_qf in
+                rw (way.items-is, same.items-is, way.kept-is, same.kept-is, known.index.is)
+                  (omega, omega, rest, runs-same (nonzero before) kept v inv.3 repeats ∙ ap runs (sym pushed))
+          ]
+      | inr way ↦
+          let skipped : nonzero (take (now.index + 1) old) ≡ nonzero before =
+              ap nonzero front ∙ nonzero-append before [ v ] ∙ grind_qf ∙ append-nil (nonzero before) in
+          rw (way.items-is, way.kept-is, known.index.is) (omega, omega, rest, inv.3 ∙ ap runs (sym skipped))
+    ]
+
+pub keep_nonzero_runs-returns-clause-runs {𝓁} : keep_nonzero_runs-returns-clause-runs-goal {𝓁}
+keep_nonzero_runs-returns-clause-runs known =
+    let now = known.loop-index in
+    ap (take now.kept) known.end-items ∙ now.invariant.3
+    ∙ ap (λ l. runs (nonzero l)) (take_of_length-le known.args.items.old omega)

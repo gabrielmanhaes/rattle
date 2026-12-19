@@ -1,0 +1,168 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+mod Fields
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+use Rattle.parse.crate.needs as needs
+from Rattle.parse.crate.proofs.Fields use
+    digits_done, digits_step, digits_stop, lead_end, lead_grows, lead_step, lead_stop, pow_next, pow_small,
+    trim_end_none, trim_end_other_at, trim_end_space_at, trim_start_none, trim_start_other_at,
+    trim_start_space_at
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_take
+from Rattle.parse.specs use field, lead_count, lead_value_after, trim_end, trim_start
+from native.List use drop, get_elem?, length, length-drop, length-take, take, take_of_length-le
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- parse_u32
+
+pub parse_u32-loop-start-preserved {𝓁} : needs.parse_u32-loop-start-preserved-goal {𝓁}
+parse_u32-loop-start-preserved known =
+    let text = known.args.text.now in
+    (omega only (known.start.is, known.if-start-len.is),
+      ap (λ n. trim_start (drop n text)) known.start.is
+        ∙ trim_start_space_at text known.loop-start.start known.element-text.value known.element-text.is
+            known.if-text-eq32.is
+        ∙ known.loop-start.invariant.1)
+
+pub parse_u32-loop-end-init {𝓁} : needs.parse_u32-loop-end-init-goal {𝓁}
+parse_u32-loop-end-init known =
+    let text = known.args.text.now in
+    let whole = take_of_length-le text {i = known.len-len.result} (omega only (known.len-len.ensures.value)) in
+    (known.loop-start.invariant.0, omega only (known.len-len.ensures.value),
+      ap (λ l. trim_end (drop known.loop-start.start l)) (sym whole))
+
+pub parse_u32-loop-end-preserved {𝓁} : needs.parse_u32-loop-end-preserved-goal {𝓁}
+parse_u32-loop-end-preserved known =
+    let text = known.args.text.now in
+    let start = known.loop-start.start in
+    let end = known.loop-end.end in
+    let kept = known.loop-end.invariant in
+    (omega only (known.end.is, known.if-end-start.is), omega only (known.end.is, kept.1),
+      kept.2
+        ∙ trim_end_space_at text start end known.element-text.value known.if-end-start.is known.element-text.is
+            known.if-text-eq32-then-end-start.is
+        ∙ ap (λ n. trim_end (drop start (take n text))) (sym known.end.is))
+
+pub parse_u32-prove {𝓁} : needs.parse_u32-prove-goal {𝓁}
+parse_u32-prove known =
+    let text = known.args.text.now in
+    let start = known.loop-start.start in
+    let end = known.loop-end.end in
+    let started : trim_start (drop start text) ≡ drop start text = elim known.not-then-start-len.branch [
+        inl way ↦ trim_start_none text start (omega only (way.if-start-len.is, known.len-len.ensures.value))
+      | inr way ↦ trim_start_other_at text start way.element-text.value way.element-text.is way.if-text-eq32.is ] in
+    let ended : trim_end (drop start (take end text)) ≡ drop start (take end text) =
+      elim known.not-then-end-start.branch [
+        inl way ↦ trim_end_none text start end way.if-end-start.is
+      | inr way ↦ trim_end_other_at text start end way.element-text.value way.if-end-start.is way.element-text.is
+          way.if-text-eq32-then-end-start.is ] in
+    let is : field text ≡ drop start (take end text) =
+        ap trim_end (sym known.loop-start.invariant.1 ∙ started) ∙ known.loop-end.invariant.2 ∙ ended in
+    (is, omega only (ap length is, length-drop start (take end text), length-take end text,
+      known.loop-end.invariant.1, known.len-len.ensures.value))
+
+pub parse_u32-returns-then-byte-gt57-clause-reads {𝓁} :
+    needs.parse_u32-returns-then-byte-gt57-clause-reads-goal {𝓁}
+parse_u32-returns-then-byte-gt57-clause-reads known all _ _ _ =
+    let text = known.args.text.now in
+    let end = known.loop-end.end in
+    let index = known.loop-index.index in
+    let byte = known.element-text.value in
+    let found : get_elem? (take end text) index ≡ some byte =
+        at_take text end index known.loop-index-test.is ∙ known.element-text.is in
+    let same = known.loop-index.invariant.3 in
+    absurd (elim known.after-if-byte-lt48-2.branch [
+        inl way ↦ digits_stop (take end text) (field text) index byte found
+          (λ digit. omega only (digit.0, way.if-byte-lt48.is)) same all
+      | inr way ↦ digits_stop (take end text) (field text) index byte found
+          (λ digit. omega only (digit.1, way.if-byte-gt57.is)) same all ])
+
+pub parse_u32-overflow_mul-value {𝓁} : needs.parse_u32-overflow_mul-value-goal {𝓁}
+parse_u32-overflow_mul-value known =
+    let start = known.loop-start.start in
+    let index = known.loop-index.index in
+    let read = known.loop-index.invariant in
+    let small = pow_small (index - start)
+        (omega only (read.0, known.loop-index-test.is, known.if-end-gt10.is)) in
+    omega only (read.2, small)
+
+pub parse_u32-overflow_add-value {𝓁} : needs.parse_u32-overflow_add-value-goal {𝓁}
+parse_u32-overflow_add-value known =
+    let start = known.loop-start.start in
+    let index = known.loop-index.index in
+    let read = known.loop-index.invariant in
+    let small = pow_small (index - start)
+        (omega only (read.0, known.loop-index-test.is, known.if-end-gt10.is)) in
+    omega only (read.2, small, known.if-byte-gt57.is)
+
+pub parse_u32-loop-index-preserved {𝓁} : needs.parse_u32-loop-index-preserved-goal {𝓁}
+parse_u32-loop-index-preserved known =
+    let text = known.args.text.now in
+    let start = known.loop-start.start in
+    let end = known.loop-end.end in
+    let index = known.loop-index.index in
+    let byte = known.element-text.value in
+    let read = known.loop-index.invariant in
+    let found : get_elem? (take end text) index ≡ some byte =
+        at_take text end index known.loop-index-test.is ∙ known.element-text.is in
+    let step = digits_step (take end text) (field text) index known.loop-index.value byte found
+        known.if-byte-lt48.is known.if-byte-gt57.is read.3 read.4 in
+    let power = pow_next index start read.0 in
+    rw (known.index.is, known.value.is)
+      (omega only (read.0), omega only (known.loop-index-test.is),
+        omega only (read.2, power, known.if-byte-gt57.is), step.0, step.1)
+
+pub parse_u32-prove-2 {𝓁} : needs.parse_u32-prove-2-goal {𝓁}
+parse_u32-prove-2 known =
+    let text = known.args.text.now in
+    let end = known.loop-end.end in
+    let read = known.loop-index.invariant in
+    digits_done (take end text) (field text) known.loop-index.index known.loop-index.value
+      (omega only (length-take end text, read.1, known.loop-index-test.is)) read.3 read.4
+
+-- ---- parse_prefix
+
+pub parse_prefix-returns-then-value-gt4294967295-clause-reads {𝓁} :
+    needs.parse_prefix-returns-then-value-gt4294967295-clause-reads-goal {𝓁}
+parse_prefix-returns-then-value-gt4294967295-clause-reads known _ small =
+    let text = known.args.text.now in
+    let index = known.loop-index.index in
+    let value = known.loop-index.value in
+    let byte = known.element-text.value in
+    let step = lead_step text index value byte known.element-text.is known.if-byte-lt48.is known.if-byte-gt57.is in
+    absurd (omega only (small, known.loop-index.invariant.2, step.0,
+      lead_grows (value * 10 + (byte - 48)) (drop (index + 1) text), known.value.is,
+      known.if-value-gt4294967295.is))
+
+pub parse_prefix-loop-index-preserved {𝓁} : needs.parse_prefix-loop-index-preserved-goal {𝓁}
+parse_prefix-loop-index-preserved known =
+    let text = known.args.text.now in
+    let index = known.loop-index.index in
+    let value = known.loop-index.value in
+    let byte = known.element-text.value in
+    let read = known.loop-index.invariant in
+    let step = lead_step text index value byte known.element-text.is known.if-byte-lt48.is known.if-byte-gt57.is in
+    rw (known.index.is, known.value.is)
+      (omega only (known.loop-index-test.is),
+        omega only (known.if-value-gt4294967295.is, known.value.is),
+        sym step.0 ∙ read.2, omega only (step.1, read.3))
+
+pub parse_prefix-prove {𝓁} : needs.parse_prefix-prove-goal {𝓁}
+parse_prefix-prove known =
+    let text = known.args.text.now in
+    let index = known.loop-index.index in
+    let value = known.loop-index.value in
+    let read = known.loop-index.invariant in
+    let stop : (lead_value_after value (drop index text) ≡ value) × (lead_count (drop index text) ≡ 0) =
+      elim known.after-loop-index.branch [
+        inl way ↦ lead_stop text index value way.element-text.value way.element-text.is
+          (elim way.after-if-byte-lt48-2.branch [
+            inl other ↦ λ digit. omega only (digit.0, other.if-byte-lt48.is)
+          | inr other ↦ λ digit. omega only (digit.1, other.if-byte-gt57.is) ])
+      | inr way ↦ lead_end text index value (omega only (way.loop-index-test.is, known.len-len.ensures.value)) ] in
+    (sym read.2 ∙ stop.0, omega only (read.3, stop.1))

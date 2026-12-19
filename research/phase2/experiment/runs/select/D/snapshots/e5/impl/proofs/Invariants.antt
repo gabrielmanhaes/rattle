@@ -1,0 +1,47 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.select.crate.given use best_fit-given, kth_smallest-given, max_index-given
+from Rattle.select.crate.proofs.Facts use AllBeforeAtMost, AllFromAbove, AllFromAtLeast, SeenAbove
+from Rattle.select.specs use AllBeforeBelow, at_most, below
+from native.List use drop, get_elem?, length
+from std.Bool use true
+from std.Option use some
+from std.Path use ◌≡◌
+
+abbrev pub max_index {𝓁} : max_index-given {𝓁, _}
+max_index = record {
+  loop-i = λ now. (now.best < now.i) × (now.i ≤ length now.items.now)
+    × (get_elem? now.items.now now.best ≡ some now.top)
+    × AllBeforeAtMost now.items.now now.i now.top
+    × AllBeforeBelow now.items.now now.best now.top;
+  loop-i-measure = λ now. length now.items - now.i;
+}
+
+abbrev pub best_fit {𝓁} : best_fit-given {𝓁, _}
+best_fit = record {
+  loop-fits = λ now. (now.fits ≤ now.above) × (now.above ≤ length now.items.now)
+    × AllBeforeAtMost now.items.now now.fits now.limit
+    × AllFromAbove now.items.now now.above now.limit;
+  loop-fits-measure = λ now. now.above - now.fits;
+  loop-low = λ now. (now.low ≤ now.high) × (now.high ≤ now.last)
+    × (now.last + 1 ≡ now.fits) × (now.fits ≤ length now.items.now)
+    × (get_elem? now.items.now now.last ≡ some now.size)
+    × AllBeforeAtMost now.items.now now.fits now.limit
+    × AllFromAbove now.items.now now.fits now.limit
+    × AllBeforeBelow now.items.now now.low now.size
+    × AllFromAtLeast now.items.now now.high now.size;
+  loop-low-measure = λ now. now.high - now.low;
+}
+
+abbrev pub kth_smallest {𝓁} : kth_smallest-given {𝓁, _}
+kth_smallest = record {
+  loop-k = λ now. (now.k < length now.items.now) × (below now.value now.items.now ≤ now.k);
+  loop-k-measure = λ now. 4294967296 - now.value;
+  loop-j = λ now. (now.j ≤ length now.items.now) × (now.upto ≤ now.j)
+    × (now.upto + at_most now.value (drop now.j now.items.now) ≡ at_most now.value now.items.now)
+    × (now.found ≡ true → now.value < now.next)
+    × SeenAbove now.items.now now.j now.value now.found now.next;
+  loop-j-measure = λ now. length now.items - now.j;
+}

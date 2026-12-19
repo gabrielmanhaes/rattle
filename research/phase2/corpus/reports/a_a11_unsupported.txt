@@ -1,0 +1,59 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: //build/adequacy_corpus/a/a11_unsupported/crate:subject
+
+new() -> Counter  (src/lib.rt:21)
+    ensures result ≡ 0
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Other implementations: not tried: it is a method; this version tries only free functions
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+bump(self: &mut self)  (src/lib.rt:28)
+    requires requires { self.old < 255 }
+    ensures self.new ≡ self.old + 1
+  Result: not asked whether the contract fixes it (it takes `&mut` or owned arguments)
+  Other implementations: not tried: it is a method; this version tries only free functions
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+advance(self: &mut self)  (src/lib.rt:36)
+    requires requires { self.old < 255 }
+    ensures self.old < self.new
+  Result: not asked whether the contract fixes it (it takes `&mut` or owned arguments)
+  Other implementations: not tried: it is a method; this version tries only free functions
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+get(self: &self) -> u8  (src/lib.rt:44)
+    ensures result ≡ self.now
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Other implementations: not tried: it is a method; this version tries only free functions
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+count_of(counter: &Counter) -> u8  (src/lib.rt:52)
+    ensures result ≡ counter.now
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Other implementations: not tried: this version can't write a value of `counter`'s type, `&Counter`
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+either(first: T, second: T) -> T  (src/lib.rt:59)
+
+  Result: not asked whether the contract fixes it (it takes `&mut` or owned arguments)
+  Other implementations: not tried: it is generic
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+larger_of(pair: (u8, u8)) -> u8  (src/lib.rt:64)
+    ensures result ≡ max pair.0 pair.1
+  Result: not asked whether the contract fixes it (it takes `&mut` or owned arguments)
+  Other implementations: not tried: this version can't write a value of `pair`'s type, `(u8, u8)`
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+identity(x: u8) -> u8  (src/lib.rt:71)
+    ensures result ≡ x
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 5 of 5 inputs tried: those that the requires was proved to admit
+  Other verified implementations: none of the 13 tried proved
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 19

@@ -1,0 +1,35 @@
+use super::*;
+
+#[test]
+#[partial]
+fn allocates_a_free_block() {
+    let mut free = [true, true, true, true];
+    assert!(allocate(&mut free, 3) == Some(0));
+    assert!(!free[0] && !free[1] && !free[2]);
+}
+
+#[test]
+#[partial]
+fn refuses_when_no_block_fits() {
+    let mut free = [true, false, true, true, false, true];
+    assert!(allocate(&mut free, 3).is_none());
+}
+
+#[test]
+#[partial]
+fn releases_a_block() {
+    let mut free = [false, false, false, true];
+    release(&mut free, 1, 2);
+    assert!(free[1] && free[2]);
+    assert!(allocate(&mut free, 3) == Some(1));
+}
+
+#[test]
+#[partial]
+fn refuses_zero_size() {
+    let mut free = [true, true];
+    assert!(allocate(&mut free, 0).is_none());
+    assert!(free[0] && free[1]);
+    release(&mut free, 0, 0);
+    assert!(free[0] && free[1]);
+}

@@ -1,0 +1,121 @@
+-- What the loops know of the items they have passed, and how that adds up to what the contracts say.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.select.specs use AllBeforeBelow, IsBestFitAt, IsMaxAt, NoneFits, at_most, below
+from native.Bool use leb
+from native.List use drop, drop_of_length-le, get_elem?, length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use some, some-injective
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- Each item before position `end` is at most `top`.
+abbrev pub AtMostBefore : List ℕ → ℕ → ℕ → Type 0
+AtMostBefore items end top = (i y : ℕ) → i < end → get_elem? items i ≡ some y → y ≤ top
+
+-- No item before position `end` is at most `limit`.
+abbrev pub NoneFitBefore : List ℕ → ℕ → ℕ → Type 0
+NoneFitBefore items limit end = (i y : ℕ) → i < end → get_elem? items i ≡ some y → y ≤ limit → ⊥
+
+-- Each item before position `end` that is at most `limit` is at most `top`.
+abbrev pub FitsAtMostBefore : List ℕ → ℕ → ℕ → ℕ → Type 0
+FitsAtMostBefore items limit end top =
+    (i y : ℕ) → i < end → get_elem? items i ≡ some y → y ≤ limit → y ≤ top
+
+-- Each item before position `end` that is at most `limit` is below `top`.
+abbrev pub FitsBelowBefore : List ℕ → ℕ → ℕ → ℕ → Type 0
+FitsBelowBefore items limit end top =
+    (i y : ℕ) → i < end → get_elem? items i ≡ some y → y ≤ limit → y < top
+
+-- Each item before position `end` is at most `low`, or at least `high`: none is strictly between.
+abbrev pub OutsideBefore : List ℕ → ℕ → ℕ → ℕ → Type 0
+OutsideBefore items end low high =
+    (i y : ℕ) → i < end → get_elem? items i ≡ some y → (y ≤ low) ⊎ (high ≤ y)
+
+-- A position that holds an item is inside the list.
+pub inside : (items : List ℕ) (i y : ℕ) → get_elem? items i ≡ some y → i < length items
+inside [] i y found = grind
+inside (x ∷ rest) zero y found = omega
+inside (x ∷ rest) (suc i) y found = let ih = inside rest i y found in omega
+
+-- The items from a position on are the one there and those after it.
+pub drop_at : (items : List ℕ) (i y : ℕ) → get_elem? items i ≡ some y → drop i items ≡ y ∷ drop (i + 1) items
+drop_at [] i y found = grind
+drop_at (x ∷ rest) zero y found = grind
+drop_at (x ∷ rest) (suc i) y found =
+    let e : suc (i + 1) ≡ suc i + 1 = omega in
+    drop_at rest i y found ∙ ap (λ n. y ∷ drop n (x ∷ rest)) e
+
+-- Counting the items from a position on counts the one there, and then those after it.
+pub count_at : (value : ℕ) (items : List ℕ) (i y : ℕ) → get_elem? items i ≡ some y
+    → at_most value (drop i items) ≡ cond (leb y value) 1 0 + at_most value (drop (i + 1) items)
+count_at value items i y found = ap (at_most value) (drop_at items i y found)
+
+-- No item is below 0.
+pub below_zero : (items : List ℕ) → below 0 items ≡ 0
+below_zero [] = refl
+below_zero (x ∷ rest) = let ih = below_zero rest in grind
+
+-- If every item is at most `value`, all of them are counted.
+pub at_most_all : (value : ℕ) (items : List ℕ)
+    → ((i y : ℕ) → get_elem? items i ≡ some y → y ≤ value) → at_most value items ≡ length items
+at_most_all value [] all = refl
+at_most_all value (x ∷ rest) all =
+    let here : x ≤ value = all zero x refl in
+    let ih = at_most_all value rest (λ i y found. all (suc i) y found) in
+    grind
+
+-- If no item is strictly between `low` and `high`, those below `high` are those at most `low`.
+pub below_gap : (low high : ℕ) (items : List ℕ) → low < high
+    → ((i y : ℕ) → get_elem? items i ≡ some y → (y ≤ low) ⊎ (high ≤ y)) → below high items ≡ at_most low items
+below_gap low high [] less apart = refl
+below_gap low high (x ∷ rest) less apart =
+    let here = apart zero x refl in
+    let ih = below_gap low high rest less (λ i y found. apart (suc i) y found) in
+    grind
+
+-- A scan that has passed every item, keeping the first of the largest, has found it.
+pub max_at : (items : List ℕ) (best index top : ℕ) → length items ≤ index
+    → get_elem? items best ≡ some top → AtMostBefore items index top → AllBeforeBelow items best top
+    → IsMaxAt items best
+max_at items best index top ends here most before =
+    (inside items best top here, λ x found.
+        let same : top ≡ x = some-injective top x (sym here ∙ found) in
+        (λ i y at. let within = inside items i y at in let small = most i y (omega) at in omega,
+         λ i y earlier at. let small = before i y earlier at in omega))
+
+-- A scan that has passed every item, and found none that fits, shows that none does.
+pub none_fit : (items : List ℕ) (limit index : ℕ) → length items ≤ index
+    → NoneFitBefore items limit index → NoneFits items limit
+none_fit items limit index ends none i x at fits = let within = inside items i x at in none i x (omega) at fits
+
+-- A scan that has passed every item, keeping the first of the largest that fit, has found it.
+pub best_at : (items : List ℕ) (limit best index top : ℕ) → length items ≤ index
+    → get_elem? items best ≡ some top → top ≤ limit
+    → FitsAtMostBefore items limit index top → FitsBelowBefore items limit best top
+    → IsBestFitAt items limit best
+best_at items limit best index top ends here fits most before =
+    (inside items best top here, λ x found.
+        let same : top ≡ x = some-injective top x (sym here ∙ found) in
+        (omega,
+         λ i y at fit. let within = inside items i y at in let small = most i y (omega) at fit in omega,
+         λ i y earlier at fit. let small = before i y earlier at fit in omega))
+
+-- After a scan of every item: if too few are at most `value` for position `target`, some item is above it, the
+-- scan found the least of those as `next`, and too few are below that too.
+pub climbs : (value next covered index target : ℕ) (above : Bool) (items : List ℕ)
+    → length items ≤ index
+    → covered + at_most value (drop index items) ≡ at_most value items
+    → covered ≤ target → target < length items
+    → (above ≡ false → AtMostBefore items index value)
+    → (above ≡ true → (value < next) × OutsideBefore items index value next)
+    → (value < next) × (below next items ≤ target)
+climbs value next covered index target false items ends counted few short low high =
+    let gone = ap (λ rest. covered + at_most value rest) (drop_of_length-le items ends) in
+    let all = at_most_all value items λ i y at. let within = inside items i y at in low refl i y (omega) at in
+    absurd (omega)
+climbs value next covered index target true items ends counted few short low high =
+    let gone = ap (λ rest. covered + at_most value rest) (drop_of_length-le items ends) in
+    let (less, outside) = high refl in
+    let gap = below_gap value next items less λ i y at. let within = inside items i y at in outside i y (omega) at in
+    (less, omega)

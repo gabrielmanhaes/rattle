@@ -1,0 +1,67 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Cells
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+use Rattle.freemap.crate.needs as needs
+from Rattle.freemap.crate.proofs.Cells use breaks, cell_is, grows
+from native.List use get_or, get_or-set-ne, get_or-set_same, length, set
+from std.Bool use false, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- A free cell lengthens the run, and a used one starts it again after itself.
+pub first_fit-scan-preserved {𝓁} : needs.first_fit-scan-preserved-goal {𝓁}
+first_fit-scan-preserved known =
+    let free = known.args.free.now in
+    let (sum, within, short, run_free, none_before) = known.scan.invariant in
+    let cell = cell_is free known.scan.index known.element-free.is in
+    elim known.if-cell.branch [
+      | inl way ↦
+          rw (way.start-is, way.run-is, way.run.is, known.index.is)
+            (omega, omega, omega,
+              grows free known.scan.start known.scan.run known.scan.index sum run_free (cell ∙ way.if-cell.is),
+              none_before)
+      | inr way ↦
+          rw (way.start-is, way.run-is, known.index.is)
+            (omega, omega, known.requires, λ i low high. absurd (omega only (low, high)),
+              breaks free known.scan.start known.scan.run known.args.size known.scan.index sum short none_before
+                (cell ∙ way.if-cell.is))
+    ]
+
+-- The run that reached `size` cells is a block that fits.
+pub first_fit-returns-then-run-size-clause-fits {𝓁} : needs.first_fit-returns-then-run-size-clause-fits-goal {𝓁}
+first_fit-returns-then-run-size-clause-fits known at is =
+    let free = known.args.free.now in
+    let (sum, within, short, run_free, none_before) = known.scan.invariant in
+    let same : known.scan.start ≡ at = grind only is in
+    let all =
+      grows free known.scan.start known.scan.run known.scan.index sum run_free
+        (cell_is free known.scan.index known.element-free.is ∙ known.if-cell.is) in
+    rw (← same, ← known.if-run-size.is, known.run.is) (omega, all)
+
+-- Setting the next cell of the block keeps every cell outside it.
+pub fill-cells-preserved {𝓁} : needs.fill-cells-preserved-goal {𝓁}
+fill-cells-preserved known =
+    let cells = known.cells.free in
+    let value = known.args.value in
+    let place = known.args.at + known.cells.done in
+    let (within, set_so_far, kept) = known.cells.invariant in
+    let inside : place < length cells = omega in
+    rw known.done.is (
+      omega,
+      λ i low high. elim (same_or_not place i) [
+        | inl same ↦
+            subst (λ k. get_or (set cells place value) k false ≡ value) same
+              (get_or-set_same cells place value false inside)
+        | inr apart ↦ get_or-set-ne cells place i value false apart ∙ set_so_far i low (omega)
+      ],
+      λ i outside. elim outside [
+        | inl before ↦ get_or-set-ne cells place i value false (λ e. omega only (e, before)) ∙ kept i (inl before)
+        | inr after ↦ get_or-set-ne cells place i value false (λ e. omega only (e, after)) ∙ kept i (inr (omega only after))
+      ])

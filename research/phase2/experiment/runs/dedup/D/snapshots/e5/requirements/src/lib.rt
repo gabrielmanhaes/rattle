@@ -1,0 +1,67 @@
+//! What the stakeholder requires of `dedup`, as callers whose contracts state it.
+//! Each public function here calls the API and states a required property in its `ensures`.
+//! A function in module `accepted` names an API function whose every allowed result is accepted.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from Rattle.dedup.specs use Perm, firsts, runs };
+
+/// `dedup` keeps each distinct value (0 included) once, at its first occurrence, in `items[..n]`.
+pub fn first_occurrences(items: &mut [u32]) -> usize
+    ensures { result ≤ length items.old }
+    ensures { Perm (take result items.new) (firsts items.old) }
+{
+    dedup::dedup(items)
+}
+
+/// 0 is a valid id: `[0, 5, 0, 5, 7, 0]` leaves the three ids 0, 5 and 7.
+pub fn zero_is_an_id() -> usize
+    ensures { result ≡ 3 }
+{
+    let mut items = [0, 5, 0, 5, 7, 0];
+    dedup::dedup(&mut items)
+}
+
+/// `dedup_sorted` behaves like Unix `uniq` on any input, sorted or not:
+/// one item per run of equal adjacent items, runs in their original order.
+pub fn uniq(items: &mut [u32]) -> usize
+    ensures { result ≤ length items.old }
+    ensures { take result items.new ≡ runs items.old }
+{
+    dedup::dedup_sorted(items)
+}
+
+/// The stakeholder's example: `[3, 3, 1, 1, 3]` becomes `[3, 1, 3]`, and 3 is returned.
+pub fn uniq_example() -> usize
+    ensures { result ≡ 3 }
+{
+    let mut items = [3, 3, 1, 1, 3];
+    dedup::dedup_sorted(&mut items)
+}
+
+/// `dedup` only rearranges the buffer: `items[n..]` holds exactly the removed ids, for the release job.
+pub fn dedup_keeps_removed(items: &mut [u32]) -> usize
+    ensures { Perm items.new items.old }
+{
+    dedup::dedup(items)
+}
+
+/// `dedup_sorted` only rearranges the buffer: `items[n..]` holds exactly the removed ids.
+pub fn uniq_keeps_removed(items: &mut [u32]) -> usize
+    ensures { Perm items.new items.old }
+{
+    dedup::dedup_sorted(items)
+}
+
+/// Freedoms that the stakeholder accepts: the order of `dedup`'s `items[..n]`, and the order of the
+/// removed ids in `items[..]` past `n` (the release job takes them in any order).
+pub mod accepted {
+    pub fn dedup(items: &mut [u32]) -> usize {
+        dedup::dedup(items)
+    }
+
+    pub fn dedup_sorted(items: &mut [u32]) -> usize {
+        dedup::dedup_sorted(items)
+    }
+}

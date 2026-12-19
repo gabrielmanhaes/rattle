@@ -1,0 +1,37 @@
+-- What a run-length encoding means.
+
+from Prim.Native.Nat use ℕ, ◌+◌
+from native.Bool use eqb, ltb
+from native.List use replicate
+from std.Bool use cond, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- The bytes that an encoding stands for: each pair `count, byte` stands for `count` copies of `byte`.
+abbrev pub Expand : List ℕ → List ℕ
+Expand [] = []
+Expand (_ ∷ []) = []
+Expand (count ∷ byte ∷ rest) = replicate count byte ++ Expand rest
+
+-- An encoding that `encode` could have written: whole pairs (even length), none with a count of 0.
+-- Anything else is corrupt data, which `decode` rejects.
+abbrev pub IsEncoding : List ℕ → Type 0
+IsEncoding [] = Unit
+IsEncoding (_ ∷ []) = ⊥
+IsEncoding (count ∷ _ ∷ rest) = ¬ (count ≡ 0) × IsEncoding rest
+
+-- The encoding of `count` copies of `byte` followed by `rest`, where the pair of those copies (`count` from 1 to
+-- 255) may still grow: the next byte joins it if it is the same byte and the pair has fewer than 255.
+abbrev pub EncodeFrom : (count byte : ℕ) → List ℕ → List ℕ
+EncodeFrom count byte [] = count ∷ byte ∷ []
+EncodeFrom count byte (next ∷ rest) =
+    cond (eqb next byte && ltb count 255)
+        (EncodeFrom (count + 1) byte rest)
+        (count ∷ byte ∷ EncodeFrom 1 next rest)
+
+-- The one encoding that `encode` writes for `input`, the shortest: reading left to right, each run of equal
+-- bytes becomes pairs of 255 copies, then one pair with the rest (1 to 255 copies).
+-- For example, 300 copies of 7 then one 1 encode as `255, 7, 45, 7, 1, 1`.
+abbrev pub Encode : List ℕ → List ℕ
+Encode [] = []
+Encode (byte ∷ rest) = EncodeFrom 1 byte rest

@@ -1,0 +1,34 @@
+//! A block allocator over a free map. Cell `i` of the map is free when `free[i]` is `true`, and a block is a
+//! run of consecutive cells.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// Finds `size` consecutive free cells, marks them used, and returns the index of the first one.
+/// Returns `None` if the map has no such block.
+///
+/// A request for 0 cells is a caller mistake: it returns `None` and leaves the map as it was.
+pub fn allocate(free: &mut [bool], size: usize) -> Option<usize>
+    ensures fits { (at : ℕ) → result ≡ Some at → specs.Fits free.old at size }
+    ensures marks { (at : ℕ) → result ≡ Some at → specs.AllAre free.new at size false }
+    ensures none { result ≡ None → 0 < size → specs.NoFit free.old size }
+    ensures empty { size ≡ 0 → (result ≡ None) × (free.new ≡ free.old) }
+{
+    unimplemented!()
+}
+
+/// Marks the `size` cells from `at` on free again. With `size` 0 it does nothing.
+pub fn release(free: &mut [bool], at: usize, size: usize)
+    requires { at + size ≤ length free.old }
+    ensures { specs.AllAre free.new at size true }
+    ensures empty { size ≡ 0 → free.new ≡ free.old }
+{
+    unimplemented!()
+}
+
+/// Whether the `size` cells from `at` on are all free.
+
+
+/// Sets the `size` cells from `at` on to `value`, and leaves the others alone.
+

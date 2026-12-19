@@ -1,0 +1,67 @@
+-- `reserve_order` takes each line in turn, and puts them back if one runs out.
+from RattleGenerated.Prelude use ThisTarget
+mod Order ⦃this_target : ThisTarget⦄ where
+
+from Rattle.stock.crate.needs use
+    reserve_order-loop-taken-preserved-goal, reserve_order-loop-undone-preserved-goal,
+    reserve_order-returns-then-stock-amounts-clause-keeps-goal
+from Rattle.stock.crate.proofs.Counts use count_at, count_ext, count_set_other, count_set_same
+from native.Decide use dec_lt, ℕ_discrete as dec_eq
+from RattleGenerated.Prelude use length, ◌<◌
+from std.Path use sym, ◌≡◌
+
+-- Taking a line keeps the lines before it taken, and the items after it as they were.
+pub reserve_order-loop-taken-preserved {𝓁} : reserve_order-loop-taken-preserved-goal {𝓁}
+reserve_order-loop-taken-preserved known =
+    let (same_new, short, done, left) = known.loop-taken.invariant in
+    let taken = known.loop-taken.taken in
+    let stock = known.loop-taken.stock in
+    let on_hand = count_at stock taken known.element-stock.is in
+    let wanted = count_at _ taken known.element-amounts.is in
+    let room = known.if-stock-amounts.is in
+    let was = left taken omega in
+    let inside : taken < length stock = omega only (known.loop-taken-test.is, known.len-3.ensures.value, short,
+        known.loop-taken.stock-keeps_length) in
+    (same_new, short,
+      λ item below. elim (dec_eq item taken) [
+        | yes same ↦ rw (same, count_set_same stock taken _ inside) (omega (on_hand, wanted, room, was))
+        | no other ↦ rw (count_set_other stock taken item _ other) (done item omega)
+      ],
+      λ item above. rw (count_set_other stock taken item _ (λ e. omega (sym e, above))) (left item omega))
+
+-- Putting a line back keeps the lines before it put back, and the others as they were.
+pub reserve_order-loop-undone-preserved {𝓁} : reserve_order-loop-undone-preserved-goal {𝓁}
+reserve_order-loop-undone-preserved known =
+    let (same_new, behind, before_end, short, back, still, rest) = known.loop-undone.invariant in
+    let taken = known.loop-taken.taken in
+    let undone = known.loop-undone.undone in
+    let stock = known.loop-undone.stock in
+    let test = known.loop-undone-test.is in
+    let on_hand = count_at stock undone known.element-stock-2.is in
+    let wanted = count_at _ undone known.element-amounts-2.is in
+    let was = still undone omega test in
+    let inside : undone < length stock = omega only (test, before_end, short, known.loop-undone.stock-keeps_length,
+        known.loop-taken.stock-keeps_length) in
+    (same_new, omega only (test, known.undone.is), before_end, short,
+      λ item below. elim (dec_eq item undone) [
+        | yes same ↦ rw (same, count_set_same stock undone _ inside) (omega (on_hand, wanted, was))
+        | no other ↦ rw (count_set_other stock undone item _ other) (back item omega)
+      ],
+      λ item above below. rw (count_set_other stock undone item _ (λ e. omega (sym e, above)))
+          (still item omega below),
+      λ item above. rw (count_set_other stock undone item _ (λ e. omega (sym e, above, test)))
+          (rest item above))
+
+-- Once every line is put back, the table is as it was.
+pub reserve_order-returns-then-stock-amounts-clause-keeps {𝓁} :
+    reserve_order-returns-then-stock-amounts-clause-keeps-goal {𝓁}
+reserve_order-returns-then-stock-amounts-clause-keeps known _ =
+    let (_, _, _, _, back, _, rest) = known.loop-undone.invariant in
+    let undone = known.loop-undone.undone in
+    rw known.end-stock
+      (count_ext known.loop-undone.stock known.args.stock.old
+        (omega only (known.loop-undone.stock-keeps_length, known.loop-taken.stock-keeps_length))
+        λ item. elim (dec_lt item undone) [
+          | yes below ↦ back item below
+          | no above ↦ rest item (omega (above, known.loop-undone-test.is))
+        ])

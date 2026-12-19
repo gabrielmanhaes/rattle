@@ -1,0 +1,18 @@
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "bytes",
+    unproved_tests = ["tests"],
+    deps = [
+        "//examples/zlib/format",
+        "//examples/zlib/lemmas",
+        "//library/std",
+    ],
+)
+
+rattle_test(
+    name = "bytes_test",
+    size = "small",
+    crate = ":bytes",
+    proved = False,
+)

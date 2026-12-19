@@ -1,0 +1,8 @@
+from RattleGenerated.Prelude use ThisTarget
+mod ForTests ⦃this_target : ThisTarget⦄ where
+
+from Rattle.search.crate.needs use tests-finds_in_a_window_past_the_end-prove-goal
+
+-- The tactic doesn't guess where `9` is in a window that runs past the end, so this names it.
+pub tests-finds_in_a_window_past_the_end-prove {𝓁} : tests-finds_in_a_window_past_the_end-prove-goal {𝓁}
+tests-finds_in_a_window_past_the_end-prove known none = known.find_in-found.ensures.miss none (2, grind_qf, grind_qf, grind_qf)

@@ -1,0 +1,18 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: //build/adequacy_corpus/b/10_fetch_increment/crate:subject
+
+fetch_increment(counts: &mut [u32], i: usize) -> u32  (src/lib.rt:10)
+    requires requires index { i < length counts.old }
+    requires requires room { (x : ℕ) → item_at counts.old i ≡ Some x → x < 4294967295 }
+    ensures item_at counts.old i ≡ Some result
+    ensures counts.new ≡ set counts.old i (result + 1)
+  Result: not asked whether the contract fixes it (it takes `&mut` or owned arguments)
+  Ran at 16 of 40 inputs tried: those that the requires was proved to admit
+  Other verified implementations: none of the 65 tried proved
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 28

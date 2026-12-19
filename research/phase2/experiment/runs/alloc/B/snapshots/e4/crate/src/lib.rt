@@ -1,0 +1,105 @@
+//! A block allocator over a free map. Cell `i` of the map is free when `free[i]` is `true`, and a block is a
+//! run of consecutive cells.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod tests;
+
+/// Finds `size` consecutive free cells, marks them used, and returns the index of the first one.
+/// Returns `None` if `size` is 0 (a request for no cells is a caller mistake), leaving the map unchanged,
+/// or if the map has no such block. Only the cells of the returned block change.
+pub fn allocate(free: &mut [bool], size: usize) -> Option<usize>
+    ensures fits { (at : ℕ) → result ≡ Some at → specs.Fits free.old at size }
+    ensures marks { (at : ℕ) → result ≡ Some at → specs.AllAre free.new at size false }
+    ensures others { (at : ℕ) → result ≡ Some at → specs.SameOutside free.old free.new at size }
+    ensures none { result ≡ None → (size ≡ 0) ⊎ specs.NoFit free.old size }
+    ensures unchanged { result ≡ None → free.new ≡ free.old }
+    ensures zero { size ≡ 0 → (result ≡ None) × (free.new ≡ free.old) }
+{
+    if size == 0 {
+        return None;
+    }
+    match first_fit(free, size, 0) {
+        Some(at) => {
+            fill(free, at, size, false);
+            Some(at)
+        }
+        None => None,
+    }
+}
+
+/// Next-fit allocation: like `allocate`, but returns the first block that starts at or after `hint`, and only
+/// when there is none wraps around and returns the first block of the whole map. Returns `None` if `size` is 0,
+/// leaving the map unchanged, or if the map has no such block. Only the cells of the returned block change.
+pub fn allocate_next(free: &mut [bool], size: usize, hint: usize) -> Option<usize>
+    ensures fits { (at : ℕ) → result ≡ Some at → specs.Fits free.old at size }
+    ensures marks { (at : ℕ) → result ≡ Some at → specs.AllAre free.new at size false }
+    ensures order { (at : ℕ) → result ≡ Some at → specs.NextFit free.old size hint at }
+    ensures others { (at : ℕ) → result ≡ Some at → specs.SameOutside free.old free.new at size }
+    ensures none { result ≡ None → (size ≡ 0) ⊎ specs.NoFit free.old size }
+    ensures unchanged { result ≡ None → free.new ≡ free.old }
+    ensures zero { size ≡ 0 → result ≡ None }
+{
+    if size == 0 {
+        return None;
+    }
+    let found = match first_fit(free, size, hint) {
+        Some(at) => Some(at),
+        None => first_fit(free, size, 0),
+    };
+    match found {
+        Some(at) => {
+            fill(free, at, size, false);
+            Some(at)
+        }
+        None => None,
+    }
+}
+
+/// The first start, at or after `from`, of a block of `size` free cells, if there is one. One pass over the
+/// map: `at` is the start of the current candidate and the cells from `at` up to `i` are known to be free, so
+/// each cell is read once.
+fn first_fit(free: &[bool], size: usize, from: usize) -> Option<usize>
+    requires { 0 < size }
+    ensures found { (at : ℕ) → result ≡ Some at → specs.FirstFrom free.now size from at }
+    ensures none { result ≡ None → specs.NoFitFrom free.now size from }
+{
+    let mut at = from;
+    let mut i = from;
+    while i < free.len() {
+        if free[i] {
+            if i - at + 1 == size {
+                return Some(at);
+            }
+        } else {
+            at = i + 1;
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Marks the `size` cells from `at` on free again, and leaves the others alone (so `size` 0 does nothing).
+pub fn release(free: &mut [bool], at: usize, size: usize)
+    requires { at + size ≤ length free.old }
+    ensures inside { specs.AllAre free.new at size true }
+    ensures outside { specs.SameOutside free.old free.new at size }
+{
+    fill(free, at, size, true);
+}
+
+/// Sets the `size` cells from `at` on to `value`, and leaves the others alone.
+fn fill(free: &mut [bool], at: usize, size: usize, value: bool)
+    requires { at + size ≤ length free.old }
+    ensures inside { specs.AllAre free.new at size value }
+    ensures outside { specs.SameOutside free.old free.new at size }
+{
+    let end = at + size;
+    let mut i = at;
+    while i < end {
+        free[i] = value;
+        i += 1;
+    }
+}

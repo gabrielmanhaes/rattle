@@ -1,0 +1,43 @@
+-- What the stock table's contracts mean.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use List
+from native.List use get_or, length, set
+
+-- The units of `item` on hand, or 0 for an item that the table doesn't have.
+abbrev pub count : List ℕ → ℕ → ℕ
+count stock item = get_or stock item 0
+
+-- The largest count that a slot can hold.
+abbrev pub MAX : ℕ
+MAX = 4294967295
+
+-- A request for a positive number of units. A request for 0 units is a client bug, and always fails.
+abbrev pub Positive : ℕ → Type 0
+Positive amount = 0 < amount
+
+-- The request is for at least one unit, `item` is in the table, and it has at least `amount` units on hand.
+abbrev pub CanTake : List ℕ → ℕ → ℕ → Type 0
+CanTake stock item amount = Positive amount × (item < length stock) × (amount ≤ count stock item)
+
+-- The request is for at least one unit, `item` is in the table, and it has room for `amount` more units.
+abbrev pub CanPut : List ℕ → ℕ → ℕ → Type 0
+CanPut stock item amount = Positive amount × (item < length stock) × (count stock item + amount ≤ MAX)
+
+-- The table after taking `amount` units of `item`: only that count changes.
+abbrev pub taken : List ℕ → ℕ → ℕ → List ℕ
+taken stock item amount = set stock item (count stock item - amount)
+
+-- The table after putting back `amount` units of `item`: only that count changes.
+abbrev pub put : List ℕ → ℕ → ℕ → List ℕ
+put stock item amount = set stock item (count stock item + amount)
+
+-- The units of `item` that the order `amounts` needs: 0 for an item past its end, or one that it doesn't need.
+abbrev pub needs : List ℕ → ℕ → ℕ
+needs amounts item = get_or amounts item 0
+
+-- The order has no more entries than the table has items, and each item has at least the units that the order needs.
+-- A 0 entry is an item that the order doesn't need, so an order that needs nothing can always be taken.
+abbrev pub CanTakeOrder : List ℕ → List ℕ → Type 0
+CanTakeOrder stock amounts =
+  (length amounts ≤ length stock) × ((item : ℕ) → item < length amounts → needs amounts item ≤ count stock item)

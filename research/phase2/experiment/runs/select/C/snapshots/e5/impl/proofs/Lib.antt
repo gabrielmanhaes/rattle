@@ -1,0 +1,55 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Lists
+
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.select.crate.needs as needs
+from Rattle.select.crate.proofs.Lists use all_at_most, below_next, found_within, none_below_zero
+from native.Decide use dec_le
+from native.List use get_elem?, get_elem?-eq-get_or, get_or
+from std.Logic use inl, inr
+from std.Option use none-ne-some, some-injective
+from std.Path use ap, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto, found_within, none_below_zero, below_next)
+
+-- The largest item is at most itself, so every item is at most it.
+pub kth_smallest-loop-low-init {𝓁} : needs.kth_smallest-loop-low-init-goal {𝓁}
+kth_smallest-loop-low-init known =
+    let largest =
+        (known.max_index.ensures.largest known.in-Some.field-0 known.in-Some.is).1
+          known.element-items.value known.element-items.is in
+    grind (auto, none_below_zero known.args.items.now,
+      all_at_most known.args.items.now known.element-items.value largest)
+
+-- The item before `low` fits. A later item that fits would follow the one at `high`, which doesn't.
+pub best_fit-returns-clause-best {𝓁} : needs.best_fit-returns-clause-best-goal {𝓁}
+best_fit-returns-clause-best known sorted at picked =
+    let items = known.args.items.now in
+    let high = known.loop-low.high in
+    let kept = known.loop-low.invariant in
+    let ended = known.loop-low-test.is in
+    elim known.if-low-eq0.branch [
+      inl way ↦ absurd (none-ne-some at (sym way.value-is ∙ picked))
+    | inr way ↦
+        let is_at = some-injective _ _ (sym way.value-is ∙ picked) in
+        let nonzero = way.if-low-eq0.is in
+        ( omega only (is_at, nonzero, kept.0, kept.1)
+        , λ x found.
+            ( kept.2 x (omega only nonzero) (ap (λ j. get_elem? items j) is_at ∙ found)
+            , λ i y found_y fits.
+                elim (dec_le i at) [
+                  yes before ↦ sorted i at y x before found_y found
+                | no after ↦
+                    let inside = found_within items i y found_y in
+                    let at_high =
+                        get_elem?-eq-get_or items 0 {n = high} (omega only (inside, after, is_at, ended)) in
+                    absurd (omega only (
+                      kept.3 (get_or items high 0) at_high,
+                      sorted high i (get_or items high 0) y (omega only (after, is_at, ended, nonzero))
+                        at_high found_y,
+                      fits))
+                ]
+            )
+        )
+    ]

@@ -1,0 +1,296 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+use Rattle.freemap.crate.needs as needs
+from RattleGenerated.Prelude use Some
+from native.List use get_elem?, get_elem?-eq-get_or, get_or, get_or-eq_default, get_or-set-ne, get_or-set_same, length, length-set, set
+from std.List use List
+from std.Bool use Bool, false, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
+from Rattle.freemap.specs use AllAre, FirstFrom, Fits, MaxRun, StartsRun
+from Rattle.freemap.crate.invariants use BestFitInv
+
+pub ruleset default_tactic = (auto, at_bound)
+
+-- A cell that the code read has the value that it saw.
+cell_is : (l : List Bool) (n : ℕ) (v : Bool) → n < length l → get_elem? l n ≡ Some v → get_or l n false ≡ v
+cell_is l n v below is = grind (get_elem?-eq-get_or l false below, is)
+
+pub fill-loop-i-preserved {𝓁} : needs.fill-loop-i-preserved-goal {𝓁}
+fill-loop-i-preserved known =
+    let (same_new, is_end, from, to, long, done, others) = known.loop-i.invariant in
+    let l = known.loop-i.free in
+    let i = known.loop-i.i in
+    let v = known.args.value in
+    let inside : i < length l = omega only (known.loop-i-test.is, is_end, known.requires, long) in
+    (same_new, is_end, omega only (from, known.i.is), omega only (known.i.is, known.loop-i-test.is),
+      length-set l i v ∙ long,
+      λ j low high.
+        let side : (j < i) ⊎ (j ≡ i) = omega only (high, known.i.is, from) in
+        elim side [
+          | inl before ↦ get_or-set-ne l i j v false (λ e. absurd (omega only (e, before))) ∙ done j low (omega only (before, from))
+          | inr here ↦ subst (λ k. get_or (set l i v) k false ≡ v) (sym here) (get_or-set_same l i v false inside)
+        ],
+      λ j side.
+        elim side [
+          | inl before ↦
+              get_or-set-ne l i j v false (λ e. absurd (omega only (e, before, from))) ∙ others j (inl before)
+          | inr after ↦
+              get_or-set-ne l i j v false (λ e. absurd (omega only (e, after, known.i.is)))
+                ∙ others j (inr (omega only (after, known.i.is)))
+        ])
+
+-- The scan stops at `i` with `size` free cells from `at` to `i`: that is the first block from `from` on.
+pub first_fit-returns-then-i-size-clause-found {𝓁} : needs.first_fit-returns-then-i-size-clause-found-goal {𝓁}
+first_fit-returns-then-i-size-clause-found known =
+    let (from_at, at_i, short, done, before) = known.loop-i.invariant in
+    let l = known.args.free.now in
+    let start = known.loop-i.at in
+    let i = known.loop-i.i in
+    let inside : i < length l = omega only (known.loop-i-test.is, known.len.ensures.value) in
+    let here = cell_is l i known.element-free.value inside known.element-free.is ∙ known.if-free.is in
+    let all : AllAre l start known.args.size true =
+        λ j low high.
+          let side : (j < i) ⊎ (j ≡ i) = omega only (high, known.if-i-size.is, at_i) in
+          elim side [
+            | inl earlier ↦ done j low (omega only (earlier, at_i))
+            | inr now ↦ subst (λ k. get_or l k false ≡ true) (sym now) here
+          ] in
+    let first : FirstFrom l known.args.size known.args.from start =
+        (from_at, (omega only (inside, known.if-i-size.is, at_i), all), before) in
+    λ a is. let same : a ≡ start = grind only (is) in
+      subst (λ b. FirstFrom l known.args.size known.args.from b) (sym same) first
+
+-- One more cell scanned: a free cell extends the current run, a used one starts a new candidate after it and
+-- rules out every start at or before it.
+pub first_fit-loop-i-preserved {𝓁} : needs.first_fit-loop-i-preserved-goal {𝓁}
+first_fit-loop-i-preserved known =
+    let (from_at, at_i, short, done, before) = known.loop-i.invariant in
+    let l = known.args.free.now in
+    let start = known.loop-i.at in
+    let i = known.loop-i.i in
+    let inside : i < length l = omega only (known.loop-i-test.is, known.len.ensures.value) in
+    let seen = cell_is l i known.element-free.value inside known.element-free.is in
+    elim known.if-free.branch [
+      | inl way ↦
+          (omega only (from_at, way.at-is), omega only (at_i, way.at-is, known.i.is),
+            omega only (short, way.if-i-size.is, way.at-is, known.i.is, at_i),
+            λ j low high.
+              let side : (j < i) ⊎ (j ≡ i) = omega only (low, high, way.at-is, known.i.is, at_i) in
+              elim side [
+                | inl earlier ↦ done j (omega only (low, way.at-is)) (omega only (earlier, at_i))
+                | inr now ↦ subst (λ k. get_or l k false ≡ true) (sym now) (seen ∙ way.if-free.is)
+              ],
+            λ a low below fits. before a low (omega only (below, way.at-is)) fits)
+      | inr way ↦
+          (omega only (from_at, at_i, way.at-is, way.at.is), omega only (way.at-is, way.at.is, known.i.is),
+            omega only (way.at-is, way.at.is, known.i.is, known.requires),
+            λ j low high. absurd (omega only (low, high, way.at-is, way.at.is, known.i.is)),
+            λ a low below fits.
+              let side : (a < start) ⊎ (start ≤ a) = omega in
+              elim side [
+                | inl earlier ↦ before a low earlier fits
+                | inr later ↦
+                    let (bound, cells) = fits in
+                    let used : true ≡ false =
+                        sym (cells i (omega only (below, way.at-is, way.at.is)) (omega only (later, short, at_i)))
+                          ∙ seen ∙ way.if-free.is in
+                    absurd (grind only (used))
+              ])
+    ]
+
+-- Best fit.
+
+-- Past the end of the map a cell reads as used.
+past_end : (l : List Bool) (i : ℕ) → length l ≤ i → get_or l i false ≡ false
+past_end l i beyond = grind only (get_or-eq_default, beyond)
+
+-- The run from `start` is free up to `i` and cell `i` is used, so the only maximal run that starts in
+-- `[start, i]` is the one from `start` with `i - start` cells.
+closed_run : (l : List Bool) (start i s run : ℕ) → start ≤ i → StartsRun l start → AllAre l start (i - start) true
+    → get_or l i false ≡ false → MaxRun l s run → start ≤ s → s ≤ i → 0 < run
+    → (s ≡ start) × (run ≡ i - start)
+closed_run l start i s run below begins free ended maximal from upto some =
+    let (bound, cells, starts, stops) = maximal in
+    let side : (s ≡ start) ⊎ (start < s) = omega only (from) in
+    elim side [
+      | inr later ↦
+          let used = starts (omega only (later)) in
+          let seen = free (s - 1) (omega only (later)) (omega only (later, upto, below)) in
+          absurd (grind only (used, seen))
+      | inl same ↦
+          let length_side : (run < i - start) ⊎ (run ≡ i - start) ⊎ (i - start < run) = omega in
+          elim length_side [
+            | inl short ↦
+                let seen = free (s + run) (omega only (same)) (omega only (same, short, below)) in
+                absurd (grind only (stops, seen))
+            | inr rest ↦ elim rest [
+                | inl exact ↦ (same, exact)
+                | inr long ↦
+                    let seen = cells i upto (omega only (same, long, below)) in
+                    absurd (grind only (ended, seen))
+              ]
+          ]
+    ]
+
+-- A block that starts in `[start, i]` fits in the run from `start`, which ends at the used cell `i`.
+closed_fits : (l : List Bool) (size start i a : ℕ) → get_or l i false ≡ false → Fits l a size → start ≤ a → a ≤ i
+    → size ≤ i - start
+closed_fits l size start i a ended fits from upto =
+    let (bound, cells) = fits in
+    let side : (a + size ≤ i) ⊎ (i < a + size) = omega in
+    elim side [
+      | inl inside ↦ omega only (inside, from)
+      | inr over ↦ absurd (grind only (ended, cells i upto over))
+    ]
+
+best_fit_moved : (l : List Bool) (n size ba bl s i ba' bl' s' i' : ℕ)
+    → ba ≡ ba' → bl ≡ bl' → s ≡ s' → i ≡ i' → BestFitInv l n size ba bl s i → BestFitInv l n size ba' bl' s' i'
+best_fit_moved l n size ba bl s i ba' bl' s' i' e1 e2 e3 e4 p =
+    subst (λ x. BestFitInv l n size ba' bl' s' x) e4
+      (subst (λ x. BestFitInv l n size ba' bl' x i) e3
+        (subst (λ x. BestFitInv l n size ba' x s i) e2
+          (subst (λ x. BestFitInv l n size x bl s i) e1 p)))
+
+-- A free cell extends the current run.
+best_fit_free : (l : List Bool) (n size ba bl start i : ℕ) → BestFitInv l n size ba bl start i → i < n
+    → get_or l i false ≡ true → BestFitInv l n size ba bl start (i + 1)
+best_fit_free l n size ba bl start i inv below here =
+    let (len_n, start_i, i_n, closed, bl_n, begins, free, best, blocks, runs) = inv in
+    (len_n, omega only (start_i), omega only (below), λ past. absurd (omega only (past, below)), bl_n, begins,
+      λ j low high.
+        let side : (j < i) ⊎ (j ≡ i) = omega only (high, start_i) in
+        elim side [
+          | inl earlier ↦ free j low (omega only (earlier, start_i))
+          | inr now ↦ subst (λ k. get_or l k false ≡ true) (sym now) here
+        ],
+      best, blocks, runs)
+
+-- The cell after a closed run is a used cell, so a run starting there can't extend to its left.
+after_used : (l : List Bool) (i : ℕ) → get_or l i false ≡ false → StartsRun l (i + 1)
+after_used l i ended _ = let back : i ≡ i + 1 - 1 = omega in subst (λ k. get_or l k false ≡ false) back ended
+
+-- A used cell closes the run from `start`, which becomes the best one so far.
+best_fit_take : (l : List Bool) (n size ba bl start i : ℕ) → BestFitInv l n size ba bl start i → i ≤ n
+    → 0 < size → get_or l i false ≡ false → size ≤ i - start → i - start < bl
+    → BestFitInv l n size start (i - start) (i + 1) (i + 1)
+best_fit_take l n size ba bl start i inv upto some ended fits better =
+    let (len_n, start_i, i_n, closed, bl_n, begins, free, best, blocks, runs) = inv in
+    (len_n, omega, omega only (upto), λ _. omega, omega only (upto, start_i), after_used l i ended,
+      λ j low high. absurd (omega only (low, high)),
+      λ _. let back : i ≡ start + (i - start) = omega only (start_i) in
+            ((omega only (upto, len_n, start_i), free, begins, subst (λ k. get_or l k false ≡ false) back ended),
+            fits, omega only (start_i)),
+      λ a below fit. omega only (upto, start_i),
+      λ s run below maximal enough.
+        let side : (s < start) ⊎ (start ≤ s) = omega in
+        elim side [
+          | inl earlier ↦
+              let (found, shorter, _) = runs s run earlier maximal enough in
+              (omega only (upto, start_i), omega only (shorter, better), λ _. omega only (shorter, better))
+          | inr later ↦
+              let (same, exact) = closed_run l start i s run start_i begins free ended maximal later
+                  (omega only (below)) (omega only (some, enough)) in
+              (omega only (upto, start_i), omega only (exact), λ before. absurd (omega only (before, same)))
+        ])
+
+-- A used cell closes the run from `start`, which is too short or no better than the best one so far.
+best_fit_keep : (l : List Bool) (n size ba bl start i : ℕ) → BestFitInv l n size ba bl start i → i ≤ n
+    → 0 < size → get_or l i false ≡ false → (i - start < size) ⊎ (bl ≤ i - start)
+    → BestFitInv l n size ba bl (i + 1) (i + 1)
+best_fit_keep l n size ba bl start i inv upto some ended worse =
+    let (len_n, start_i, i_n, closed, bl_n, begins, free, best, blocks, runs) = inv in
+    let found_then : size ≤ i - start → bl ≤ n = λ enough.
+        elim worse [
+          | inl short ↦ absurd (omega only (short, enough))
+          | inr no_better ↦ omega only (no_better, upto, start_i)
+        ] in
+    (len_n, omega, omega only (upto), λ _. omega, bl_n, after_used l i ended,
+      λ j low high. absurd (omega only (low, high)),
+      λ have. let (maximal, enough, before) = best have in (maximal, enough, omega only (before, start_i)),
+      λ a below fit.
+        let side : (a < start) ⊎ (start ≤ a) = omega in
+        elim side [
+          | inl earlier ↦ blocks a earlier fit
+          | inr later ↦ found_then (closed_fits l size start i a ended fit later (omega only (below)))
+        ],
+      λ s run below maximal enough.
+        let side : (s < start) ⊎ (start ≤ s) = omega in
+        elim side [
+          | inl earlier ↦ runs s run earlier maximal enough
+          | inr later ↦
+              let (same, exact) = closed_run l start i s run start_i begins free ended maximal later
+                  (omega only (below)) (omega only (some, enough)) in
+              let have = found_then (omega only (enough, exact)) in
+              let (_, _, before) = best have in
+              elim worse [
+                | inl short ↦ absurd (omega only (short, enough, exact))
+                | inr no_better ↦
+                    (have, omega only (no_better, exact), λ after. absurd (omega only (after, same, before)))
+              ]
+        ])
+
+pub best_fit-loop-i-preserved {𝓁} : needs.best_fit-loop-i-preserved-goal {𝓁}
+best_fit-loop-i-preserved known =
+    let l = known.args.free.now in
+    let n = known.len-n.result in
+    let size = known.args.size in
+    let inv = known.loop-i.invariant in
+    let (len_n, _, _, _, _, _, _, _, _, _) = inv in
+    let ba = known.loop-i.best_at in
+    let bl = known.loop-i.best_len in
+    let start = known.loop-i.start in
+    let i = known.loop-i.i in
+    elim known.if-used.branch [
+      | inr way ↦
+          elim known.if-i-n.branch [
+            | inl at_end ↦ absurd (grind only (at_end.used-is, way.if-used.is))
+            | inr inside ↦
+                let below : i < n = omega only (inside.if-i-n.is, known.loop-i-test.is) in
+                let value_true : inside.element-free.value ≡ true =
+                    grind only (inside.used.is, inside.used-is, way.if-used.is) in
+                let here = cell_is l i inside.element-free.value (omega only (below, len_n)) inside.element-free.is
+                    ∙ value_true in
+                best_fit_moved l n size ba bl start (i + 1) known.if-used.best_at known.if-used.best_len
+                  known.if-used.start known.i.result (sym way.best_at-is) (sym way.best_len-is) (sym way.start-is)
+                  (sym known.i.is) (best_fit_free l n size ba bl start i inv below here)
+          ]
+      | inl way ↦
+          let upto : i ≤ n = known.loop-i-test.is in
+          let ended : get_or l i false ≡ false =
+              elim known.if-i-n.branch [
+                | inl at_end ↦ past_end l i (omega only (at_end.if-i-n.is, len_n))
+                | inr inside ↦
+                    let value_false : inside.element-free.value ≡ false =
+                        grind only (inside.used.is, inside.used-is, way.if-used.is) in
+                    cell_is l i inside.element-free.value
+                      (omega only (inside.if-i-n.is, known.loop-i-test.is, len_n)) inside.element-free.is
+                      ∙ value_false
+              ] in
+          let next_start : known.if-used.start ≡ i + 1 = way.start-is ∙ way.start.is in
+          let after = way.after-if-size-len in
+          elim after.branch [
+            | inl take ↦
+                best_fit_moved l n size start (i - start) (i + 1) (i + 1) known.if-used.best_at
+                  known.if-used.best_len known.if-used.start known.i.result
+                  (sym (way.best_at-is ∙ take.best_at-is))
+                  (sym (way.best_len-is ∙ take.best_len-is ∙ way.len.is)) (sym next_start) (sym known.i.is)
+                  (best_fit_take l n size ba bl start i inv upto known.requires ended
+                    (omega only (take.if-size-len.is, way.len.is)) (omega only (take.if-len-best_len.is, way.len.is)))
+            | inr keep ↦
+                let worse : (i - start < size) ⊎ (bl ≤ i - start) =
+                    elim keep.not-then-size-len.branch [
+                      | inl short ↦ inl (omega only (short.if-size-len.is, way.len.is))
+                      | inr no_better ↦ inr (omega only (no_better.if-len-best_len.is, way.len.is))
+                    ] in
+                best_fit_moved l n size ba bl (i + 1) (i + 1) known.if-used.best_at
+                  known.if-used.best_len known.if-used.start known.i.result
+                  (sym (way.best_at-is ∙ keep.best_at-is)) (sym (way.best_len-is ∙ keep.best_len-is))
+                  (sym next_start) (sym known.i.is)
+                  (best_fit_keep l n size ba bl start i inv upto known.requires ended worse)
+          ]
+    ]

@@ -1,0 +1,144 @@
+//! Merging sorted lists of numbers.
+//!
+//! Every list that these functions take or give is in the order that `specs/Order.antt` defines, which the
+//! whole team shares: each item is at most every later one, so an item may appear more than once.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+ghost { from native.List use take };
+ghost { from Prim.Native.Nat use min };
+
+/// Whether `xs` is in the crate's order, so that it may be passed to `merge`.
+pub fn is_sorted(xs: &[u32]) -> bool
+    ensures { (result ≡ true) ↔ specs.Sorted xs.now }
+{
+    let mut i = 1;
+    'pairs: while i < xs.len() {
+        if xs[i] < xs[i - 1] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Merges the sorted lists `a` and `b` into the front of `out`, and returns how many items it wrote.
+///
+/// `out` may have any length. The merged list (`specs.Merged`) holds every item of `a` and of `b`, as often as it
+/// appears in `a` and `b` together (an item that `a` has m times and `b` n times appears m + n times), in sorted
+/// order. `merge` writes as much of it as fits, from its start, into `out[0..result]`: all of it when `out` has
+/// room (`a.len() + b.len() <= out.len()`), and otherwise its first `out.len()` items. What `out` holds after
+/// `result` is unspecified.
+pub fn merge(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { specs.Sorted a.now }
+    requires sorted_b { specs.Sorted b.now }
+    ensures count { result ≡ min (length a.now + length b.now) (length out.old) }
+    ensures merged { take result out.new ≡ take result (specs.Merged a.now b.now) }
+    ensures sorted { specs.Sorted (take result out.new) }
+    ensures from_inputs { specs.FromEither out.new result a.now b.now }
+{
+    let mut i = 0;
+    let mut j = 0;
+    let mut k = 0;
+    'fill: while k < out.len() {
+        if i < a.len() {
+            if j < b.len() && b[j] < a[i] {
+                out[k] = b[j];
+                j += 1;
+            } else {
+                out[k] = a[i];
+                i += 1;
+            }
+        } else if j < b.len() {
+            out[k] = b[j];
+            j += 1;
+        } else {
+            return k;
+        }
+        k += 1;
+    }
+    k
+}
+
+/// Writes the items that the sorted lists `a` and `b` have in common into the front of `out`, in sorted order,
+/// and returns how many it wrote.
+///
+/// The common list (`specs.Common`) holds each item that `a` has m times and `b` has n times exactly min(m, n)
+/// times, in sorted order (e.g. `[2, 2, 3]` and `[2, 2, 2, 3, 3]` give `[2, 2, 3]`); it is the same whichever
+/// list is `a`. `out` may have any length, and is treated as by `merge`: `intersect` writes as much of the common
+/// list as fits, from its start, into `out[0..result]`: all of it when `out` has room, and otherwise its first
+/// `out.len()` items. What `out` holds after `result` is unspecified.
+///
+/// Time: O(s · log(l / s + 2)) for a shorter list of length `s` and a longer one of length `l`, as README.md
+/// says: fast for a short list against a very long one, and no slower than a linear walk for similar lengths.
+pub fn intersect(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { specs.Sorted a.now }
+    requires sorted_b { specs.Sorted b.now }
+    ensures count { result ≡ min (length (specs.Common a.now b.now)) (length out.old) }
+    ensures common { take result out.new ≡ take result (specs.Common a.now b.now) }
+    ensures sorted { specs.Sorted (take result out.new) }
+    ensures from_inputs { specs.FromBoth out.new result a.now b.now }
+{
+    let mut i = 0;
+    let mut j = 0;
+    let mut k = 0;
+    'scan: while k < out.len() && i < a.len() && j < b.len() {
+        let x = a[i];
+        let y = b[j];
+        if x < y {
+            i = skip_below(a, i + 1, y);
+        } else if y < x {
+            j = skip_below(b, j + 1, x);
+        } else {
+            out[k] = x;
+            k += 1;
+            i += 1;
+            j += 1;
+        }
+    }
+    k
+}
+
+/// The end of the run of items of the sorted `xs` from `lo` that are below `target`: every item of
+/// `xs[lo..result]` is below it. It looks ahead in steps that double, and then halves the last step, so it takes
+/// time logarithmic in how far it goes (and returns `lo` at once if `xs[lo]` isn't below `target`).
+fn skip_below(xs: &[u32], lo: usize, target: u32) -> usize
+    requires sorted { specs.Sorted xs.now }
+    requires within { lo ≤ length xs.now }
+    ensures range { (lo ≤ result) × (result ≤ length xs.now) }
+    ensures below { (x : ℕ) → specs.In x (take (result - lo) (drop lo xs.now)) → x < target }
+{
+    let n = xs.len();
+    if lo == n {
+        return lo;
+    }
+    if xs[lo] >= target {
+        return lo;
+    }
+    // From here on `xs[base]` is below `target`, and `hi` is the end of `xs` or the index of an item that isn't.
+    let mut base = lo;
+    let mut hi = n;
+    let mut step = 1;
+    'ahead: while step < hi - base {
+        let p = base + step;
+        if xs[p] < target {
+            base = p;
+            if step < hi - base {
+                step += step;
+            }
+        } else {
+            hi = p;
+        }
+    }
+    'halves: while base + 1 < hi {
+        let mid = base + (hi - base) / 2;
+        if xs[mid] < target {
+            base = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    hi
+}

@@ -1,0 +1,162 @@
+-- Facts about lists of numbers, and about `Merged` and `Common`, that the loops need.
+
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.merge.specs use Common, In, Merged, NonDecreasing, Sorted
+from native.Bool use ltb-eq-false_iff, ltb-eq-true_iff
+from native.List use
+    drop, drop-drop, drop-eq-get_or-cons, drop_of_length-le, get_elem?, get_or, get_or-drop,
+    get_or-set-ne, get_or-set_same, get_or-take, length, length-drop, length-set, length-take, set, take,
+    take-append_of_le, take-set_of_le, take-suc, take-take
+from native.Nat use add-zero
+from native.Numerals use add-one
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- Numbers
+
+pub lt_or_eq : (p k : ℕ) → p < k + 1 → (p < k) ⊎ (p ≡ k)
+lt_or_eq p k h = omega
+
+pub le_cases : (p q : ℕ) → p ≤ q → (p < q) ⊎ (p ≡ q)
+le_cases p q h = omega
+
+pub lt_or_ge : (p q : ℕ) → (p < q) ⊎ (q ≤ p)
+lt_or_ge p q = omega
+
+-- ---- Items
+
+-- What indexing a slice gives, as the specs read it.
+pub elem : (l : List ℕ) (i v : ℕ) → get_elem? l i ≡ some v → get_or l i 0 ≡ v
+elem [] _ _ h = grind_qf
+elem (x ∷ l) zero v h = grind_qf
+elem (x ∷ l) (suc i) v h = elem l i v h
+
+pub sorted_le : (xs : List ℕ) → Sorted xs → (p q : ℕ) → p ≤ q → q < length xs
+    → get_or xs p 0 ≤ get_or xs q 0
+sorted_le xs s p q h hq = elim (le_cases p q h) [
+    inl lt ↦ omega (s p q lt hq)
+  | inr e ↦ rw e omega ]
+
+pub in_take : (xs : List ℕ) (p q : ℕ) → q < p → p ≤ length xs → In (get_or xs q 0) (take p xs)
+in_take xs p q h hp = (q, omega (length-take p xs), get_or-take p xs q 0 h)
+
+pub in_drop : (xs : List ℕ) (p : ℕ) → p < length xs → In (get_or xs p 0) (drop p xs)
+in_drop xs p h = (0, omega (length-drop p xs), get_or-drop p xs 0 0 ∙ ap (λ n. get_or xs n 0) (add-zero p))
+
+-- Each item of the first `hi` is below `t`, if the last of them is.
+pub below_upto : (xs : List ℕ) (base hi t : ℕ) → Sorted xs → base < hi → hi ≤ base + 1 → hi ≤ length xs
+    → get_or xs base 0 < t
+    → (x : ℕ) → In x (take hi xs) → x < t
+below_upto xs base hi t s h1 h2 h3 h4 x hx =
+    let q = hx.0 in
+    let lt : q < hi = omega (hx.1, length-take hi xs) in
+    omega (hx.2, get_or-take hi xs q 0 lt, sorted_le xs s q base (omega) (omega))
+
+-- Each item from `hi` on is at least `t`, if the first of them is.
+pub above_from : (xs : List ℕ) (hi t : ℕ) → Sorted xs → (hi < length xs → t ≤ get_or xs hi 0)
+    → (x : ℕ) → In x (drop hi xs) → t ≤ x
+above_from xs hi t s h x hx =
+    let q = hx.0 in
+    let lt : q < length xs - hi = omega (hx.1, length-drop hi xs) in
+    omega (hx.2, get_or-drop hi xs q 0, h (omega), sorted_le xs s hi (hi + q) (omega) (omega))
+
+-- ---- Writing one item
+
+pub at_set : (out : List ℕ) (k v p : ℕ) → k < length out → p < k + 1
+    → ((p < k) × (get_or (set out k v) p 0 ≡ get_or out p 0)) ⊎ ((p ≡ k) × (get_or (set out k v) p 0 ≡ v))
+at_set out k v p hk hp = elim (lt_or_eq p k hp) [
+    inl lt ↦ inl (lt, get_or-set-ne out k p v 0 (λ e. omega))
+  | inr e ↦ inr (e, rw e (get_or-set_same out k v 0 hk)) ]
+
+pub take_set_next : (out : List ℕ) (k v : ℕ) → k < length out → take (k + 1) (set out k v) ≡ take k out ++ [ v ]
+take_set_next out k v h =
+    rw (add-one k, take-suc (set out k v) k 0 (omega (length-set out k v)), take-set_of_le k out k v (omega),
+      get_or-set_same out k v 0 h)
+
+-- What is written before `k`, of what is written before `k` and then more.
+pub prefix_of : (out rest : List ℕ) (k : ℕ) → k ≤ length out → take k (take k out ++ rest) ≡ take k out
+prefix_of out rest k h =
+    let same : min k k ≡ k = omega in
+    take-append_of_le k (take k out) rest (omega (length-take k out)) ∙ take-take k k out
+    ∙ ap (λ n. take n out) same
+
+pub ordered_prefix : (out : List ℕ) (k : ℕ)
+    → ((p q : ℕ) → p ≤ q → q < k → get_or out p 0 ≤ get_or out q 0)
+    → NonDecreasing (take k out)
+ordered_prefix out k h p q hpq hq =
+    let lt : q < k = omega (length-take k out) in
+    rw (get_or-take k out p 0 (omega), get_or-take k out q 0 lt) (h p q hpq lt)
+
+pub sorted_prefix : (out : List ℕ) (k : ℕ)
+    → ((p q : ℕ) → p < q → q < k → get_or out p 0 < get_or out q 0)
+    → Sorted (take k out)
+sorted_prefix out k h p q hpq hq =
+    let lt : q < k = omega (length-take k out) in
+    rw (get_or-take k out p 0 (omega), get_or-take k out q 0 lt) (h p q hpq lt)
+
+-- ---- `Merged`
+
+pub merged_take_a : (a b : List ℕ) (i j : ℕ) → i < length a → (j < length b → get_or a i 0 ≤ get_or b j 0)
+    → Merged (drop i a) (drop j b) ≡ get_or a i 0 ∷ Merged (drop (i + 1) a) (drop j b)
+merged_take_a a b i j hi hj = rw (add-one i, drop-eq-get_or-cons a i 0 hi) (elim (lt_or_ge j (length b)) [
+    inl lt ↦ rw (drop-eq-get_or-cons b j 0 lt, (ltb-eq-false_iff (get_or b j 0) (get_or a i 0)).1 (hj lt)) refl
+  | inr ge ↦ rw (drop_of_length-le b ge) refl ])
+
+pub merged_take_b : (a b : List ℕ) (i j : ℕ) → j < length b → (i < length a → get_or b j 0 < get_or a i 0)
+    → Merged (drop i a) (drop j b) ≡ get_or b j 0 ∷ Merged (drop i a) (drop (j + 1) b)
+merged_take_b a b i j hj hi = rw (add-one j, drop-eq-get_or-cons b j 0 hj) (elim (lt_or_ge i (length a)) [
+    inl lt ↦ rw (drop-eq-get_or-cons a i 0 lt, (ltb-eq-true_iff (get_or b j 0) (get_or a i 0)).1 (hi lt)) refl
+  | inr ge ↦ rw (drop_of_length-le a ge) refl ])
+
+-- ---- `Common`
+
+pub common_nil : (a : List ℕ) → Common a [] ≡ []
+common_nil [] = refl
+common_nil (_ ∷ _) = refl
+
+common_skip_left : (a b : List ℕ) (y m : ℕ) → ((q : ℕ) → q < m → get_or a q 0 < y)
+    → Common a (y ∷ b) ≡ Common (drop m a) (y ∷ b)
+common_skip_left a b y zero h = refl
+common_skip_left [] b y (suc m) h = refl
+common_skip_left (x ∷ a) b y (suc m) h =
+    rw ((ltb-eq-true_iff x y).1 (h zero omega)) (common_skip_left a b y m (λ q hq. h (suc q) omega))
+
+common_skip_right : (a b : List ℕ) (x m : ℕ) → ((q : ℕ) → q < m → get_or b q 0 < x)
+    → Common (x ∷ a) b ≡ Common (x ∷ a) (drop m b)
+common_skip_right a b x zero h = refl
+common_skip_right a [] x (suc m) h = refl
+common_skip_right a (y ∷ b) x (suc m) h =
+    let below : y < x = h zero omega in
+    rw ((ltb-eq-false_iff x y).1 omega, (ltb-eq-true_iff y x).1 below)
+      (common_skip_right a b x m (λ q hq. h (suc q) omega))
+
+-- Skipping the items of `a` from `i` to `p`, which are below the item of `b` at `j`.
+pub common_skip_a : (a b : List ℕ) (i j p : ℕ) → i ≤ p → j < length b
+    → ((q : ℕ) → i ≤ q → q < p → get_or a q 0 < get_or b j 0)
+    → Common (drop i a) (drop j b) ≡ Common (drop p a) (drop j b)
+common_skip_a a b i j p hip hj h =
+    let same : i + (p - i) ≡ p = omega in
+    let skipped =
+      common_skip_left (drop i a) (drop (suc j) b) (get_or b j 0) (p - i)
+        (λ q hq. rw (get_or-drop i a q 0) (h (i + q) omega omega)) in
+    rw (drop-eq-get_or-cons b j 0 hj) (rw (drop-drop (p - i) i a, same) at skipped)
+
+-- Skipping the items of `b` from `j` to `p`, which are below the item of `a` at `i`.
+pub common_skip_b : (a b : List ℕ) (i j p : ℕ) → j ≤ p → i < length a
+    → ((q : ℕ) → j ≤ q → q < p → get_or b q 0 < get_or a i 0)
+    → Common (drop i a) (drop j b) ≡ Common (drop i a) (drop p b)
+common_skip_b a b i j p hjp hi h =
+    let same : j + (p - j) ≡ p = omega in
+    let skipped =
+      common_skip_right (drop (suc i) a) (drop j b) (get_or a i 0) (p - j)
+        (λ q hq. rw (get_or-drop j b q 0) (h (j + q) omega omega)) in
+    rw (drop-eq-get_or-cons a i 0 hi) (rw (drop-drop (p - j) j b, same) at skipped)
+
+pub common_take : (a b : List ℕ) (i j : ℕ) → i < length a → j < length b → get_or a i 0 ≡ get_or b j 0
+    → Common (drop i a) (drop j b) ≡ get_or a i 0 ∷ Common (drop (i + 1) a) (drop (j + 1) b)
+common_take a b i j hi hj e =
+    rw (add-one i, add-one j, drop-eq-get_or-cons a i 0 hi, drop-eq-get_or-cons b j 0 hj, ← e,
+      (ltb-eq-false_iff (get_or a i 0) (get_or a i 0)).1 omega)
+      refl

@@ -1,0 +1,1 @@
+{"crate": "//build/adequacy_corpus/b/10_fetch_increment/crate:subject", "asked": true, "seconds": 56, "functions": [{"function": "fetch_increment", "place": "src/lib.rt:10", "mark": "total", "vacuous": "", "result": "unknown", "failure": "", "others": []}], "requirements": {}, "outside": []}

@@ -1,0 +1,38 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌
+from RattleGenerated.Prelude use length
+from Rattle.parse.crate.given use parse_digits-given, parse_prefix-given, trim_spaces_start-given, trim_spaces_end-given
+from Rattle.parse.specs use is_space, AreDigits, value_after, lead_count, lead_value_after
+from native.List use drop
+from std.Path use ◌≡◌
+from std.Bool use true
+from Rattle.core.specs.Sequences.Search use AllBefore, AllFrom
+
+abbrev pub parse_digits {𝓁} : parse_digits-given {𝓁, _}
+parse_digits = record {
+  loop-byte = λ now. (value_after 0 now.text.now ≡ value_after now.value now.byte-iterator)
+    × (AreDigits now.text.now → AreDigits now.byte-iterator)
+    × (AreDigits now.byte-iterator → AreDigits now.text.now);
+}
+
+abbrev pub parse_prefix {𝓁} : parse_prefix-given {𝓁, _}
+parse_prefix = record {
+  loop-count = λ now. (now.count ≤ length now.text.now)
+    × (lead_count now.text.now ≡ now.count + lead_count (drop now.count now.text.now))
+    × (lead_value_after 0 now.text.now ≡ lead_value_after now.value (drop now.count now.text.now));
+  loop-count-measure = λ now. length now.text - now.count;
+}
+
+abbrev pub trim_spaces_start {𝓁} : trim_spaces_start-given {𝓁, _}
+trim_spaces_start = record {
+  loop-start = λ now. now.start ≤ now.len × AllBefore now.text.now now.start λ byte. is_space byte ≡ true;
+  loop-start-measure = λ now. now.len - now.start;
+}
+
+abbrev pub trim_spaces_end {𝓁} : trim_spaces_end-given {𝓁, _}
+trim_spaces_end = record {
+  loop-end = λ now. now.end ≤ length now.text.now × AllFrom now.text.now now.end λ byte. is_space byte ≡ true;
+  loop-end-measure = λ now. now.end;
+}

@@ -1,0 +1,289 @@
+-- What each loop keeps, and how a turn keeps it.
+
+from Prim.Native.Nat use min, suc, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.merge.crate.proofs.Lists use
+    AtMost, common, common_above, common_nil, common_same, count_common, merged, merged_left, merged_right,
+    merges, of_take_one, ordered_common, ordered_of_sorted, skip, sorted_of_ordered, sorted_take, take_one
+from Rattle.merge.specs use BeginsMerge, Intersected, Sorted, WritesFront
+from native.List use
+    drop, drop-drop, drop-eq-get_or-cons, drop-length, drop-set_of_lt, drop_of_length-le, get_or,
+    get_or-drop, get_or-set_same, length, length-drop, length-set, set, take, take-set_of_le, take-suc
+from native.Numerals use add-one
+from std.List use List, [], head-eq_of_cons-eq, tail-eq_of_cons-eq, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Writing the next item
+
+one_more : (l : List ℕ) (k : ℕ) → drop 1 (drop k l) ≡ drop (suc k) l
+one_more l k = drop-drop 1 k l ∙ ap (λ n. drop n l) (add-one k)
+
+-- `out` holds the first `k` items of `m`, and `old` after them. Writing `m`'s next item `v` keeps that for `k + 1`.
+pub writes : (m out old rest : List ℕ) (k v : ℕ)
+    → k < length out
+    → take k out ≡ take k m
+    → drop k out ≡ drop k old
+    → drop k m ≡ v ∷ rest
+    → (k < length m) × (take (suc k) (set out k v) ≡ take (suc k) m)
+      × (drop (suc k) (set out k v) ≡ drop (suc k) old) × (drop (suc k) m ≡ rest)
+writes m out old rest k v short front back next =
+    let longer : length (drop k m) ≡ suc (length rest) = ap length next in
+    let within : k < length m = omega (length-drop k m) in
+    let split : get_or m k 0 ∷ drop (suc k) m ≡ v ∷ rest = sym (drop-eq-get_or-cons m k 0 within) ∙ next in
+    let head : get_or m k 0 ≡ v = head-eq_of_cons-eq split in
+    let fits : k < length (set out k v) = omega (length-set out k v) in
+    let written : take (suc k) (set out k v) ≡ take k out ++ v ∷ [] =
+      take-suc (set out k v) k 0 fits
+      ∙ ap (λ f. f ++ get_or (set out k v) k 0 ∷ []) (take-set_of_le k out k v omega)
+      ∙ ap (λ w. take k out ++ w ∷ []) (get_or-set_same out k v 0 short) in
+    let wanted : take (suc k) m ≡ take k m ++ v ∷ [] =
+      take-suc m k 0 within ∙ ap (λ w. take k m ++ w ∷ []) head in
+    let kept : drop (suc k) (set out k v) ≡ drop (suc k) old =
+      drop-set_of_lt (suc k) out k v omega
+      ∙ sym (one_more out k)
+      ∙ ap (drop 1) back
+      ∙ one_more old k in
+    (within, written ∙ ap (λ f. f ++ v ∷ []) front ∙ sym wanted, kept, tail-eq_of_cons-eq split)
+
+-- ---- `merge`
+
+-- `out` holds the first `k` items of `a` and `b` merged, `i` of them `a`'s and `j` of them `b`'s.
+abbrev pub Merging : (a b out old : List ℕ) (i j k : ℕ) → Type 0
+Merging a b out old i j k =
+    (k ≡ i + j) × (i ≤ length a) × (j ≤ length b) × (k ≤ length out)
+    × (take k out ≡ take k (merged a b)) × (drop k out ≡ drop k old)
+    × (drop k (merged a b) ≡ merged (drop i a) (drop j b))
+
+pub merging_left : (a b out old out' : List ℕ) (i j k v i' j' k' : ℕ)
+    → Merging a b out old i j k → k < length out → i < length a → get_or a i 0 ≡ v
+    → AtMost v (take 1 (drop j b))
+    → out' ≡ set out k v → i' ≡ suc i → j' ≡ j → k' ≡ suc k
+    → Merging a b out' old i' j' k'
+merging_left a b out old _ i j k v _ _ _ inv short within here first eo ei ej ek =
+    let rest : drop i a ≡ v ∷ drop (suc i) a =
+      drop-eq-get_or-cons a i 0 within ∙ ap (λ w. w ∷ drop (suc i) a) here in
+    let next : drop k (merged a b) ≡ v ∷ merged (drop (suc i) a) (drop j b) =
+      inv.6 ∙ ap (λ l. merged l (drop j b)) rest ∙ merged_left v (drop (suc i) a) (drop j b) first in
+    let w = writes (merged a b) out old (merged (drop (suc i) a) (drop j b)) k v short inv.4 inv.5 next in
+    rw (eo, ei, ej, ek) (omega, omega, inv.2, omega (length-set out k v), w.1, w.2, w.3)
+
+pub merging_right : (a b out old out' : List ℕ) (i j k v i' j' k' : ℕ)
+    → Merging a b out old i j k → k < length out → j < length b → get_or b j 0 ≡ v
+    → AtMost (suc v) (take 1 (drop i a))
+    → out' ≡ set out k v → i' ≡ i → j' ≡ suc j → k' ≡ suc k
+    → Merging a b out' old i' j' k'
+merging_right a b out old _ i j k v _ _ _ inv short within here first eo ei ej ek =
+    let rest : drop j b ≡ v ∷ drop (suc j) b =
+      drop-eq-get_or-cons b j 0 within ∙ ap (λ w. w ∷ drop (suc j) b) here in
+    let next : drop k (merged a b) ≡ v ∷ merged (drop i a) (drop (suc j) b) =
+      inv.6 ∙ ap (λ l. merged (drop i a) l) rest ∙ merged_right v (drop i a) (drop (suc j) b) first in
+    let w = writes (merged a b) out old (merged (drop i a) (drop (suc j) b)) k v short inv.4 inv.5 next in
+    rw (eo, ei, ej, ek) (omega, inv.1, omega, omega (length-set out k v), w.1, w.2, w.3)
+
+-- The next item of a list from `j` on is at least `v`, or there is none.
+pub head_none : (l : List ℕ) (j v : ℕ) → length l ≤ j → AtMost v (take 1 (drop j l))
+head_none l _ _ ended = rw (drop_of_length-le l ended) tt
+
+pub head_above : (l : List ℕ) (j v : ℕ) → j < length l → v ≤ get_or l j 0 → AtMost v (take 1 (drop j l))
+head_above l j _ within le = rw (take_one l j within) (le, tt)
+
+-- What `merge` has written is in order, and the front of the merge.
+pub merging_sorted : (a b out old : List ℕ) (i j k : ℕ)
+    → Sorted a → Sorted b → Merging a b out old i j k → Sorted (take k out)
+merging_sorted a b out _ _ _ k sa sb inv =
+    subst Sorted (sym inv.4) (sorted_take (merged a b) k (merges a b sa sb).0)
+
+pub merging_begins : (a b out old : List ℕ) (i j k : ℕ)
+    → Sorted a → Sorted b → Merging a b out old i j k → BeginsMerge out k a b
+merging_begins a b _ _ _ _ _ sa sb inv = (merged a b, merges a b sa sb, inv.4)
+
+-- ---- `intersect`
+
+-- `out` holds the first `k` items that `short` and `long` have in common, which are those before `i` and `p`.
+abbrev pub Walking : (short long out old : List ℕ) (i p k : ℕ) → Type 0
+Walking short long out old i p k =
+    (i ≤ length short) × (p ≤ length long) × (k ≤ length out) × (k ≤ length (common short long))
+    × (take k out ≡ take k (common short long)) × (drop k out ≡ drop k old)
+    × (drop k (common short long) ≡ common (drop i short) (drop p long))
+
+-- The items of `long` before `q` are below `x`, the next item of `short`, so they are in nothing in common.
+pub skip_to : (short long : List ℕ) (i p q x : ℕ)
+    → i < length short → get_or short i 0 ≡ x → p ≤ q → q ≤ length long
+    → ((t y : ℕ) → p ≤ t → t < q → take 1 (drop t long) ≡ y ∷ [] → y < x)
+    → common (drop i short) (drop p long) ≡ common (x ∷ drop (suc i) short) (drop q long)
+skip_to short long i p q x within here start stop below =
+    let rest : drop i short ≡ x ∷ drop (suc i) short =
+      drop-eq-get_or-cons short i 0 within ∙ ap (λ w. w ∷ drop (suc i) short) here in
+    let passed : (t : ℕ) → t < q - p → get_or (drop p long) t 0 < x =
+      λ t h.
+        let found : get_or long (p + t) 0 < x =
+          below (p + t) (get_or long (p + t) 0) omega omega (take_one long (p + t) omega) in
+        omega (get_or-drop p long t 0) in
+    let arrive : p + (q - p) ≡ q = omega in
+    ap (λ l. common l (drop p long)) rest
+    ∙ skip x (drop (suc i) short) (drop p long) (q - p) (omega (length-drop p long)) passed
+    ∙ ap (λ l. common (x ∷ drop (suc i) short) l) (drop-drop (q - p) p long ∙ ap (λ n. drop n long) arrive)
+
+pub walking_match : (short long out old out' : List ℕ) (i p k q x i' p' k' : ℕ)
+    → Walking short long out old i p k → k < length out
+    → q < length long → get_or long q 0 ≡ x
+    → common (drop i short) (drop p long) ≡ common (x ∷ drop (suc i) short) (drop q long)
+    → i < length short
+    → out' ≡ set out k x → i' ≡ suc i → p' ≡ suc q → k' ≡ suc k
+    → Walking short long out' old i' p' k'
+walking_match short long out old _ i p k q x _ _ _ inv room stop found skipped within eo ei ep ek =
+    let rest : drop q long ≡ x ∷ drop (suc q) long =
+      drop-eq-get_or-cons long q 0 stop ∙ ap (λ w. w ∷ drop (suc q) long) found in
+    let next : drop k (common short long) ≡ x ∷ common (drop (suc i) short) (drop (suc q) long) =
+      inv.6 ∙ skipped ∙ ap (λ l. common (x ∷ drop (suc i) short) l) rest
+      ∙ common_same x (drop (suc i) short) (drop (suc q) long) in
+    let w =
+      writes (common short long) out old (common (drop (suc i) short) (drop (suc q) long)) k x room inv.4
+        inv.5 next in
+    rw (eo, ei, ep, ek) (omega, omega, omega (length-set out k x), omega, w.1, w.2, w.3)
+
+pub walking_pass : (short long out old out' : List ℕ) (i p k q x i' p' k' : ℕ)
+    → Walking short long out old i p k
+    → q < length long → x < get_or long q 0
+    → common (drop i short) (drop p long) ≡ common (x ∷ drop (suc i) short) (drop q long)
+    → i < length short
+    → out' ≡ out → i' ≡ suc i → p' ≡ q → k' ≡ k
+    → Walking short long out' old i' p' k'
+walking_pass short long out old _ i p k q x _ _ _ inv stop above skipped within eo ei ep ek =
+    let rest : drop q long ≡ get_or long q 0 ∷ drop (suc q) long = drop-eq-get_or-cons long q 0 stop in
+    let next : drop k (common short long) ≡ common (drop (suc i) short) (drop q long) =
+      inv.6 ∙ skipped ∙ ap (λ l. common (x ∷ drop (suc i) short) l) rest
+      ∙ common_above x (get_or long q 0) (drop (suc i) short) (drop (suc q) long) above
+      ∙ ap (λ l. common (drop (suc i) short) l) (sym rest) in
+    rw (eo, ei, ep, ek) (omega, omega, inv.2, inv.3, inv.4, inv.5, next)
+
+-- Nothing is left in common once `long` has no item from `x` on.
+pub ran_out : (short long : List ℕ) (i p x : ℕ)
+    → common (drop i short) (drop p long) ≡ common (x ∷ drop (suc i) short) (drop (length long) long)
+    → common (drop i short) (drop p long) ≡ []
+ran_out short long i p x skipped =
+    skipped ∙ ap (λ l. common (x ∷ drop (suc i) short) l) (drop-length long)
+    ∙ common_nil (x ∷ drop (suc i) short)
+
+pub used_up : (short long : List ℕ) (i p : ℕ) → length short ≤ i → common (drop i short) (drop p long) ≡ []
+used_up short long i p ended = ap (λ l. common l (drop p long)) (drop_of_length-le short ended)
+
+-- What the walk has written once `out` is full, or nothing is left in common.
+pub walking_done : (short long out old : List ℕ) (i p k : ℕ)
+    → Walking short long out old i p k → length out ≡ length old
+    → (length out ≤ k) ⊎ (common (drop i short) (drop p long) ≡ [])
+    → WritesFront old out k (common short long)
+walking_done short long out old i p k inv same ended =
+    let count : k ≡ min (length (common short long)) (length old) =
+      elim ended [
+        inl full ↦ omega
+      | inr none_left ↦
+          let empty : length (drop k (common short long)) ≡ 0 = ap length (inv.6 ∙ none_left) in
+          omega (length-drop k (common short long))
+      ] in
+    (count, inv.4, inv.5)
+
+pub walking_result : (short long out old : List ℕ) (i p k : ℕ)
+    → Sorted short → Sorted long
+    → Walking short long out old i p k → length out ≡ length old
+    → (length out ≤ k) ⊎ (common (drop i short) (drop p long) ≡ [])
+    → (c : List ℕ) × Intersected short long c × WritesFront old out k c
+walking_result short long out old i p k ss sl inv same ended =
+    let os = ordered_of_sorted short ss in
+    let ol = ordered_of_sorted long sl in
+    (common short long,
+      (sorted_of_ordered (common short long) (ordered_common short long os), count_common short long os ol),
+      walking_done short long out old i p k inv same ended)
+
+-- ---- `is_sorted`
+
+pub pairs_step : (xs : List ℕ) (i p q : ℕ)
+    → ((p q : ℕ) → p ≤ q → q < i → q < length xs → get_or xs p 0 ≤ get_or xs q 0)
+    → 1 ≤ i → i < length xs → get_or xs (i - 1) 0 ≤ get_or xs i 0
+    → p ≤ q → q < i + 1 → q < length xs → get_or xs p 0 ≤ get_or xs q 0
+pairs_step xs i p q before one within step le lt h =
+    let ways : (q < i) ⊎ (q ≡ i) = omega in
+    elim ways [
+      inl earlier ↦ before p q le earlier h
+    | inr last ↦
+        rw last (
+          let starts : (p ≡ i) ⊎ (p < i) = omega in
+          elim starts [
+            inl same ↦ rw same (omega)
+          | inr less ↦
+              let up : get_or xs p 0 ≤ get_or xs (i - 1) 0 = before p (i - 1) omega omega omega in
+              omega
+          ])
+    ]
+
+-- ---- `gallop`
+
+-- Each item of `long` from `start` to `lo` is below `x`.
+abbrev pub Leaping : (long : List ℕ) (start x n lo step : ℕ) → Type 0
+Leaping long start x n lo step =
+    (n ≡ length long) × (start ≤ lo) × (lo < n) × (1 ≤ step)
+    × ((t : ℕ) → start ≤ t → t ≤ lo → get_or long t 0 < x)
+
+-- The same, and the item at `hi`, if any, is at least `x`.
+abbrev pub Halving : (long : List ℕ) (start x n lo hi : ℕ) → Type 0
+Halving long start x n lo hi =
+    (n ≡ length long) × (start ≤ lo) × (lo < hi) × (hi ≤ n)
+    × ((t : ℕ) → start ≤ t → t ≤ lo → get_or long t 0 < x)
+    × (hi < n → x ≤ get_or long hi 0)
+
+-- In order, what is before an item that is below `x` is below it too.
+pub below_upto : (long : List ℕ) (start x m : ℕ) → Sorted long → m < length long → get_or long m 0 < x
+    → (t : ℕ) → start ≤ t → t ≤ m → get_or long t 0 < x
+below_upto long _ x m s within lt t _ le =
+    let ordered : get_or long t 0 ≤ get_or long m 0 = s t m le within in
+    omega
+
+pub leaping_start : (long : List ℕ) (start x n : ℕ)
+    → n ≡ length long → start < n → get_or long start 0 < x → Leaping long start x n start 1
+leaping_start long start x n e lt below =
+    (e, omega, lt, omega, λ t a b. let same : t ≡ start = omega in rw same below)
+
+pub leaping_step : (long : List ℕ) (start x n lo step lo' step' : ℕ)
+    → Sorted long → Leaping long start x n lo step
+    → lo' ≡ lo + step → step' ≡ step * 2 → lo + step < n → get_or long (lo + step) 0 < x
+    → Leaping long start x n lo' step'
+leaping_step long start x n lo step _ _ s inv el es fits below =
+    rw (el, es) (inv.0, omega, fits, omega, below_upto long start x (lo + step) s omega below)
+
+pub halving_start : (long : List ℕ) (start x n lo step hi : ℕ)
+    → Leaping long start x n lo step
+    → ((hi ≡ lo + step) × (step < n - lo) × (x ≤ get_or long hi 0)) ⊎ ((hi ≡ n) × (n - lo ≤ step))
+    → Halving long start x n lo hi
+halving_start long start x n lo step hi inv ways =
+    elim ways [
+      inl w ↦ (inv.0, inv.1, omega, omega, inv.4, λ _. w.2)
+    | inr w ↦ (inv.0, inv.1, omega, omega, inv.4, λ h. absurd omega)
+    ]
+
+pub halving_step : (long : List ℕ) (start x n lo hi mid lo' hi' : ℕ)
+    → Sorted long → Halving long start x n lo hi
+    → 1 < hi - lo → mid ≡ lo + (hi - lo) / 2
+    → ((get_or long mid 0 < x) × (lo' ≡ mid) × (hi' ≡ hi)) ⊎ ((x ≤ get_or long mid 0) × (lo' ≡ lo) × (hi' ≡ mid))
+    → Halving long start x n lo' hi'
+halving_step long start x n lo hi mid lo' hi' s inv wide em ways =
+    elim ways [
+      inl w ↦ rw (w.1, w.2) (inv.0, omega, omega, inv.3, below_upto long start x mid s omega w.0, inv.5)
+    | inr w ↦ rw (w.1, w.2) (inv.0, inv.1, omega, omega, inv.4, λ _. w.0)
+    ]
+
+-- Once `hi` follows `lo`, it is where the items from `start` on reach `x`.
+pub halved_below : (long : List ℕ) (start x n lo hi : ℕ)
+    → Halving long start x n lo hi → hi - lo ≤ 1
+    → (t y : ℕ) → start ≤ t → t < hi → take 1 (drop t long) ≡ y ∷ [] → y < x
+halved_below long start x n lo hi inv ended t y a b e =
+    let found = of_take_one long t y e in
+    let lt : get_or long t 0 < x = inv.4 t a omega in
+    omega
+
+pub halved_above : (long : List ℕ) (start x n lo hi : ℕ)
+    → Halving long start x n lo hi
+    → (y : ℕ) → take 1 (drop hi long) ≡ y ∷ [] → x ≤ y
+halved_above long start x n lo hi inv y e =
+    let found = of_take_one long hi y e in
+    let le : x ≤ get_or long hi 0 = inv.5 omega in
+    omega

@@ -1,0 +1,30 @@
+-- What the stock table's contracts mean.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use List
+from std.Path use ◌≡◌
+from native.List use get_or, length
+
+-- The units of `item` on hand, or 0 for an item that the table doesn't have.
+abbrev pub count : List ℕ → ℕ → ℕ
+count stock item = get_or stock item 0
+
+-- The largest count that a slot can hold.
+abbrev pub MAX : ℕ
+MAX = 4294967295
+
+-- `amount` isn't zero, `item` is in the table and has at least `amount` units on hand.
+abbrev pub CanTake : List ℕ → ℕ → ℕ → Type 0
+CanTake stock item amount = (0 < amount) × (item < length stock) × (amount ≤ count stock item)
+
+-- `amount` isn't zero, `item` is in the table and has room for `amount` more units.
+abbrev pub CanPut : List ℕ → ℕ → ℕ → Type 0
+CanPut stock item amount = (0 < amount) × (item < length stock) × (count stock item + amount ≤ MAX)
+
+-- The order names no item beyond the table, and each item that it names has enough units on hand.
+abbrev pub CanFill : List ℕ → List ℕ → Type 0
+CanFill stock order = (length order ≤ length stock) × ((i : ℕ) → i < length order → count order i ≤ count stock i)
+
+-- `after` is `before` with the order's units taken out.
+abbrev pub Filled : List ℕ → List ℕ → List ℕ → Type 0
+Filled before order after = (i : ℕ) → count after i + count order i ≡ count before i

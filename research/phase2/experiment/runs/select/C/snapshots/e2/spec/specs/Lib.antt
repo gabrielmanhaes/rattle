@@ -1,0 +1,54 @@
+-- What picking items out of a list of numbers means.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌+◌
+from RattleGenerated.Prelude use List, Some
+from native.Bool use leb, ltb
+from native.List use get_elem?, length
+from std.Bool use cond
+from std.List use [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- No item is above `top`.
+abbrev pub AllAtMost : List ℕ → ℕ → Type 0
+AllAtMost items top = (i x : ℕ) → get_elem? items i ≡ Some x → x ≤ top
+
+-- Position `at` holds a largest item.
+abbrev pub IsMaxAt : List ℕ → ℕ → Type 0
+IsMaxAt items at = (at < length items) × ((x : ℕ) → get_elem? items at ≡ Some x → AllAtMost items x)
+
+-- An item `x` fits within `limit`: it is at most `limit` (an exact fit counts).
+abbrev pub Fits : ℕ → ℕ → Type 0
+Fits limit x = x ≤ limit
+
+-- No item fits within `limit`.
+abbrev pub NoneFits : List ℕ → ℕ → Type 0
+NoneFits items limit = (i x : ℕ) → get_elem? items i ≡ Some x → Fits limit x → ⊥
+
+-- Position `at` holds an item that fits within `limit`, and no item that fits is larger.
+abbrev pub IsBestFitAt : List ℕ → ℕ → ℕ → Type 0
+IsBestFitAt items limit at =
+    (at < length items)
+    × ((x : ℕ) → get_elem? items at ≡ Some x
+        → Fits limit x × ((i y : ℕ) → get_elem? items i ≡ Some y → Fits limit y → y ≤ x))
+
+-- How many items are below `value`.
+abbrev pub below : ℕ → List ℕ → ℕ
+below _ [] = 0
+below value (x ∷ rest) = cond (ltb x value) 1 0 + below value rest
+
+-- How many items are at most `value`.
+abbrev pub at_most : ℕ → List ℕ → ℕ
+at_most _ [] = 0
+at_most value (x ∷ rest) = cond (leb x value) 1 0 + at_most value rest
+
+-- `value` is the k-th smallest item, counting from 0 and counting repeats: it is what a sort would put at
+-- position `k`. At most `k` items are below it, and more than `k` are at most it.
+abbrev pub IsKth : List ℕ → ℕ → ℕ → Type 0
+IsKth items k value = (below value items ≤ k) × (k < at_most value items)
+
+-- `value` is what a sort would put at position `k`, or at the last position when `k` is past the end: the k-th
+-- smallest item if there are more than `k` items, and otherwise the largest item.
+abbrev pub IsKthClamped : List ℕ → ℕ → ℕ → Type 0
+IsKthClamped items k value =
+    ((k < length items) → IsKth items k value)
+    × ((last : ℕ) → last + 1 ≡ length items → last ≤ k → IsKth items last value)

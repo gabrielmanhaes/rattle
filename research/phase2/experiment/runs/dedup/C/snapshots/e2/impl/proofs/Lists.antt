@@ -1,0 +1,134 @@
+-- What the loops need of the specs' lists: each takes one more item of the input.
+mod Lists where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.dedup.specs use ends_with, firsts_after, has, nonzero, runs_after
+from native.Bool use eqb, eqb-eq-true_iff
+from native.List use drop, drop-eq-get_or-cons, get_elem?, get_or, length, set, take, take-suc
+from native.Numerals use add-one
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use none-ne-some, some, some-injective
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- An index
+
+pub read : (l : List ℕ) (i v : ℕ) → get_elem? l i ≡ some v → (i < length l) × (get_or l i 0 ≡ v)
+read [] i v e = absurd (none-ne-some v e)
+read (y ∷ rest) zero v e = (omega, some-injective y v e)
+read (y ∷ rest) (suc i) v e = let r = read rest i v e in (omega, r.1)
+
+-- One more item of the input.
+pub take-next : (l : List ℕ) (i n : ℕ) → i < length l → n ≡ i + 1 → take n l ≡ take i l ++ [ get_or l i 0 ]
+take-next l i n h next = ap (λ k. take k l) (next ∙ add-one i) ∙ take-suc l i 0 h
+
+-- One more kept item, written after the others.
+pub take-written :
+    (l : List ℕ) (k v m : ℕ) → k < length l → m ≡ k + 1 → take m (set l k v) ≡ take k l ++ [ v ]
+take-written l k v m h next = ap (λ n. take n (set l k v)) (next ∙ add-one k) ∙ go l k h
+  where
+    go : (l' : List ℕ) (k' : ℕ) → k' < length l' → take (suc k') (set l' k' v) ≡ take k' l' ++ [ v ]
+    go [] k' h' = absurd (omega only h')
+    go (x ∷ xs) zero h' = refl
+    go (x ∷ xs) (suc k') h' = ap (λ r. x ∷ r) (go xs k' omega)
+
+-- ---- `nonzero` and `firsts_after`
+
+pub nonzero-append : (xs ys : List ℕ) → nonzero (xs ++ ys) ≡ nonzero xs ++ nonzero ys
+nonzero-append [] ys = refl
+nonzero-append (x ∷ xs) ys = step (eqb x 0) (nonzero-append xs ys)
+  where
+    step : (b : Bool)
+        → nonzero (xs ++ ys) ≡ nonzero xs ++ nonzero ys
+        → cond b (nonzero (xs ++ ys)) (x ∷ nonzero (xs ++ ys))
+          ≡ cond b (nonzero xs) (x ∷ nonzero xs) ++ nonzero ys
+    step true e = e
+    step false e = ap (λ r. x ∷ r) e
+
+pub firsts_after-append :
+    (kept xs ys : List ℕ) → firsts_after kept (xs ++ ys) ≡ firsts_after (firsts_after kept xs) ys
+firsts_after-append kept [] ys = refl
+firsts_after-append kept (x ∷ xs) ys =
+    firsts_after-append (cond (has x kept) kept (kept ++ [ x ])) xs ys
+
+firsts-last : (kept : List ℕ) (v : ℕ) (b : Bool)
+    → firsts_after kept (cond b [] [ v ]) ≡ cond b kept (cond (has v kept) kept (kept ++ [ v ]))
+firsts-last kept v true = refl
+firsts-last kept v false = refl
+
+-- What `dedup` keeps after one more item `v` of the input.
+pub firsts-step : (input kept : List ℕ) (i v n : ℕ)
+    → kept ≡ firsts_after [] (nonzero (take i input))
+    → i < length input
+    → get_or input i 0 ≡ v
+    → n ≡ i + 1
+    → firsts_after [] (nonzero (take n input))
+      ≡ cond (eqb v 0) kept (cond (has v kept) kept (kept ++ [ v ]))
+firsts-step input kept i v n same h at next =
+    ap (λ t. firsts_after [] (nonzero t))
+      (take-next input i n h next ∙ ap (λ y. take i input ++ [ y ]) at)
+    ∙ ap (λ t. firsts_after [] t) (nonzero-append (take i input) [ v ])
+    ∙ firsts_after-append [] (nonzero (take i input)) (nonzero [ v ])
+    ∙ ap (λ f. firsts_after f (nonzero [ v ])) (sym same)
+    ∙ firsts-last kept v (eqb v 0)
+
+-- ---- `has`
+
+-- The item at `j` is `x`.
+pub has-here : (l : List ℕ) (j x : ℕ) → j < length l → get_or l j 0 ≡ x → has x (drop j l) ≡ true
+has-here l j x h at =
+    ap (has x) (drop-eq-get_or-cons l j 0 h)
+    ∙ ap (λ y. cond (eqb x y) true (has x (drop (suc j) l))) at
+    ∙ ap (λ b. cond b true (has x (drop (suc j) l))) ((eqb-eq-true_iff x x).1 refl)
+
+-- The item at `j` isn't `x`.
+pub has-past : (l : List ℕ) (j x n : ℕ)
+    → j < length l
+    → n ≡ j + 1
+    → eqb x (get_or l j 0) ≡ false
+    → has x (drop j l) ≡ has x (drop n l)
+has-past l j x n h next differs =
+    ap (has x) (drop-eq-get_or-cons l j 0 h)
+    ∙ ap (λ b. cond b true (has x (drop (suc j) l))) differs
+    ∙ ap (λ k. has x (drop k l)) (sym (next ∙ add-one j))
+
+-- ---- `runs_after` and `ends_with`
+
+pub runs_after-append :
+    (kept xs ys : List ℕ) → runs_after kept (xs ++ ys) ≡ runs_after (runs_after kept xs) ys
+runs_after-append kept [] ys = refl
+runs_after-append kept (x ∷ xs) ys =
+    runs_after-append (cond (ends_with x kept) kept (kept ++ [ x ])) xs ys
+
+pub ends_with-last : (xs : List ℕ) (y x : ℕ) → ends_with x (xs ++ [ y ]) ≡ eqb x y
+ends_with-last [] y x = refl
+ends_with-last (a ∷ []) y x = refl
+ends_with-last (a ∷ b ∷ rest) y x = ends_with-last (b ∷ rest) y x
+
+-- The first item is a run of its own.
+pub runs-first : (l : List ℕ) → take 1 l ≡ runs_after [] (take 1 l)
+runs-first [] = refl
+runs-first (x ∷ xs) = refl
+
+-- What `dedup_sorted` keeps after one more item `v` of the input, where `w` was the last kept.
+pub runs-step : (input kept : List ℕ) (i v w n : ℕ)
+    → kept ≡ runs_after [] (take i input)
+    → i < length input
+    → get_or input i 0 ≡ v
+    → n ≡ i + 1
+    → ends_with v kept ≡ eqb v w
+    → runs_after [] (take n input) ≡ cond (eqb v w) kept (kept ++ [ v ])
+runs-step input kept i v w n same h at next last =
+    ap (λ t. runs_after [] t) (take-next input i n h next ∙ ap (λ y. take i input ++ [ y ]) at)
+    ∙ runs_after-append [] (take i input) [ v ]
+    ∙ ap (λ r. runs_after r [ v ]) (sym same)
+    ∙ ap (λ b. cond b kept (kept ++ [ v ])) last
+
+-- The last of the first `k` items.
+pub ends_with-take : (l : List ℕ) (k x : ℕ)
+    → 1 ≤ k
+    → k ≤ length l
+    → ends_with x (take k l) ≡ eqb x (get_or l (k - 1) 0)
+ends_with-take l k x low high =
+    ap (ends_with x) (take-next l (k - 1) k omega omega)
+    ∙ ends_with-last (take (k - 1) l) (get_or l (k - 1) 0) x

@@ -1,0 +1,172 @@
+-- Lemmas on the specs' functions, one step of a loop at a time.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, drop_next, take_next
+from Rattle.parse.specs use
+    AreDigits, StartsWithDigit, all_spaces, is_space, lead_count, lead_value_after, trim_end, trim_start,
+    value_after
+from native.List use drop, drop-append_of_le, drop_of_length-le, get_elem?, length, length-take, set, take
+from native.Nat use pow-le-pow_right, pow-suc
+from std.Bool use false, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌↔◌
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Spaces at the end
+
+spaces_then_space : (front : List ℕ) → all_spaces (front ++ [ 32 ]) ≡ all_spaces front
+spaces_then_space [] = refl
+spaces_then_space (x ∷ rest) = ap (λ it. is_space x && it) (spaces_then_space rest)
+
+spaces_then_other : (front : List ℕ) (byte : ℕ) → ¬ (byte ≡ 32) → all_spaces (front ++ [ byte ]) ≡ false
+spaces_then_other [] _ other = grind only other
+spaces_then_other (x ∷ rest) byte other = grind only (spaces_then_other rest byte other)
+
+trim_end_then_space : (front : List ℕ) → trim_end (front ++ [ 32 ]) ≡ trim_end front
+trim_end_then_space [] = refl
+trim_end_then_space (x ∷ rest) = grind only (spaces_then_space rest, trim_end_then_space rest)
+
+trim_end_then_other : (front : List ℕ) (byte : ℕ) → ¬ (byte ≡ 32) → trim_end (front ++ [ byte ]) ≡ front ++ [ byte ]
+trim_end_then_other [] _ other = grind only other
+trim_end_then_other (x ∷ rest) byte other =
+    grind only (spaces_then_other rest byte other, trim_end_then_other rest byte other)
+
+-- The bytes from `start` up to `end`, with the last of them apart.
+kept_last : (text : List ℕ) (start end byte : ℕ)
+    → start < end
+    → get_elem? text (end - 1) ≡ some byte
+    → drop start (take end text) ≡ drop start (take (end - 1) text) ++ [ byte ]
+kept_last text start end byte before found =
+    let one_more : end ≡ end - 1 + 1 = omega only before in
+    ap (λ n. drop start (take n text)) one_more
+      ∙ ap (drop start) (take_next text (end - 1) found)
+      ∙ drop-append_of_le start (take (end - 1) text) [ byte ]
+          (omega only (before, length-take (end - 1) text, at_bound text (end - 1) found))
+
+pub trim_end_space_at : (text : List ℕ) (start end byte : ℕ)
+    → start < end
+    → get_elem? text (end - 1) ≡ some byte
+    → byte ≡ 32
+    → trim_end (drop start (take end text)) ≡ trim_end (drop start (take (end - 1) text))
+trim_end_space_at text start end byte before found space =
+    let found_space : get_elem? text (end - 1) ≡ some 32 = subst (λ b. get_elem? text (end - 1) ≡ some b) space found in
+    ap trim_end (kept_last text start end 32 before found_space)
+      ∙ trim_end_then_space (drop start (take (end - 1) text))
+
+pub trim_end_other_at : (text : List ℕ) (start end byte : ℕ)
+    → start < end
+    → get_elem? text (end - 1) ≡ some byte
+    → ¬ (byte ≡ 32)
+    → trim_end (drop start (take end text)) ≡ drop start (take end text)
+trim_end_other_at text start end byte before found other =
+    let kept = kept_last text start end byte before found in
+    ap trim_end kept ∙ trim_end_then_other (drop start (take (end - 1) text)) byte other ∙ sym kept
+
+pub trim_end_none : (text : List ℕ) (start end : ℕ)
+    → end ≤ start
+    → trim_end (drop start (take end text)) ≡ drop start (take end text)
+trim_end_none text start end after =
+    let empty = drop_of_length-le (take end text) {i = start} (omega only (after, length-take end text)) in
+    ap trim_end empty ∙ sym empty
+
+-- ---- Spaces at the start
+
+pub trim_start_space_at : (text : List ℕ) (start byte : ℕ)
+    → get_elem? text start ≡ some byte
+    → byte ≡ 32
+    → trim_start (drop (start + 1) text) ≡ trim_start (drop start text)
+trim_start_space_at text start byte found space =
+    let found_space : get_elem? text start ≡ some 32 = subst (λ b. get_elem? text start ≡ some b) space found in
+    ap trim_start (sym (drop_next text start found_space))
+
+pub trim_start_other_at : (text : List ℕ) (start byte : ℕ)
+    → get_elem? text start ≡ some byte
+    → ¬ (byte ≡ 32)
+    → trim_start (drop start text) ≡ drop start text
+trim_start_other_at text start byte found other =
+    rw (drop_next text start found) (grind only other)
+
+pub trim_start_none : (text : List ℕ) (start : ℕ)
+    → length text ≤ start
+    → trim_start (drop start text) ≡ drop start text
+trim_start_none text start after =
+    let empty = drop_of_length-le text {i = start} after in
+    ap trim_start empty ∙ sym empty
+
+-- ---- Digits
+
+pub digits_step : (list whole : List ℕ) (index value byte : ℕ)
+    → get_elem? list index ≡ some byte
+    → 48 ≤ byte
+    → byte ≤ 57
+    → (AreDigits (drop index list) ↔ AreDigits whole)
+    → value_after value (drop index list) ≡ value_after 0 whole
+    → (AreDigits (drop (index + 1) list) ↔ AreDigits whole)
+      × (value_after (value * 10 + (byte - 48)) (drop (index + 1) list) ≡ value_after 0 whole)
+digits_step list whole index value byte found low high same before =
+    let next = drop_next list index found in
+    let same_here = rw next at same in
+    let before_here = rw next at before in
+    ((λ rest. same_here.0 ((low, high), rest), λ all. (same_here.1 all).1), before_here)
+
+pub digits_stop : (list whole : List ℕ) (index byte : ℕ)
+    → get_elem? list index ≡ some byte
+    → ¬ ((48 ≤ byte) × (byte ≤ 57))
+    → (AreDigits (drop index list) ↔ AreDigits whole)
+    → ¬ AreDigits whole
+digits_stop list whole index byte found outside same all =
+    let here = rw (drop_next list index found) at (same.1 all) in
+    outside here.0
+
+pub digits_done : (list whole : List ℕ) (index value : ℕ)
+    → length list ≤ index
+    → (AreDigits (drop index list) ↔ AreDigits whole)
+    → value_after value (drop index list) ≡ value_after 0 whole
+    → AreDigits whole × (value_after 0 whole ≡ value)
+digits_done list whole index value short same before =
+    let empty = drop_of_length-le list {i = index} short in
+    (same.0 (rw empty tt), sym before ∙ ap (value_after value) empty)
+
+pub pow_next : (index start : ℕ) → start ≤ index → 10 ^ (index + 1 - start) ≡ 10 ^ (index - start) * 10
+pow_next index start before =
+    let one_more : index + 1 - start ≡ suc (index - start) = omega only before in
+    ap (λ k. 10 ^ k) one_more ∙ pow-suc 10 (index - start)
+
+pub pow_small : (k : ℕ) → k ≤ 9 → 10 ^ k ≤ 1000000000
+pow_small k small = pow-le-pow_right {n = 10} omega small
+
+-- ---- Leading digits
+
+pub lead_grows : (earlier : ℕ) (text : List ℕ) → earlier ≤ lead_value_after earlier text
+lead_grows _ [] = omega
+lead_grows earlier (byte ∷ rest) = grind only (lead_grows (earlier * 10 + (byte - 48)) rest)
+
+pub lead_step : (text : List ℕ) (index value byte : ℕ)
+    → get_elem? text index ≡ some byte
+    → 48 ≤ byte
+    → byte ≤ 57
+    → (lead_value_after value (drop index text)
+          ≡ lead_value_after (value * 10 + (byte - 48)) (drop (index + 1) text))
+      × (lead_count (drop index text) ≡ suc (lead_count (drop (index + 1) text)))
+lead_step text index value byte found low high = rw (drop_next text index found) (grind only (low, high))
+
+pub lead_stop : (text : List ℕ) (index value byte : ℕ)
+    → get_elem? text index ≡ some byte
+    → ¬ ((48 ≤ byte) × (byte ≤ 57))
+    → (lead_value_after value (drop index text) ≡ value) × (lead_count (drop index text) ≡ 0)
+lead_stop text index value byte found outside = rw (drop_next text index found) (grind only outside)
+
+pub lead_end : (text : List ℕ) (index value : ℕ)
+    → length text ≤ index
+    → (lead_value_after value (drop index text) ≡ value) × (lead_count (drop index text) ≡ 0)
+lead_end text index value short = rw (drop_of_length-le text {i = index} short) (refl, refl)
+
+pub starts_counted : (text : List ℕ) → StartsWithDigit text ↔ (0 < lead_count text)
+starts_counted [] = (λ no. absurd no, λ counted. absurd (omega only counted))
+starts_counted (byte ∷ _) = (λ digit. grind only digit, λ counted. grind only counted)
+
+pub set_one : (list : List ℕ) (x : ℕ) → length list ≡ 1 → set list 0 x ≡ [ x ]
+set_one [] _ long = absurd (omega only long)
+set_one (_ ∷ []) _ _ = refl
+set_one (_ ∷ _ ∷ _) _ long = absurd (omega only long)

@@ -1,0 +1,73 @@
+//! Removing repeated numbers from a slice, in place.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod tests;
+
+/// Moves one copy of each distinct value in `items` other than 0 to its front, and returns how many
+/// there are. It keeps the first occurrence of each value and drops the later ones, so the kept
+/// values are in the order in which each first occurs. 0 is a placeholder for "no item", so every
+/// 0 is dropped. The items after the returned count are the removed ones, every removed copy
+/// (0s too) in some order: the call only rearranges `items`.
+///
+/// Fast on almost sorted input: a value above every kept one is new, and one equal to the largest
+/// kept one is a repeat, so only the other values (stragglers and older repeats) are looked up
+/// among the kept ones, from the most recently kept backwards.
+pub fn dedup(items: &mut [u32]) -> usize
+    ensures within { result ≤ length items.old }
+    ensures distinct { take result items.new ≡ specs.firsts items.old }
+    ensures no_placeholder { specs.has 0 (take result items.new) ≡ false }
+    ensures rearranged { specs.Perm items.new items.old }
+{
+    let mut kept = 0;
+    // The largest value kept so far, or 0 before any.
+    let mut top = 0;
+    let mut i = 0;
+    while i < items.len() {
+        let x = items[i];
+        if x > top {
+            items[i] = items[kept];
+            items[kept] = x;
+            kept += 1;
+            top = x;
+        } else if x != 0 && x != top {
+            let mut j = kept;
+            while j > 0 && items[j - 1] != x {
+                j -= 1;
+            }
+            if j == 0 {
+                items[i] = items[kept];
+                items[kept] = x;
+                kept += 1;
+            }
+        }
+        i += 1;
+    }
+    kept
+}
+
+/// Like Unix `uniq`: collapses each run of equal adjacent items of `items` into one item, moves
+/// these items to its front in their original order, and returns how many there are.
+/// Works on any input; on sorted input this is each distinct value once, in increasing order.
+/// The items after the returned count are the removed ones, every removed copy in some order: the
+/// call only rearranges `items`.
+pub fn dedup_sorted(items: &mut [u32]) -> usize
+    ensures within { result ≤ length items.old }
+    ensures distinct { take result items.new ≡ specs.runs items.old }
+    ensures rearranged { specs.Perm items.new items.old }
+{
+    let mut kept = 0;
+    let mut i = 0;
+    while i < items.len() {
+        let x = items[i];
+        if kept == 0 || items[kept - 1] != x {
+            items[i] = items[kept];
+            items[kept] = x;
+            kept += 1;
+        }
+        i += 1;
+    }
+    kept
+}

@@ -1,0 +1,178 @@
+-- What the loops need of `Expand`, `Encode` and `EncodeFrom`.
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.rle.specs use Encode, EncodeFrom, Expand, IsEncoding
+from native.Bool use eqb-eq-false_iff, eqb-eq-true_iff, ltb-eq-false_iff, ltb-eq-true_iff
+from native.Decide use ℕ_discrete
+from native.List use
+    drop, drop-eq-get_or-cons, drop_of_length-le, elements, ext_get_or, get_elem?, get_elem?-eq-get_or,
+    get_or, length, length-append, length-replicate, length-take_of_le, lengths, replicate,
+    replicate-append-replicate, set, take, take_left
+from std.Bool use and-false
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some, some-injective
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+
+-- Where `get_elem?` finds a value, the list from there starts with it.
+pub at_place : (l : List ℕ) (k v : ℕ) → k < length l → get_elem? l k ≡ some v → drop k l ≡ v ∷ drop (k + 1) l
+at_place l k v inside found =
+    let later : suc k ≡ k + 1 = omega in
+    drop-eq-get_or-cons l k 0 inside
+    ∙ ap (λ n. get_or l k 0 ∷ drop n l) later
+    ∙ ap (λ x. x ∷ drop (k + 1) l) (some-injective _ _ (sym (get_elem?-eq-get_or l 0 inside) ∙ found))
+
+-- The pair at an even place, and what is after it.
+pub pair : (l : List ℕ) (k c b : ℕ) → k + 1 < length l → get_elem? l k ≡ some c → get_elem? l (k + 1) ≡ some b
+    → Expand (drop k l) ≡ replicate c b ++ Expand (drop (k + 2) l)
+pair l k c b inside first second =
+    let after : k + 1 + 1 ≡ k + 2 = omega in
+    ap Expand
+      (at_place l k c (omega only inside) first
+        ∙ ap (λ r. c ∷ r) (at_place l (k + 1) b inside second ∙ ap (λ n. b ∷ drop n l) after))
+
+-- The same, where the code reads only the count.
+pub pair_length : (l : List ℕ) (k c : ℕ) → k + 1 < length l → get_elem? l k ≡ some c
+    → length (Expand (drop k l)) ≡ c + length (Expand (drop (k + 2) l))
+pair_length l k c inside first =
+    let b = get_or l (k + 1) 0 in
+    ap length (pair l k c b inside first (get_elem?-eq-get_or l 0 inside))
+    ∙ length-append (replicate c b) (Expand (drop (k + 2) l))
+    ∙ ap (λ n. n + length (Expand (drop (k + 2) l))) (length-replicate c b)
+
+-- A run grows by one more of its byte.
+pub grow_step : (c b next : ℕ) (rest : List ℕ) → next ≡ b → c < 255
+    → EncodeFrom c b (next ∷ rest) ≡ EncodeFrom (c + 1) b rest
+grow_step c b next rest same room = rw ((eqb-eq-true_iff next b).1 same, (ltb-eq-true_iff c 255).1 room)
+
+-- A full run ends.
+pub stop_full : (c b : ℕ) (rest : List ℕ) → 255 ≤ c → EncodeFrom c b rest ≡ c ∷ b ∷ Encode rest
+stop_full c b [] full = refl
+stop_full c b (next ∷ rest) full = rw ((ltb-eq-false_iff c 255).1 full, and-false)
+
+-- A run ends at another byte.
+pub stop_other : (c b next : ℕ) (rest : List ℕ) → ¬ (next ≡ b)
+    → EncodeFrom c b (next ∷ rest) ≡ c ∷ b ∷ Encode (next ∷ rest)
+stop_other c b next rest other = rw ((eqb-eq-false_iff next b).1 other)
+
+-- The three ways that the loop over a run stops.
+pub ended : (l : List ℕ) (c b k : ℕ)
+    → (255 ≤ c) ⊎ ((length l ≤ k) ⊎ ((v : ℕ) × (k < length l) × (get_elem? l k ≡ some v) × ¬ (v ≡ b)))
+    → EncodeFrom c b (drop k l) ≡ c ∷ b ∷ Encode (drop k l)
+ended l c b k (inl full) = stop_full c b (drop k l) full
+ended l c b k (inr (inl past)) =
+    subst⁻¹ (λ r. EncodeFrom c b r ≡ c ∷ b ∷ Encode r) (drop_of_length-le l past) refl
+ended l c b k (inr (inr (v, inside, found, other))) =
+    subst⁻¹ (λ r. EncodeFrom c b r ≡ c ∷ b ∷ Encode r) (at_place l k v inside found)
+      (stop_other c b v (drop (k + 1) l) other)
+
+pub expand_from : (c b : ℕ) (rest : List ℕ) → Expand (EncodeFrom c b rest) ≡ replicate c b ++ rest
+unfolding replicate
+expand_from c b [] = refl
+expand_from c b (next ∷ rest) =
+    let side : (c < 255) ⊎ (255 ≤ c) = omega in
+    elim (ℕ_discrete next b) [
+      | yes same ↦
+          elim side [
+            | inl room ↦
+                ap Expand (grow_step c b next rest same room)
+                ∙ expand_from (c + 1) b rest
+                ∙ ap (λ r. r ++ rest) (sym (replicate-append-replicate c 1 b))
+                ∙ append_assoc (replicate c b) (replicate 1 b) rest
+                ∙ ap (λ x. replicate c b ++ (x ∷ rest)) (sym same)
+            | inr full ↦
+                ap Expand (stop_full c b (next ∷ rest) full)
+                ∙ ap (λ r. replicate c b ++ r) (expand_from 1 next rest)
+          ]
+      | no other ↦
+          ap Expand (stop_other c b next rest other)
+          ∙ ap (λ r. replicate c b ++ r) (expand_from 1 next rest)
+    ]
+
+pub valid_from : (c b : ℕ) (rest : List ℕ) → ¬ (c ≡ 0) → IsEncoding (EncodeFrom c b rest)
+valid_from c b [] some_count = (some_count, tt)
+valid_from c b (next ∷ rest) some_count =
+    let side : (c < 255) ⊎ (255 ≤ c) = omega in
+    elim (ℕ_discrete next b) [
+      | yes same ↦
+          elim side [
+            | inl room ↦
+                subst⁻¹ IsEncoding (grow_step c b next rest same room)
+                  (valid_from (c + 1) b rest (λ e. omega only e))
+            | inr full ↦
+                subst⁻¹ IsEncoding (stop_full c b (next ∷ rest) full)
+                  (some_count, valid_from 1 next rest (λ e. omega only e))
+          ]
+      | no other ↦
+          subst⁻¹ IsEncoding (stop_other c b next rest other)
+            (some_count, valid_from 1 next rest (λ e. omega only e))
+    ]
+
+pub encode_valid : (xs : List ℕ) → IsEncoding (Encode xs)
+encode_valid [] = tt
+encode_valid (b ∷ rest) = valid_from 1 b rest (λ e. omega only e)
+
+pub expand_encode : (xs : List ℕ) → Expand (Encode xs) ≡ xs
+unfolding replicate
+expand_encode [] = refl
+expand_encode (b ∷ rest) = expand_from 1 b rest
+
+-- The loop over the input has encoded all of it.
+pub finished : (l o : List ℕ) (at i : ℕ) → length l ≤ i
+    → take at o ++ Encode (drop i l) ≡ Encode l → take at o ≡ Encode l
+finished l o at i past so_far =
+    sym (append-nil (take at o))
+    ∙ ap (λ r. take at o ++ Encode r) (sym (drop_of_length-le l past))
+    ∙ so_far
+
+-- Two bytes written after the first `at`.
+pub put_pair : (o : List ℕ) (at c b : ℕ) → at + 2 ≤ length o
+    → take (at + 2) (set (set o at c) (at + 1) b) ≡ take at o ++ c ∷ b ∷ []
+put_pair o at c b fits =
+    ext_get_or 0 _ _ (omega lengths) λ i inside.
+      let side : (i < at) ⊎ ((i ≡ at) ⊎ (i ≡ at + 1)) = omega lengths in
+      elim side [
+        | inl before ↦ grind (lengths, elements)
+        | inr (inl here) ↦ grind (lengths, elements)
+        | inr (inr next) ↦ grind (lengths, elements)
+      ]
+
+-- The encoder's step: the pair of a run goes after what is written.
+pub encoded_step : (l o : List ℕ) (at i c b at' i' : ℕ) → at' ≡ at + 2 → i' ≡ i + c → at + 2 ≤ length o
+    → take at o ++ Encode (drop i l) ≡ Encode l
+    → Encode (drop i l) ≡ c ∷ b ∷ Encode (drop (i + c) l)
+    → take at' (set (set o at c) (at + 1) b) ++ Encode (drop i' l) ≡ Encode l
+encoded_step l o at i c b at' i' is_at is_i fits so_far run =
+    let o' = set (set o at c) (at + 1) b in
+    subst⁻¹ (λ n. take n o' ++ Encode (drop i' l) ≡ Encode l) is_at
+      (subst⁻¹ (λ k. take (at + 2) o' ++ Encode (drop k l) ≡ Encode l) is_i
+        (ap (λ r. r ++ Encode (drop (i + c) l)) (put_pair o at c b fits)
+          ∙ append_assoc (take at o) (c ∷ b ∷ []) (Encode (drop (i + c) l))
+          ∙ ap (λ r. take at o ++ r) (sym run)
+          ∙ so_far))
+
+-- A run written after the first `at`.
+pub put_run : (o rest : List ℕ) (at c b : ℕ) → at ≤ length o
+    → take (at + c) (take at o ++ (replicate c b ++ rest)) ≡ take at o ++ replicate c b
+put_run o rest at c b fits =
+    let long : length (take at o ++ replicate c b) ≡ at + c =
+        length-append (take at o) (replicate c b)
+        ∙ ap (λ n. n + length (replicate c b)) (length-take_of_le at o fits)
+        ∙ ap (λ n. at + n) (length-replicate c b) in
+    ap (take (at + c)) (sym (append_assoc (take at o) (replicate c b) rest))
+    ∙ ap (λ n. take n ((take at o ++ replicate c b) ++ rest)) (sym long)
+    ∙ take_left (take at o ++ replicate c b) rest
+
+-- The decoder's step.
+pub decoded_step : (l o new rest : List ℕ) (at j c b at' j' : ℕ) → at' ≡ at + c → j' ≡ j + 2 → at ≤ length o
+    → new ≡ take at o ++ (replicate c b ++ rest)
+    → take at o ++ Expand (drop j l) ≡ Expand l
+    → Expand (drop j l) ≡ replicate c b ++ Expand (drop (j + 2) l)
+    → take at' new ++ Expand (drop j' l) ≡ Expand l
+decoded_step l o new rest at j c b at' j' is_at is_j fits shape so_far run =
+    subst⁻¹ (λ n. take n new ++ Expand (drop j' l) ≡ Expand l) is_at
+      (subst⁻¹ (λ k. take (at + c) new ++ Expand (drop k l) ≡ Expand l) is_j
+        (ap (λ r. take (at + c) r ++ Expand (drop (j + 2) l)) shape
+          ∙ ap (λ r. r ++ Expand (drop (j + 2) l)) (put_run o rest at c b fits)
+          ∙ append_assoc (take at o) (replicate c b) (Expand (drop (j + 2) l))
+          ∙ ap (λ r. take at o ++ r) (sym run)
+          ∙ so_far))

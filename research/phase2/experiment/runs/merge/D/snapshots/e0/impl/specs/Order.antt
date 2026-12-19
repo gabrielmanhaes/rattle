@@ -1,0 +1,9 @@
+-- The order that every list in this crate is kept in. Shared by all its functions.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use List
+from native.List use get_or, length
+
+-- Each item is at most every later one.
+abbrev pub Sorted : List ℕ → Type 0
+Sorted xs = (p q : ℕ) → p ≤ q → q < length xs → get_or xs p 0 ≤ get_or xs q 0

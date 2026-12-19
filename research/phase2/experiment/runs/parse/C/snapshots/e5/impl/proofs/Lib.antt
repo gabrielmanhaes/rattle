@@ -1,0 +1,100 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_at
+from Rattle.parse.specs use lead_count, lead_value, lead_value_after
+use Rattle.parse.crate.needs {𝓁} as needs
+from native.List use drop, drop_of_length-le, length, set
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- The digits at the start of a text
+
+-- Reading more digits never makes the number smaller.
+lead_grows : (earlier : ℕ) (text : List ℕ) → earlier ≤ lead_value_after earlier text
+lead_grows _ [] = omega
+lead_grows earlier (byte ∷ rest) = grind only (lead_grows (earlier * 10 + (byte - 48)) rest)
+
+-- A digit is read, and counted.
+digit_step : (earlier byte : ℕ) (rest : List ℕ)
+    → 48 ≤ byte
+    → byte ≤ 57
+    → (lead_value_after earlier (byte ∷ rest) ≡ lead_value_after (earlier * 10 + (byte - 48)) rest)
+      × (lead_count (byte ∷ rest) ≡ suc (lead_count rest))
+digit_step _ _ _ low high = (grind only (low, high), grind only (low, high))
+
+-- Any other byte ends the number.
+stops : (earlier byte : ℕ) (rest : List ℕ)
+    → (byte < 48) ⊎ (57 < byte)
+    → (lead_value_after earlier (byte ∷ rest) ≡ earlier) × (lead_count (byte ∷ rest) ≡ 0)
+stops _ _ _ other = (grind only other, grind only other)
+
+-- So does the end of the text.
+ends : (earlier : ℕ) → (lead_value_after earlier [] ≡ earlier) × (lead_count [] ≡ 0)
+ends _ = (grind, grind)
+
+set_single : (list : List ℕ) (x : ℕ) → length list ≡ 1 → set list 0 x ≡ [ x ]
+set_single [] _ h = absurd (grind only h)
+set_single (_ ∷ []) _ _ = grind
+set_single (_ ∷ _ ∷ _) _ h = absurd (grind only h)
+
+-- ---- parse_prefix
+
+pub parse_prefix-returns-then-value-gt4294967295-clause-reads :
+    needs.parse_prefix-returns-then-value-gt4294967295-clause-reads-goal
+parse_prefix-returns-then-value-gt4294967295-clause-reads known =
+    let text = known.args.text.now in
+    let index = known.digits.index in
+    let at = drop_at text index known.element-text.is in
+    let step = digit_step known.digits.value known.element-text.value (drop (suc index) text)
+      known.if-text.is known.if-text-le57.is in
+    let grows = lead_grows known.value.result (drop (suc index) text) in
+    λ _ small. absurd (grind (at, step.0, grows, known.digits.invariant.2, known.value.is,
+      known.if-value-gt4294967295.is, small))
+
+pub parse_prefix-digits-preserved : needs.parse_prefix-digits-preserved-goal
+parse_prefix-digits-preserved known =
+    let text = known.args.text.now in
+    let index = known.digits.index in
+    let at = drop_at text index known.element-text.is in
+    let step = digit_step known.digits.value known.element-text.value (drop (suc index) text)
+      known.if-text.is known.if-text-le57.is in
+    (grind (known.digits.invariant.0, known.if-index-len.is, known.len.ensures.value, known.index.is),
+      grind (known.if-value-gt4294967295.is),
+      grind (at, step.0, known.digits.invariant.2, known.value.is, known.index.is),
+      grind (at, step.1, known.digits.invariant.3, known.index.is))
+
+pub parse_prefix-returns-clause-reads : needs.parse_prefix-returns-clause-reads-goal
+parse_prefix-returns-clause-reads known =
+    let text = known.args.text.now in
+    let index = known.digits.index in
+    let value = known.digits.value in
+    let invariant = known.digits.invariant in
+    let used = set_single known.args.used.old index known.requires in
+    let finish : (rest : List ℕ)
+      → drop index text ≡ rest
+      → (lead_value_after value rest ≡ value) × (lead_count rest ≡ 0)
+      → (lead_value text ≡ value) × (lead_count text ≡ index)
+      = λ rest same stopped.
+        (grind (same, stopped.0, invariant.2), grind (same, stopped.1, invariant.3)) in
+    let read : (lead_value text ≡ value) × (lead_count text ≡ index) =
+      elim known.not-then-index-len.branch [
+      inl way ↦
+        let empty = drop_of_length-le text {i = index}
+          (grind (way.if-index-len.is, known.len.ensures.value)) in
+        finish [] empty (ends value)
+    | inr (inl way) ↦
+        let rest = drop (suc index) text in
+        finish (way.element-text.value ∷ rest) (drop_at text index way.element-text.is)
+          (stops value way.element-text.value rest (inl way.if-text.is))
+    | inr (inr way) ↦
+        let rest = drop (suc index) text in
+        finish (way.element-text.value ∷ rest) (drop_at text index way.element-text.is)
+          (stops value way.element-text.value rest (inr way.if-text-le57.is))
+      ] in
+    λ _ _. (grind (read.0), grind (used, read.1, known.end-used))

@@ -1,0 +1,99 @@
+-- Facts about canonical encodings: how `encode` builds one, and that each list of bytes has only one.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_back
+from Rattle.rle.specs use Closes, Expand, IsCanonical
+from native.List use drop, get_elem?, length, length-append, length-replicate, replicate
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some, some-injective
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Building one pair at a time
+
+-- The last pair's count doesn't matter to whether the pairs before it close.
+pub canonical_count : (front : List ℕ) (c b k : ℕ) → length front ≡ 2 * k → 0 < c → c ≤ 255
+    → IsCanonical (front ++ 1 ∷ b ∷ []) → IsCanonical (front ++ c ∷ b ∷ [])
+canonical_count [] _ _ _ _ positive most _ = (positive, most, tt, tt)
+canonical_count (_ ∷ []) _ _ k odd _ _ _ = absurd (omega only odd)
+canonical_count (_ ∷ _ ∷ []) c b _ _ positive most (p, q, closes, rest) =
+    (p, q, closes, canonical_count [] c b 0 refl positive most rest)
+canonical_count (_ ∷ _ ∷ _ ∷ []) _ _ k odd _ _ _ = absurd (omega only odd)
+canonical_count (_ ∷ _ ∷ x ∷ y ∷ rest) c b k even positive most (p, q, closes, others) =
+    (p, q, closes, canonical_count (x ∷ y ∷ rest) c b (k - 1) (omega only even) positive most others)
+
+-- A pair after a canonical encoding keeps it canonical if the last pair closes before it.
+pub canonical_next : (front : List ℕ) (c b c' b' k : ℕ) → length front ≡ 2 * k → IsCanonical (front ++ c ∷ b ∷ [])
+    → 0 < c' → c' ≤ 255 → (b' ≡ b → c ≡ 255) → IsCanonical ((front ++ c ∷ b ∷ []) ++ c' ∷ b' ∷ [])
+canonical_next [] _ _ _ _ _ _ (p, q, _, _) positive most closes = (p, q, closes, (positive, most, tt, tt))
+canonical_next (_ ∷ []) _ _ _ _ k odd _ _ _ _ = absurd (omega only odd)
+canonical_next (_ ∷ _ ∷ []) c b c' b' _ _ (p, q, closes, rest) positive most last =
+    (p, q, closes, canonical_next [] c b c' b' 0 refl rest positive most last)
+canonical_next (_ ∷ _ ∷ _ ∷ []) _ _ _ _ k odd _ _ _ _ = absurd (omega only odd)
+canonical_next (_ ∷ _ ∷ x ∷ y ∷ rest) c b c' b' k even (p, q, closes, others) positive most last =
+    (p, q, closes, canonical_next (x ∷ y ∷ rest) c b c' b' (k - 1) (omega only even) others positive most last)
+
+-- ---- Only one canonical encoding
+
+compare : (c d : ℕ) → (c < d) ⊎ ((c ≡ d) ⊎ (d < c))
+compare zero zero = inr (inl refl)
+compare zero (suc _) = inl omega
+compare (suc _) zero = inr (inr omega)
+compare (suc c) (suc d) =
+    elim (compare c d) [ inl less ↦ inl (omega only less) | inr other ↦
+      elim other [ inl same ↦ inr (inl (ap suc same)) | inr more ↦ inr (inr (omega only more)) ] ]
+
+-- Equal lists after equal fronts are equal.
+cancel : (front one other : List ℕ) → front ++ one ≡ front ++ other → one ≡ other
+cancel [] _ _ same = same
+cancel (_ ∷ front) one other same = cancel front one other (ap (drop 1) same)
+
+in_run : (d i x : ℕ) (rest : List ℕ) → i < d → get_elem? (replicate d x ++ rest) i ≡ some x
+unfolding replicate
+in_run zero _ _ _ never = absurd (omega only never)
+in_run (suc _) zero _ _ _ = refl
+in_run (suc d) (suc i) x rest below = in_run d i x rest (omega only below)
+
+after_run : (c x : ℕ) (rest : List ℕ) → get_elem? (replicate c x ++ rest) c ≡ get_elem? rest 0
+after_run c x rest = at_back (replicate c x) rest c 0 (omega (length-replicate c x))
+
+-- Of two canonical encodings of the same bytes, the one whose first pair is shorter can't have a shorter first pair.
+not_shorter : (c x d : ℕ) (rest whole : List ℕ) → c < d → d ≤ 255 → IsCanonical (c ∷ x ∷ rest)
+    → replicate c x ++ Expand rest ≡ replicate d x ++ whole → ⊥
+not_shorter c x d [] whole less most _ same =
+    omega (ap length same, length-append (replicate c x) [], length-append (replicate d x) whole,
+      length-replicate c x, length-replicate d x, less)
+not_shorter _ _ _ (_ ∷ []) _ _ _ (_, _, _, never) _ = never
+not_shorter c x d (c' ∷ x' ∷ rest) whole less most (_, _, closes, (positive, _, _, _)) same =
+    let next : some x' ≡ some x =
+      sym (in_run c' 0 x' (Expand rest) positive) ∙ sym (after_run c x (Expand (c' ∷ x' ∷ rest)))
+      ∙ ap (λ l. get_elem? l c) same ∙ in_run d c x whole less in
+    omega (closes (some-injective _ _ next), less, most)
+
+pub unique : (one other : List ℕ) → IsCanonical one → IsCanonical other → Expand one ≡ Expand other → one ≡ other
+unique [] [] _ _ _ = refl
+unique [] (_ ∷ []) _ never _ = absurd never
+unique [] (d ∷ y ∷ rest) _ (positive, _, _, _) same =
+    absurd (omega (ap length same, length-append (replicate d y) (Expand rest), length-replicate d y, positive))
+unique (_ ∷ []) _ never _ _ = absurd never
+unique (c ∷ x ∷ rest) [] (positive, _, _, _) _ same =
+    absurd (omega (ap length same, length-append (replicate c x) (Expand rest), length-replicate c x, positive))
+unique (_ ∷ _ ∷ _) (_ ∷ []) _ never _ = absurd never
+unique (c ∷ x ∷ rest) (d ∷ y ∷ others) one other same =
+    let (pc, qc, _, rest_canonical) = one in
+    let (pd, qd, _, others_canonical) = other in
+    let heads : some x ≡ some y =
+      sym (in_run c 0 x (Expand rest) pc) ∙ ap (λ l. get_elem? l 0) same ∙ in_run d 0 y (Expand others) pd in
+    let xy : x ≡ y = some-injective _ _ heads in
+    let same' : replicate c x ++ Expand rest ≡ replicate d x ++ Expand others =
+      same ∙ ap (λ z. replicate d z ++ Expand others) (sym xy) in
+    elim (compare c d) [
+      inl less ↦ absurd (not_shorter c x d rest (Expand others) less qd one same')
+    | inr other_way ↦ elim other_way [
+        inl cd ↦
+          let tails = cancel (replicate c x) (Expand rest) (Expand others)
+            (same' ∙ ap (λ n. replicate n x ++ Expand others) (sym cd)) in
+          ap (λ l. c ∷ x ∷ l) (unique rest others rest_canonical others_canonical tails)
+          ∙ ap₂ (λ n z. n ∷ z ∷ others) cd xy
+      | inr more ↦ absurd (not_shorter d x c others (Expand rest) more qc
+          (subst (λ z. IsCanonical (d ∷ z ∷ others)) (sym xy) other) (sym same')) ] ]

@@ -1,0 +1,93 @@
+-- One step of each loop, as facts about lists.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.dedup.specs use at_most, ends_with, firsts_after, has, runs_after
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, same_or_not, take_next, written_next
+from native.Bool use eqb
+from native.List use drop, drop-set_of_lt, get_elem?, length, length-set, set, take, take-set_of_le
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌
+from std.Option use some
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- The last item of `xs ++ [ y ]` is `y`.
+pub ends_with_last : (x y : ℕ) (xs : List ℕ) → ends_with x (xs ++ [ y ]) ≡ eqb x y
+ends_with_last _ _ [] = refl
+ends_with_last _ _ (_ ∷ []) = refl
+ends_with_last x y (_ ∷ z ∷ rest) = ends_with_last x y (z ∷ rest)
+
+-- What `dedup_sorted` compares `x` with is the last item that it kept.
+pub after_last : (items : List ℕ) (kept x y : ℕ)
+    → 0 < kept → get_elem? items (kept - 1) ≡ some y → ends_with x (take kept items) ≡ eqb x y
+after_last items kept x y pos found =
+    let back : kept ≡ kept - 1 + 1 = omega in
+    ap (λ n. ends_with x (take n items)) back
+      ∙ ap (ends_with x) (take_next items (kept - 1) found)
+      ∙ ends_with_last x y (take (kept - 1) items)
+
+-- `x` isn't in `xs ++ [ y ]` if it isn't in `xs` and isn't `y`.
+pub has_not_after : (x y : ℕ) (xs : List ℕ) → has x xs ≡ false → y ≢ x → has x (xs ++ [ y ]) ≡ false
+has_not_after x y [] _ differs = grind_qf
+has_not_after x y (z ∷ rest) absent differs = grind_qf (has_not_after x y rest grind_qf differs)
+
+-- An item before position `n` is among the first `n` items.
+pub has_at : (x j n : ℕ) (xs : List ℕ) → get_elem? xs j ≡ some x → j < n → has x (take n xs) ≡ true
+has_at _ _ zero _ _ below = absurd (omega only below)
+has_at _ _ (suc _) [] found _ = absurd (grind only found)
+has_at x zero (suc n) (y ∷ rest) found _ = grind_qf found
+has_at x (suc j) (suc n) (y ∷ rest) found below = grind_qf (has_at x j n rest found (omega only below))
+
+-- Swapping a new item `x` from position `i` with the item `t` at position `kept` puts it after the kept items,
+-- and leaves the items after `i` alone.
+pub swap_front : (items : List ℕ) (kept i x t : ℕ)
+    → kept ≤ i → i < length items → take (kept + 1) (set (set items i t) kept x) ≡ take kept items ++ [ x ]
+swap_front items kept i x t before below =
+    let room : kept < length (set items i t) = rw (length-set items i t) (omega only (before, below)) in
+    written_next (set items i t) kept x room ∙ ap (λ front. front ++ [ x ]) (take-set_of_le kept items i t before)
+
+pub swap_back : (items : List ℕ) (kept i x t : ℕ)
+    → kept ≤ i → drop (i + 1) (set (set items i t) kept x) ≡ drop (i + 1) items
+swap_back items kept i x t before =
+    drop-set_of_lt (i + 1) (set items i t) kept x (omega only before) ∙ drop-set_of_lt (i + 1) items i t omega
+
+-- Adding a new item, or passing over one that is already there.
+pub firsts_add : (front rest : List ℕ) (x : ℕ)
+    → has x front ≡ false → firsts_after (front ++ [ x ]) rest ≡ firsts_after front (x ∷ rest)
+firsts_add front rest x fresh = ap (λ b. firsts_after (cond b front (front ++ [ x ])) rest) (sym fresh)
+
+pub firsts_pass : (front rest : List ℕ) (x : ℕ)
+    → has x front ≡ true → firsts_after front rest ≡ firsts_after front (x ∷ rest)
+firsts_pass front rest x seen = ap (λ b. firsts_after (cond b front (front ++ [ x ])) rest) (sym seen)
+
+pub runs_add : (front rest : List ℕ) (x : ℕ)
+    → ends_with x front ≡ false → runs_after (front ++ [ x ]) rest ≡ runs_after front (x ∷ rest)
+runs_add front rest x fresh = ap (λ b. runs_after (cond b front (front ++ [ x ])) rest) (sym fresh)
+
+pub runs_pass : (front rest : List ℕ) (x : ℕ)
+    → ends_with x front ≡ true → runs_after front rest ≡ runs_after front (x ∷ rest)
+runs_pass front rest x seen = ap (λ b. runs_after (cond b front (front ++ [ x ])) rest) (sym seen)
+
+-- What `dedup` knows of the largest item that it kept.
+pub at_most_raise : (a b : ℕ) (xs : List ℕ) → at_most a xs ≡ true → a ≤ b → at_most b xs ≡ true
+at_most_raise _ _ [] _ _ = refl
+at_most_raise a b (y ∷ rest) all le = grind_qf (all, at_most_raise a b rest grind_qf le)
+
+pub at_most_snoc : (b x : ℕ) (xs : List ℕ) → at_most b xs ≡ true → x ≤ b → at_most b (xs ++ [ x ]) ≡ true
+at_most_snoc b x [] _ le = grind_qf le
+at_most_snoc b x (y ∷ rest) all le = grind_qf (all, at_most_snoc b x rest grind_qf le)
+
+pub above_absent : (top x : ℕ) (xs : List ℕ) → at_most top xs ≡ true → top < x → has x xs ≡ false
+above_absent _ _ [] _ _ = refl
+above_absent top x (y ∷ rest) all above = grind_qf (all, above, above_absent top x rest grind_qf above)
+
+pub has_snoc : (y x : ℕ) (xs : List ℕ) → has y xs ≡ true → has y (xs ++ [ x ]) ≡ true
+has_snoc _ _ [] found = absurd (grind_qf found)
+has_snoc y x (z ∷ rest) found = elim (same_or_not y z) [
+  | inl e ↦ grind_qf e
+  | inr d ↦ grind_qf (d, has_snoc y x rest (grind_qf (d, found)))
+]
+
+pub has_last : (x : ℕ) (xs : List ℕ) → has x (xs ++ [ x ]) ≡ true
+has_last x [] = grind_qf
+has_last x (z ∷ rest) = grind_qf (has_last x rest)

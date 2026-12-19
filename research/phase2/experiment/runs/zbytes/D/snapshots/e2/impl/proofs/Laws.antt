@@ -1,0 +1,266 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- A word's bytes, the lowest bit of a mask, and where two runs of bytes first differ.
+
+from Prim.Native.Nat use bit_xor
+from Rattle.bytes.specs use Loaded
+from Rattle.core.specs.Lemmas.Numbers.Simd use get_or-zip_with, test_bit-bitmask
+from Rattle.core.specs.Numbers.Bits use TrailingZeros, little_endian as machine_little_endian
+from Rattle.core.specs.Numbers.Simd use bitmask
+from Rattle.format.specs.Bits use bits, from_lsb
+from Rattle.format.specs.Bytes use little_endian
+from Rattle.lemmas.specs.Base use
+    List, [], ap, ap₂, cases_eq, cases_lt, drop, drop-drop, drop-take, eq-eqb, eqb, eqb-true,
+    ext_get_or, false, field_of, get_or, get_or-drop, get_or-take, inl, inr, length, length-drop,
+    length-take-le, lt-ltb, mod-eq_of_lt, mod-mod-pow, not, refl, subst, suc, sym, take, take-take,
+    true, zero, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∙◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌
+from Rattle.lemmas.specs.BitLaws use Bytes, from_lsb-lsb
+from Rattle.lemmas.specs.LittleEndian use bits-little_endian, little_endian-Bytes, take-little_endian
+from native.Bits use
+    bit_xor-eq-zero_iff, bit_xor-mod-two-pow, bit_xor_self, test_bit, test_bit-mod-two-pow,
+    test_bit_def, zero-test_bit
+from native.List use drop-eq-get_or-cons, get_or-map, take-add
+from std.List use map, zip_with
+
+-- ---- a word's bytes
+
+pub machine_order : (n v : ℕ) → machine_little_endian n v ≡ little_endian n v
+machine_order zero v = refl
+machine_order (suc n) v = ap (λ (rest : List ℕ). v % 256 ∷ rest) (machine_order n (v / 256))
+
+pub loaded : (n v : ℕ) (xs : List ℕ) → little_endian n v ≡ take n xs → v < 2 ^ (n * 8) → Loaded n v xs
+loaded n v xs e small = record {
+  value = e;
+  number =
+    sym (from_lsb-lsb (n * 8) v ∙ mod-eq_of_lt small) ∙ ap from_lsb (sym (bits-little_endian n v) ∙ ap bits e);
+  bytes = subst Bytes e (little_endian-Bytes n v);
+}
+
+-- a word's low bytes are its low bits
+le_mod : (n v : ℕ) → little_endian n (v % 2 ^ (n * 8)) ≡ little_endian n v
+le_mod zero v = refl
+le_mod (suc n) v =
+    let wide : suc n * 8 ≡ n * 8 + 8 = omega in
+    let low : v % 2 ^ (suc n * 8) % 256 ≡ v % 256 = mod-mod-pow v 8 (suc n * 8) omega in
+    let high : v % 2 ^ (suc n * 8) / 256 ≡ v / 256 % 2 ^ (n * 8) =
+      ap (λ (k : ℕ). v % 2 ^ k / 256) wide ∙ field_of v (n * 8) 8 in
+    ap₂ (λ (x : ℕ) (rest : List ℕ). x ∷ rest) low (ap (little_endian n) high ∙ le_mod n (v / 256))
+
+pub le_same : (n a b : ℕ) → a % 2 ^ (n * 8) ≡ b % 2 ^ (n * 8) → little_endian n a ≡ little_endian n b
+le_same n a b e = sym (le_mod n a) ∙ ap (little_endian n) e ∙ le_mod n b
+
+pub le_low : (n a b : ℕ) → little_endian n a ≡ little_endian n b → a % 2 ^ (n * 8) ≡ b % 2 ^ (n * 8)
+le_low n a b e =
+    sym (from_lsb-lsb (n * 8) a)
+    ∙ ap from_lsb (sym (bits-little_endian n a) ∙ ap bits e ∙ bits-little_endian n b)
+    ∙ from_lsb-lsb (n * 8) b
+
+-- ---- the lowest bit that is set
+
+pub tz_le : {w n t : ℕ} → TrailingZeros w n t → t ≤ w
+tz_le {w} {n} {t} tz = elim (cases_eq n 0) [
+  | inl z ↦ omega (tz.of_zero z)
+  | inr nz ↦ let pos : 0 < n = omega in omega ((tz.below_one pos).0)
+]
+
+pub tz_pos : {w n t : ℕ} → TrailingZeros w n t → t < w → 0 < n
+tz_pos {w} {n} {t} tz short = elim (cases_eq n 0) [
+  | inl z ↦ omega (tz.of_zero z)
+  | inr nz ↦ omega
+]
+
+pub tz_low : {w n t : ℕ} → TrailingZeros w n t → (i : ℕ) → i < t → test_bit n i ≡ false
+tz_low {w} {n} {t} tz i h =
+    let cleared : test_bit (n % 2 ^ t) i ≡ false =
+      ap (λ (x : ℕ). test_bit x i) tz.zeros ∙ zero-test_bit i in
+    grind_qf (test_bit-mod-two-pow t n i, cleared, lt-ltb i t h)
+
+pub tz_set : {w n t : ℕ} → TrailingZeros w n t → t < w → test_bit n t ≡ true
+tz_set {w} {n} {t} tz short =
+    test_bit_def n t ∙ ap (λ (x : ℕ). eqb x 1) (tz.below_one (tz_pos tz short)).1
+
+-- ---- two words
+
+-- two words agree below the lowest bit at which they differ
+low_same : (a b t k : ℕ) → bit_xor a b % 2 ^ t ≡ 0 → k ≤ t → a % 2 ^ k ≡ b % 2 ^ k
+low_same a b t k z le =
+    sym (mod-mod-pow a k t le)
+    ∙ ap (λ (x : ℕ). x % 2 ^ k)
+        ((bit_xor-eq-zero_iff (a % 2 ^ t) (b % 2 ^ t)).0 (sym (bit_xor-mod-two-pow t a b) ∙ z))
+    ∙ mod-mod-pow b k t le
+
+-- and differ below any bit above one at which they differ
+differ_below : (a b t k : ℕ) → t < k → test_bit (bit_xor a b) t ≡ true → a % 2 ^ k ≢ b % 2 ^ k
+differ_below a b t k short set e =
+    let low : bit_xor a b % 2 ^ k ≡ 0 =
+      bit_xor-mod-two-pow k a b ∙ ap (λ (x : ℕ). bit_xor x (b % 2 ^ k)) e ∙ bit_xor_self (b % 2 ^ k) in
+    let cleared : test_bit (bit_xor a b % 2 ^ k) t ≡ false =
+      ap (λ (x : ℕ). test_bit x t) low ∙ zero-test_bit t in
+    grind_qf (test_bit-mod-two-pow k (bit_xor a b) t, cleared, set, lt-ltb t k short)
+
+mod _ {a b t : ℕ} (tz : TrailingZeros 64 (bit_xor a b) t) where
+  pub word_differ : a ≢ b → t / 8 < 8
+  word_differ ne = elim (cases_eq (bit_xor a b) 0) [
+    | inl z ↦ absurd (ne ((bit_xor-eq-zero_iff a b).0 z))
+    | inr nz ↦ let pos : 0 < bit_xor a b = omega in omega ((tz.below_one pos).0)
+  ]
+
+  pub word_same : a ≡ b → t / 8 ≡ 8
+  word_same e = omega (tz.of_zero ((bit_xor-eq-zero_iff a b).1 e))
+
+  pub word_equal : take (t / 8) (little_endian 8 a) ≡ take (t / 8) (little_endian 8 b)
+  word_equal =
+      let fits : t / 8 ≤ 8 = omega (tz_le tz) in
+      take-little_endian (t / 8) 8 a fits
+      ∙ le_same (t / 8) a b (low_same a b t (t / 8 * 8) tz.zeros omega)
+      ∙ sym (take-little_endian (t / 8) 8 b fits)
+
+  pub word_longest :
+      t / 8 < 8 → take (t / 8 + 1) (little_endian 8 a) ≢ take (t / 8 + 1) (little_endian 8 b)
+  word_longest short same =
+      let fits : t / 8 + 1 ≤ 8 = omega in
+      let inside : t < 64 = omega in
+      let bytes : little_endian (t / 8 + 1) a ≡ little_endian (t / 8 + 1) b =
+        sym (take-little_endian (t / 8 + 1) 8 a fits) ∙ same ∙ take-little_endian (t / 8 + 1) 8 b fits in
+      differ_below a b t ((t / 8 + 1) * 8) omega (tz_set tz inside) (le_low (t / 8 + 1) a b bytes)
+
+-- ---- two runs of bytes
+
+-- a mask that has a bit set at each lane that differs
+differing : (x y : List ℕ) (i : ℕ)
+    → i < length x
+    → i < length y
+    → test_bit (bitmask (map not (zip_with eqb x y))) i ≡ not (eqb (get_or x i 0) (get_or y i 0))
+differing x y i hx hy =
+    test_bit-bitmask (map not (zip_with eqb x y)) i
+    ∙ get_or-map (zip_with eqb x y) true i not
+    ∙ ap not (get_or-zip_with eqb x y i 0 0 true hx hy)
+
+-- the lowest bit that is set in such a mask is the first lane that differs
+first_difference : (w n t : ℕ) (xs ys : List ℕ)
+    → TrailingZeros w n t
+    → w ≤ length xs
+    → w ≤ length ys
+    → ((i : ℕ) → i < w → test_bit n i ≡ not (eqb (get_or xs i 0) (get_or ys i 0)))
+    → (take t xs ≡ take t ys) × (t < w → take (t + 1) xs ≢ take (t + 1) ys)
+first_difference w n t xs ys tz hx hy lanes =
+    let few : t ≤ w = tz_le tz in
+    let same : (i : ℕ) → i < t → get_or xs i 0 ≡ get_or ys i 0 = λ i h.
+      let inside : i < w = omega in
+      eqb-true _ _ (grind_qf (lanes i inside, tz_low tz i h)) in
+    (ext_get_or 0 (take t xs) (take t ys) (length-take-le t xs omega ∙ sym (length-take-le t ys omega))
+        λ i h.
+          let below : i < t = omega (length-take-le t xs omega) in
+          get_or-take t xs i 0 below ∙ same i below ∙ sym (get_or-take t ys i 0 below),
+      λ short e.
+        let at_t : get_or xs t 0 ≡ get_or ys t 0 =
+          sym (get_or-take (t + 1) xs t 0 omega)
+          ∙ ap (λ (l : List ℕ). get_or l t 0) e
+          ∙ get_or-take (t + 1) ys t 0 omega in
+        grind_qf (lanes t short, tz_set tz short, eq-eqb _ _ at_t))
+
+lane_of : (w i at : ℕ) (x s : List ℕ)
+    → x ≡ take w (take w (drop at s))
+    → i < w
+    → get_or x i 0 ≡ get_or (drop at s) i 0
+lane_of w i at x s e h =
+    ap (λ (l : List ℕ). get_or l i 0) e
+    ∙ get_or-take w (take w (drop at s)) i 0 h
+    ∙ get_or-take w (drop at s) i 0 h
+
+-- `w` lanes loaded at `a` and at `b`, and the lowest bit of the mask of those that differ
+pub matched : (w n t : ℕ) (s : List ℕ) (a b : ℕ) (x y : List ℕ)
+    → TrailingZeros w n t
+    → n ≡ bitmask (map not (zip_with eqb x y))
+    → x ≡ take w (take w (drop a s))
+    → y ≡ take w (take w (drop b s))
+    → length x ≡ w
+    → length y ≡ w
+    → a + w ≤ length s
+    → b + w ≤ length s
+    → (take t (drop a s) ≡ take t (drop b s)) × (t < w → take (t + 1) (drop a s) ≢ take (t + 1) (drop b s))
+matched w n t s a b x y tz mask ex ey lx ly ha hb =
+    first_difference w n t (drop a s) (drop b s) tz (omega (length-drop a s)) (omega (length-drop b s))
+      λ i h.
+        let in_x : i < length x = omega in
+        let in_y : i < length y = omega in
+        ap (λ (m : ℕ). test_bit m i) mask
+        ∙ differing x y i in_x in_y
+        ∙ ap₂ (λ (p q : ℕ). not (eqb p q)) (lane_of w i a x s ex h) (lane_of w i b y s ey h)
+
+-- ---- runs that agree
+
+-- the first `n + k` agree when the first `n` do, and the `k` after them
+pub glue : (s : List ℕ) (a b n k : ℕ)
+    → take n (drop a s) ≡ take n (drop b s)
+    → take k (drop (a + n) s) ≡ take k (drop (b + n) s)
+    → take (n + k) (drop a s) ≡ take (n + k) (drop b s)
+glue s a b n k p q =
+    take-add n k (drop a s)
+    ∙ ap₂ (λ (x y : List ℕ). x ++ y) p (rw (drop-drop n a s, drop-drop n b s) q)
+    ∙ sym (take-add n k (drop b s))
+
+-- and the `k` after the first `n` agree when the first `n + k` do
+pub part : (s : List ℕ) (a b n k : ℕ)
+    → take (n + k) (drop a s) ≡ take (n + k) (drop b s)
+    → take k (drop (a + n) s) ≡ take k (drop (b + n) s)
+part s a b n k e =
+    rw (drop-drop n a s, drop-drop n b s) at
+      (sym (drop-take n k (drop a s)) ∙ ap (drop n) e ∙ drop-take n k (drop b s))
+
+-- so a first difference `k` after the first `n` is one after the start
+pub differs_later : (s : List ℕ) (a b n k : ℕ)
+    → take (k + 1) (drop (a + n) s) ≢ take (k + 1) (drop (b + n) s)
+    → take (n + k + 1) (drop a s) ≢ take (n + k + 1) (drop b s)
+differs_later s a b n k ne same =
+    let e : n + k + 1 ≡ n + (k + 1) = omega in
+    ne (part s a b n (k + 1) (rw e at same))
+
+-- runs that agree agree on each prefix
+pub prefix : (s : List ℕ) (a b m n : ℕ)
+    → m ≤ n
+    → take n (drop a s) ≡ take n (drop b s)
+    → take m (drop a s) ≡ take m (drop b s)
+prefix s a b m n h e = sym (take-take m n (drop a s) h) ∙ ap (take m) e ∙ take-take m n (drop b s) h
+
+-- A block of `w` from `from`, which is at most `len` and within `w` of it, agrees at least up to `len`
+-- where the first `len` agree.
+pub reaches : (s : List ℕ) (a b len from more w : ℕ)
+    → from ≤ len
+    → len ≤ from + w
+    → take len (drop a s) ≡ take len (drop b s)
+    → (more < w → take (more + 1) (drop (a + from) s) ≢ take (more + 1) (drop (b + from) s))
+    → len ≤ from + more
+reaches s a b len from more w low high e longest =
+    let sum : from + (len - from) ≡ len = omega in
+    let known : take (len - from) (drop (a + from) s) ≡ take (len - from) (drop (b + from) s) =
+      part s a b from (len - from) (rw sum e) in
+    elim (cases_lt more (len - from)) [
+      | inl short ↦
+          let within : more < w = omega in
+          let room : more + 1 ≤ len - from = omega in
+          absurd (longest within (prefix s (a + from) (b + from) (more + 1) (len - from) room known))
+      | inr enough ↦ omega
+    ]
+
+-- one byte at a time
+pub one_more : (s : List ℕ) (a b n : ℕ)
+    → a + n < length s
+    → b + n < length s
+    → get_or s (a + n) 0 ≡ get_or s (b + n) 0
+    → take 1 (drop (a + n) s) ≡ take 1 (drop (b + n) s)
+one_more s a b n ha hb e =
+    ap (take 1) (drop-eq-get_or-cons s (a + n) 0 ha)
+    ∙ ap (λ (x : ℕ). x ∷ []) e
+    ∙ sym (ap (take 1) (drop-eq-get_or-cons s (b + n) 0 hb))
+
+pub last_byte : (s : List ℕ) (a b n : ℕ)
+    → take (n + 1) (drop a s) ≡ take (n + 1) (drop b s)
+    → get_or s (a + n) 0 ≡ get_or s (b + n) 0
+last_byte s a b n e =
+    sym (get_or-drop a s n 0)
+    ∙ sym (get_or-take (n + 1) (drop a s) n 0 omega)
+    ∙ ap (λ (l : List ℕ). get_or l n 0) e
+    ∙ get_or-take (n + 1) (drop b s) n 0 omega
+    ∙ get_or-drop b s n 0

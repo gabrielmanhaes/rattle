@@ -1,0 +1,34 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
+from Rattle.dedup.crate.given use dedup-given, dedup_sorted-given
+from Rattle.dedup.specs use firsts, firsts_after, has, runs, runs_after
+from native.List use drop, length, take
+from std.Bool use false
+from std.Path use ◌≡◌
+
+-- The items before `kept` are the distinct values of the items before `i`, and the items from `i` on are untouched.
+abbrev pub dedup {𝓁} : dedup-given {𝓁, _}
+dedup = record {
+  loop-i = λ now.
+      (now.n ≡ length now.items.old)
+      × (now.kept ≤ now.i)
+      × (now.i ≤ now.n)
+      × (firsts now.args.items.old ≡ firsts_after (take now.kept now.items.old) (drop now.i now.items.old));
+  loop-i-measure = λ now. now.n - now.i;
+  loop-j = λ now. (now.j ≤ now.kept) × (has now.x (take now.j now.items.old) ≡ false);
+  loop-j-measure = λ now. now.kept - now.j;
+}
+
+-- The items before `kept` are one item per run of the items before `i`, and the items from `i` on are untouched.
+abbrev pub dedup_sorted {𝓁} : dedup_sorted-given {𝓁, _}
+dedup_sorted = record {
+  loop-i = λ now.
+      (now.n ≡ length now.items.old)
+      × (1 ≤ now.kept)
+      × (now.kept ≤ now.i)
+      × (now.i ≤ now.n)
+      × (runs now.args.items.old ≡ runs_after (take now.kept now.items.old) (drop now.i now.items.old));
+  loop-i-measure = λ now. now.n - now.i;
+}

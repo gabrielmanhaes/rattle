@@ -1,0 +1,17 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from native.List use get_elem?, get_elem?-eq-none, length
+from std.List use List, [], ◌∷◌
+from std.Option use none-ne-some, some
+from std.Path use ◌≡◌
+
+-- A position that holds an item is inside the list.
+pub within : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → i < length l
+within [] _ x at = absurd (none-ne-some x at)
+within (_ ∷ _) zero _ _ = grind
+within (_ ∷ rest) (suc i) x at = grind only (within rest i x at)
+
+pub ruleset default_tactic = (auto, within, get_elem?-eq-none)

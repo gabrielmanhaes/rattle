@@ -1,0 +1,18 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: //build/adequacy_corpus/a/a06_overconstrained/crate:subject
+
+index_of(items: &[u32], key: u32) -> Option<usize>  (src/lib.rt:8)
+    requires sorted { specs.IsSorted items.now }
+    requires nonempty { 1 ≤ length items.now }
+    ensures (i : ℕ) → result ≡ Some i → specs.FirstAt items.now key i
+    ensures result ≡ None → ¬ specs.Has items.now key
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 30 of 40 inputs tried: those that the requires was proved to admit
+  Other verified implementations: none of the 124 tried proved
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 55

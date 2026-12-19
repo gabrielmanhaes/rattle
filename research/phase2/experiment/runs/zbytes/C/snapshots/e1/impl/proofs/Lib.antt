@@ -1,0 +1,5 @@
+mod Lemmas
+-- The goals of each function
+pub mod Loads
+pub mod Matches
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic

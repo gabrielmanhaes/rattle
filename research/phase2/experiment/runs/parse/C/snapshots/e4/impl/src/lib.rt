@@ -1,0 +1,85 @@
+//! Reading unsigned decimal numbers from the fields of a text protocol.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// The number that `text` spells in ASCII decimal digits, or `None` if it isn't one.
+/// Spaces (byte 32 only) before and after the digits are ignored: `b"  42 "` gives `Some(42)`.
+/// Spaces between digits are not: `b"4 2"` gives `None`.
+/// A `text` that is empty or only spaces is not a number: it gives `None`.
+/// Numbers of up to ten digits (leading zeros included) are always read. A number written with more than
+/// ten digits, such as `00000000000000000042`, may be read or may give `None`, but is never misread.
+/// A number above `u32::MAX` (4294967295) gives `None`.
+pub fn parse_u32(text: &[u8]) -> Option<u32>
+    ensures reads {
+        0 < length (specs.trimmed text.now) → length (specs.trimmed text.now) ≤ 10
+          → specs.AreDigits (specs.trimmed text.now)
+          → specs.value (specs.trimmed text.now) < 4294967296
+          → result ≡ Some (specs.value (specs.trimmed text.now))
+    }
+    ensures rejects { ¬ specs.AreDigits (specs.trimmed text.now) → result ≡ None }
+    ensures rejects_empty { length (specs.trimmed text.now) ≡ 0 → result ≡ None }
+    ensures rejects_too_big {
+        specs.AreDigits (specs.trimmed text.now) → 4294967296 ≤ specs.value (specs.trimmed text.now)
+          → result ≡ None
+    }
+    ensures long_never_misread {
+        10 < length (specs.trimmed text.now) → specs.AreDigits (specs.trimmed text.now)
+          → (result ≡ None) ⊎ (result ≡ Some (specs.value (specs.trimmed text.now)))
+    }
+{
+    let len = text.len();
+    let mut start: usize = 0;
+    while start < len && text[start] == 32 {
+        start += 1;
+    }
+    let mut end: usize = len;
+    while start < end && text[end - 1] == 32 {
+        end -= 1;
+    }
+    prove! { specs.trimmed text.now ≡ drop start (take end text.now) };
+    if start == end || end - start > 10 {
+        return None;
+    }
+    let mut value: u64 = 0;
+    let mut at: usize = start;
+    while at < end {
+        let byte = text[at];
+        if byte < 48 || byte > 57 {
+            return None;
+        }
+        value = value * 10 + (byte - 48) as u64;
+        at += 1;
+    }
+    if value > 4294967295 {
+        return None;
+    }
+    Some(value as u32)
+}
+
+/// The number that the ASCII digits at the start of `text` spell. `used[0]` gets how many there are.
+pub fn parse_prefix(text: &[u8], used: &mut [usize]) -> Option<u32>
+    requires { length used.old ≡ 1 }
+    ensures reads {
+        specs.StartsWithDigit text.now → specs.lead_value text.now < 4294967296
+          → (result ≡ Some (specs.lead_value text.now)) × (used.new ≡ [ specs.lead_count text.now ])
+    }
+    ensures rejects { ¬ specs.StartsWithDigit text.now → result ≡ None }
+{
+    let mut count: usize = 0;
+    let mut value: u32 = 0;
+    while count < text.len() && text[count] >= 48 && text[count] <= 57 {
+        let digit = (text[count] - 48) as u32;
+        if value > (4294967295 - digit) / 10 {
+            return None;
+        }
+        value = value * 10 + digit;
+        count += 1;
+    }
+    if count == 0 {
+        return None;
+    }
+    used[0] = count;
+    Some(value)
+}

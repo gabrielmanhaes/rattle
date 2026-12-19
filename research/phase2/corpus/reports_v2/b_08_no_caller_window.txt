@@ -1,0 +1,16 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: //build/adequacy_corpus/b/08_no_caller_window/crate:subject
+
+offset_in_window(x: u32, lo: u32) -> u32  (src/lib.rt:9)
+    requires lower { lo < x }
+    requires upper { x < lo + 1 }
+    ensures result + lo ≡ x
+  NO CALLER: no input meets the requires (proved)
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 0 of 25 inputs tried: those that the requires was proved to admit
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 22

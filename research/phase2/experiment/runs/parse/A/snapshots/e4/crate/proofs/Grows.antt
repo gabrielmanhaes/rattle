@@ -1,0 +1,28 @@
+-- Reading more digits never makes a number smaller.
+mod Grows where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from Rattle.parse.specs use lead_value_after, scale
+from Rattle.core.specs.Text.Char use is_ascii_digit
+from std.Bool use Bool, cond, true, false
+from std.List use List, [], ◌∷◌
+
+either_way : (earlier later : ℕ) (digit : Bool) → earlier ≤ later → earlier ≤ cond digit later earlier
+either_way _ _ true grows = grows
+either_way _ _ false _ = omega
+
+pub lead_grows : (earlier : ℕ) (text : List ℕ) → earlier ≤ lead_value_after earlier text
+lead_grows _ [] = omega
+lead_grows earlier (byte ∷ rest) =
+    either_way earlier (lead_value_after (earlier * 10 + (byte - 48)) rest) (is_ascii_digit byte)
+      (omega only (lead_grows (earlier * 10 + (byte - 48)) rest))
+
+-- A power of ten grows with its exponent.
+scale_le : (k n : ℕ) → k ≤ n → scale k ≤ scale n
+scale_le zero zero _ = omega
+scale_le zero (suc n) _ = omega only (scale_le zero n omega)
+scale_le (suc _) zero h = grind only h
+scale_le (suc k) (suc n) h = omega only (scale_le k n (omega h))
+
+pub scale_within : (k : ℕ) → k ≤ 10 → scale k ≤ 10000000000
+scale_within k h = omega only (scale_le k 10 h)

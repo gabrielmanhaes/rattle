@@ -1,0 +1,34 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.freemap.crate.given use first_fit_in-given, set_cells-given
+from Rattle.freemap.specs use AllAre, NoFitBetween, SameOutside
+from native.List use length
+from std.Bool use true
+from std.Path use ◌≡◌
+
+-- The cells from `start` up to `i` are free, so the run that starts at `start` is shorter than `size`. No block
+-- starts from `from` up to `start`.
+abbrev pub first_fit_in {𝓁} : first_fit_in-given {𝓁, _}
+first_fit_in = record {
+  cells = λ now.
+      (now.from ≤ now.start)
+      × (now.start ≤ now.i)
+      × (now.i < now.start + now.size)
+      × AllAre now.free.now now.start (now.i - now.start) true
+      × NoFitBetween now.free.now now.size now.from now.start;
+  cells-measure = λ now. now.len - now.i;
+}
+
+-- The cells from `at` up to `i` are set, and those outside the block are as they were.
+abbrev pub set_cells {𝓁} : set_cells-given {𝓁, _}
+set_cells = record {
+  cells = λ now.
+      (now.at ≤ now.i)
+      × (now.i ≤ now.end)
+      × (now.end ≡ now.at + now.size)
+      × AllAre now.free.old now.at (now.i - now.at) now.value
+      × SameOutside now.args.free.old now.free.old now.at now.size;
+  cells-measure = λ now. now.end - now.i;
+}

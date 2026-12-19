@@ -1,0 +1,47 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+pub mod States
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.merge.crate.given use gallop-given, intersect-given, is_sorted-given, merge-given
+from Rattle.merge.crate.invariants.States use Meeting, Merging, SortedBelow
+from native.List use get_or
+from std.Path use ◌≡◌
+
+abbrev pub is_sorted {𝓁} : is_sorted-given {𝓁, _}
+is_sorted = record {
+  scan = λ now. (1 ≤ now.i) × SortedBelow now.xs.now now.i;
+  scan-measure = λ now. now.n - now.i;
+}
+
+abbrev pub merge {𝓁} : merge-given {𝓁, _}
+merge = record {
+  both = λ now. Merging now.a.now now.b.now now.out.old now.i now.j now.k;
+  both-measure = λ now. now.n - now.k;
+  rest_a = λ now.
+      Merging now.a.now now.b.now now.out.old now.i now.j now.k
+      × (now.k < now.n → now.i < now.na → now.j ≡ now.nb);
+  rest_a-measure = λ now. now.n - now.k;
+  rest_b = λ now.
+      Merging now.a.now now.b.now now.out.old now.i now.j now.k × (now.k < now.n → now.i ≡ now.na);
+  rest_b-measure = λ now. now.n - now.k;
+}
+
+abbrev pub intersect {𝓁} : intersect-given {𝓁, _}
+intersect = record {
+  walk = λ now. Meeting now.a.now now.b.now now.out.old now.i now.j now.k;
+  walk-measure = λ now. (now.na - now.i) + (now.nb - now.j);
+}
+
+abbrev pub gallop {𝓁} : gallop-given {𝓁, _}
+gallop = record {
+  ahead = λ now.
+      (now.lo ≤ now.base) × (now.base < now.n) × (get_or now.xs.now now.base 0 < now.target) × (1 ≤ now.step);
+  ahead-measure = λ now. now.n - now.base;
+  narrow = λ now.
+      (now.lo ≤ now.base) × (now.base < now.hi) × (now.hi ≤ now.n)
+      × (get_or now.xs.now now.base 0 < now.target)
+      × (now.hi < now.n → now.target ≤ get_or now.xs.now now.hi 0);
+  narrow-measure = λ now. now.hi - now.base;
+}

@@ -1,0 +1,10 @@
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "stock",
+)
+
+rattle_test(
+    name = "stock_test",
+    crate = ":stock",
+)

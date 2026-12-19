@@ -1,0 +1,36 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+tools/follows/lib.sh: line 385: 2145096 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+tools/follows/lib.sh: line 385: 2146396 Illegal instruction        timeout 10 "bazel-bin/$1/cases" "$id" >> "$2" 2>> "$2.err"
+adequacy: writing other implementations of each contract
+adequacy: //build/adequacy_corpus/a/a05_partial_impossible/crate:subject
+
+double(x: u8) -> u8  (src/lib.rt:7)
+    ensures result ≡ 2 * x
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 4 of 5 inputs tried: those that the requires was proved to admit
+  Other verified implementations: none of the 12 tried proved
+  Observed: this implementation panics at (255)
+  Panics and ending: nothing rules out a panic or never returning (partial)
+  Verified implementations that fail where this one doesn't:
+    at (0): another verified implementation panics
+    at (0): another verified implementation never returns
+    at (1): another verified implementation panics
+    at (1): another verified implementation never returns
+
+predecessor(x: u8) -> u8  (src/lib.rt:19)
+    ensures result + 1 ≡ x
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 4 of 5 inputs tried: those that the requires was proved to admit
+  Other verified implementations: none of the 10 tried proved
+  Observed: this implementation panics at (0)
+  Panics and ending: nothing rules out a panic or never returning (partial)
+  Verified implementations that fail where this one doesn't:
+    at (1): another verified implementation panics
+    at (1): another verified implementation never returns
+    at (2): another verified implementation panics
+    at (2): another verified implementation never returns
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 105

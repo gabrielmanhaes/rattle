@@ -1,0 +1,74 @@
+//! Reading unsigned decimal numbers from the fields of a text protocol.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// The number that `text` spells in ASCII decimal digits, with any spaces before and after it,
+/// or `None` if it isn't one. A number written with more than ten digits may be refused.
+pub fn parse_u32(text: &[u8]) -> Option<u32>
+    ensures reads {
+        specs.IsField text.now → length (specs.digits text.now) ≤ 10 → specs.field_value text.now < 4294967296
+          → result ≡ Some (specs.field_value text.now)
+    }
+    ensures rejects { ¬ specs.IsField text.now → result ≡ None }
+    ensures exact { (n : ℕ) → result ≡ Some n → specs.IsField text.now × (n ≡ specs.field_value text.now) }
+{
+    // 0 before the number, 1 in it, 2 after it.
+    let mut phase: u8 = 0;
+    let mut value: u32 = 0;
+    for &byte in text {
+        if byte >= b'0' && byte <= b'9' {
+            if phase == 2 {
+                return None;
+            }
+            phase = 1;
+            let digit = (byte - b'0') as u32;
+            if value > 429_496_729 || (value == 429_496_729 && digit > 5) {
+                return None;
+            }
+            value = value * 10 + digit;
+        } else if byte == b' ' {
+            if phase == 1 {
+                phase = 2;
+            }
+        } else {
+            return None;
+        }
+    }
+    if phase == 0 {
+        None
+    } else {
+        Some(value)
+    }
+}
+
+/// The number that the ASCII digits at the start of `text` spell. `used[0]` gets how many there are.
+pub fn parse_prefix(text: &[u8], used: &mut [usize]) -> Option<u32>
+    requires { length used.old ≡ 1 }
+    ensures reads {
+        specs.StartsWithDigit text.now → specs.lead_value text.now < 4294967296
+          → (result ≡ Some (specs.lead_value text.now)) × (used.new ≡ [ specs.lead_count text.now ])
+    }
+    ensures rejects { ¬ specs.StartsWithDigit text.now → result ≡ None }
+    ensures exact {
+        (n : ℕ) → result ≡ Some n
+          → specs.StartsWithDigit text.now × (n ≡ specs.lead_value text.now) × (used.new ≡ [ specs.lead_count text.now ])
+    }
+{
+    let mut value: u32 = 0;
+    let mut count: usize = 0;
+    while count < text.len() && text[count] >= b'0' && text[count] <= b'9' {
+        let digit = (text[count] - b'0') as u32;
+        if value > 429_496_729 || (value == 429_496_729 && digit > 5) {
+            return None;
+        }
+        value = value * 10 + digit;
+        count += 1;
+    }
+    used[0] = count;
+    if count == 0 {
+        None
+    } else {
+        Some(value)
+    }
+}

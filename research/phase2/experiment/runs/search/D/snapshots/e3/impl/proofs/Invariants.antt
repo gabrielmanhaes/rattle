@@ -1,0 +1,36 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.search.crate.given use count-given, find_in-given, find_sorted-given
+from Rattle.search.specs use NoneBetween, occurrences
+from RattleGenerated.Prelude use Some
+from native.List use get_elem?, length
+from std.Path use ◌≡◌
+
+-- `at` moves up from `start`, past positions that don't hold `key`.
+abbrev pub find_in {𝓁} : find_in-given {𝓁, _}
+find_in = record {
+  scan = λ now.
+      (now.args.start ≤ now.at) × NoneBetween now.args.items.now now.args.key now.args.start now.at;
+  scan-measure = λ now. now.stop - now.at;
+}
+
+-- Every item before `low` is below `key`, and the item at `high`, if any, is at least `key`.
+abbrev pub find_sorted {𝓁} : find_sorted-given {𝓁, _}
+find_sorted = record {
+  halve = λ now.
+      (now.low ≤ now.high)
+      × (now.high ≤ length now.args.items.now)
+      × ((j x : ℕ) → j < now.low → get_elem? now.args.items.now j ≡ Some x → x < now.args.key)
+      × ((x : ℕ) → get_elem? now.args.items.now now.high ≡ Some x → now.args.key ≤ x);
+  halve-measure = λ now. now.high - now.low;
+}
+
+-- `total` counts the matches among the items that the loop has passed.
+abbrev pub count {𝓁} : count-given {𝓁, _}
+count = record {
+  loop-x = λ now.
+      (now.total + occurrences now.args.key now.x-iterator ≡ occurrences now.args.key now.args.items.now)
+      × (now.total + length now.x-iterator ≤ length now.args.items.now);
+}

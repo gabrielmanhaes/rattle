@@ -1,0 +1,307 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Prefix
+
+from Prim.Native.Nat use bit_xor, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.bytes.crate.proofs.Prefix use
+    Agree, Upto, agree-join, agree-next, capped, clear-bit, clear-le, differ, differ-next, found-after, found-over,
+    found-upto, got, lanes-found, le-eq, le-mod, loaded, stopped, vector, words-found, xor-low, xor-low-back,
+    zeros-few
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.format.specs.Bytes use little_endian
+from Rattle.lemmas.specs.Base use inl, inr, split
+from Rattle.lemmas.specs.LittleEndian use take-little_endian
+from native.Bits use bit_xor-eq-zero_iff
+from native.List use drop, take
+from std.Logic use ◌⊎◌
+from std.Path use ap₂, subst, sym, ◌∙◌, ◌≡◌
+use Rattle.bytes.crate.needs as needs
+
+pub ruleset default_tactic = (auto)
+
+-- ---- loads
+
+pub load16-returns {𝓁} : needs.load16-returns-goal {𝓁}
+load16-returns known =
+    loaded 2 known.from_le_bytes.result (drop known.args.at known.args.s.now) known.unwrap.result.now
+      known.from_le_bytes.range known.from_le_bytes.ensures.value.1
+      (got known.as_array.ensures.value known.unwrap.ensures.value ∙ known.part.ensures.value)
+
+pub load32-returns {𝓁} : needs.load32-returns-goal {𝓁}
+load32-returns known =
+    loaded 4 known.from_le_bytes.result (drop known.args.at known.args.s.now) known.unwrap.result.now
+      known.from_le_bytes.range known.from_le_bytes.ensures.value.1
+      (got known.as_array.ensures.value known.unwrap.ensures.value ∙ known.part.ensures.value)
+
+pub load64-returns {𝓁} : needs.load64-returns-goal {𝓁}
+load64-returns known =
+    loaded 8 known.from_le_bytes.result (drop known.args.at known.args.s.now) known.unwrap.result.now
+      known.from_le_bytes.range known.from_le_bytes.ensures.value.1
+      (got known.as_array.ensures.value known.unwrap.ensures.value ∙ known.part.ensures.value)
+
+-- ---- equal_bytes
+
+pub equal_bytes-returns-clause-differ {𝓁} : needs.equal_bytes-returns-clause-differ-goal {𝓁}
+equal_bytes-returns-clause-differ known ne =
+    let t = known.trailing_zeros.ensures.value in
+    let x = bit_xor known.args.a known.args.b in
+    let pos : 0 < x =
+      split x 0 (λ z. absurd (ne ((bit_xor-eq-zero_iff known.args.a known.args.b).0 omega))) (λ p. p) in
+    omega (t.below_one pos)
+
+pub equal_bytes-returns-clause-same {𝓁} : needs.equal_bytes-returns-clause-same-goal {𝓁}
+equal_bytes-returns-clause-same known e =
+    let t = known.trailing_zeros.ensures.value in
+    omega (t.of_zero ((bit_xor-eq-zero_iff known.args.a known.args.b).1 e))
+
+pub equal_bytes-returns-clause-equal {𝓁} : needs.equal_bytes-returns-clause-equal-goal {𝓁}
+equal_bytes-returns-clause-equal known =
+    let t = known.trailing_zeros.ensures.value in
+    let a = known.args.a in
+    let b = known.args.b in
+    let n = known.trailing_zeros.result in
+    let r = n / 8 in
+    let few : n ≤ 64 = zeros-few t in
+    take-little_endian r 8 a omega
+    ∙ le-eq r a b (xor-low (r * 8) a b (clear-le (bit_xor a b) (r * 8) n omega t.zeros))
+    ∙ sym (take-little_endian r 8 b omega)
+
+pub equal_bytes-returns-clause-longest {𝓁} : needs.equal_bytes-returns-clause-longest-goal {𝓁}
+equal_bytes-returns-clause-longest known short same =
+    let t = known.trailing_zeros.ensures.value in
+    let a = known.args.a in
+    let b = known.args.b in
+    let n = known.trailing_zeros.result in
+    let x = bit_xor a b in
+    let r = n / 8 in
+    let pos : 0 < x = split x 0 (λ z. absurd (omega (t.of_zero omega))) (λ p. p) in
+    let bytes : little_endian (r + 1) a ≡ little_endian (r + 1) b =
+      sym (take-little_endian (r + 1) 8 a omega) ∙ same ∙ take-little_endian (r + 1) 8 b omega in
+    clear-bit x n ((r + 1) * 8) omega (xor-low-back ((r + 1) * 8) a b (le-mod (r + 1) a b bytes))
+      (t.below_one pos).1
+
+-- ---- vectors: a lane that differs is the first byte that does
+
+pub match16-returns-clause-equal {𝓁} : needs.match16-returns-clause-equal-goal {𝓁}
+match16-returns-clause-equal known =
+    let lanes = known.simd_ne-differ.ensures.value
+      ∙ ap₂ differ (vector 16 known.from_slice.ensures.value known.part.ensures.value)
+          (vector 16 known.from_slice-2.ensures.value known.part-2.ensures.value) in
+    (lanes-found known.args.s.now known.args.a known.args.b 16 known.requires.a known.requires.b _ _ _ lanes
+      known.first_set.ensures.first known.first_set.ensures.fits known.unwrap_or.ensures.chooses).1
+
+pub match16-returns-clause-longest {𝓁} : needs.match16-returns-clause-longest-goal {𝓁}
+match16-returns-clause-longest known =
+    let lanes = known.simd_ne-differ.ensures.value
+      ∙ ap₂ differ (vector 16 known.from_slice.ensures.value known.part.ensures.value)
+          (vector 16 known.from_slice-2.ensures.value known.part-2.ensures.value) in
+    (lanes-found known.args.s.now known.args.a known.args.b 16 known.requires.a known.requires.b _ _ _ lanes
+      known.first_set.ensures.first known.first_set.ensures.fits known.unwrap_or.ensures.chooses).2
+
+pub match32-returns-clause-equal {𝓁} : needs.match32-returns-clause-equal-goal {𝓁}
+match32-returns-clause-equal known =
+    let lanes = known.simd_ne-differ.ensures.value
+      ∙ ap₂ differ (vector 32 known.from_slice.ensures.value known.part.ensures.value)
+          (vector 32 known.from_slice-2.ensures.value known.part-2.ensures.value) in
+    (lanes-found known.args.s.now known.args.a known.args.b 32 known.requires.a known.requires.b _ _ _ lanes
+      known.first_set.ensures.first known.first_set.ensures.fits known.unwrap_or.ensures.chooses).1
+
+pub match32-returns-clause-longest {𝓁} : needs.match32-returns-clause-longest-goal {𝓁}
+match32-returns-clause-longest known =
+    let lanes = known.simd_ne-differ.ensures.value
+      ∙ ap₂ differ (vector 32 known.from_slice.ensures.value known.part.ensures.value)
+          (vector 32 known.from_slice-2.ensures.value known.part-2.ensures.value) in
+    (lanes-found known.args.s.now known.args.a known.args.b 32 known.requires.a known.requires.b _ _ _ lanes
+      known.first_set.ensures.first known.first_set.ensures.fits known.unwrap_or.ensures.chooses).2
+
+pub match64-returns-clause-equal {𝓁} : needs.match64-returns-clause-equal-goal {𝓁}
+match64-returns-clause-equal known =
+    let lanes = known.simd_ne-differ.ensures.value
+      ∙ ap₂ differ (vector 64 known.from_slice.ensures.value known.part.ensures.value)
+          (vector 64 known.from_slice-2.ensures.value known.part-2.ensures.value) in
+    (lanes-found known.args.s.now known.args.a known.args.b 64 known.requires.a known.requires.b _ _ _ lanes
+      known.first_set.ensures.first known.first_set.ensures.fits known.unwrap_or.ensures.chooses).1
+
+pub match64-returns-clause-longest {𝓁} : needs.match64-returns-clause-longest-goal {𝓁}
+match64-returns-clause-longest known =
+    let lanes = known.simd_ne-differ.ensures.value
+      ∙ ap₂ differ (vector 64 known.from_slice.ensures.value known.part.ensures.value)
+          (vector 64 known.from_slice-2.ensures.value known.part-2.ensures.value) in
+    (lanes-found known.args.s.now known.args.a known.args.b 64 known.requires.a known.requires.b _ _ _ lanes
+      known.first_set.ensures.first known.first_set.ensures.fits known.unwrap_or.ensures.chooses).2
+
+-- ---- match_about
+
+pub match_about-blocks-init {𝓁} : needs.match_about-blocks-init-goal {𝓁}
+match_about-blocks-init known =
+    let e = known.equal_bytes-len.ensures in
+    let first = words-found known.args.s.now known.args.a known.args.b known.load64.result
+      known.load64-2.result known.equal_bytes-len.result known.load64.ensures.value
+      known.load64-2.ensures.value e.few e.equal e.longest in
+    (omega, omega, first.1)
+
+pub match_about-blocks-preserved {𝓁} : needs.match_about-blocks-preserved-goal {𝓁}
+match_about-blocks-preserved known =
+    let s = known.args.s.now in
+    let a = known.args.a in
+    let b = known.args.b in
+    (omega, omega,
+      subst (Agree s a b) (sym known.len.is)
+        (agree-join s a b known.blocks.len known.match32-more.result known.blocks.invariant.2
+          known.match32-more.ensures.equal))
+
+-- What `len` matched before the cap, by way of either branch.
+pub match_about-prove {𝓁} : needs.match_about-prove-goal {𝓁}
+match_about-prove known =
+    let s = known.args.s.now in
+    let a = known.args.a in
+    let b = known.args.b in
+    let most = known.args.most in
+    let len = known.after-if-len-eq8.len in
+    let upto : Upto s a b most len = elim known.after-if-len-eq8.branch [
+      | inl way ↦
+          let m = way.match32-more.ensures in
+          let stop : way.match32-more.result < 32 ⊎ most ≤ way.len.result =
+            elim way.after-if-more-lt32-then-most-gt8.branch [
+              | inl x ↦ inl x.if-more-lt32.is
+              | inr x ↦ inr x.if-len-most.is
+            ] in
+          found-upto s a b (way.blocks.len + 32) (way.blocks.len + way.match32-more.result) most len
+            (found-after s a b way.blocks.len 32 way.match32-more.result way.blocks.invariant.2
+              (m.few, m.equal, m.longest))
+            (λ short. omega) (way.len-is ∙ way.len.is)
+      | inr way ↦
+          let e = known.equal_bytes-len.ensures in
+          found-upto s a b 8 known.equal_bytes-len.result most len
+            (words-found s a b known.load64.result known.load64-2.result known.equal_bytes-len.result
+              known.load64.ensures.value known.load64-2.ensures.value e.few e.equal e.longest)
+            (λ short. elim way.not-then-len-eq8.branch [ inl x ↦ omega | inr x ↦ absurd omega ])
+            way.len-is
+    ] in
+    upto
+
+pub match_about-returns-clause-equal {𝓁} : needs.match_about-returns-clause-equal-goal {𝓁}
+match_about-returns-clause-equal known =
+    (capped known.args.s.now known.args.a known.args.b known.args.most known.after-if-len-eq8.len
+      known.min.result known.prove known.min.ensures.value).1
+
+pub match_about-returns-clause-longest {𝓁} : needs.match_about-returns-clause-longest-goal {𝓁}
+match_about-returns-clause-longest known =
+    (capped known.args.s.now known.args.a known.args.b known.args.most known.after-if-len-eq8.len
+      known.min.result known.prove known.min.ensures.value).2
+
+-- ---- extend_match
+
+pub extend_match-blocks-preserved {𝓁} : needs.extend_match-blocks-preserved-goal {𝓁}
+extend_match-blocks-preserved known =
+    let s = known.args.s.now in
+    let a = known.args.a in
+    let b = known.args.b in
+    (omega, omega,
+      subst (Agree s a b) (sym known.len.is)
+        (agree-join s a b known.blocks.len known.match32-more.result known.blocks.invariant.2
+          known.match32-more.ensures.equal))
+
+pub extend_match-returns-then-more-lt32-clause-equal {𝓁} :
+    needs.extend_match-returns-then-more-lt32-clause-equal-goal {𝓁}
+extend_match-returns-then-more-lt32-clause-equal known =
+    let m = known.match32-more.ensures in
+    (stopped known.args.s.now known.args.a known.args.b known.blocks.len 32 known.match32-more.result
+      known.len.result known.args.most known.blocks.invariant.2 (m.few, m.equal, m.longest)
+      known.if-more-lt32.is known.len.is).0
+
+pub extend_match-returns-then-more-lt32-clause-longest {𝓁} :
+    needs.extend_match-returns-then-more-lt32-clause-longest-goal {𝓁}
+extend_match-returns-then-more-lt32-clause-longest known =
+    let m = known.match32-more.ensures in
+    (stopped known.args.s.now known.args.a known.args.b known.blocks.len 32 known.match32-more.result
+      known.len.result known.args.most known.blocks.invariant.2 (m.few, m.equal, m.longest)
+      known.if-more-lt32.is known.len.is).1
+
+pub extend_match-returns-then-most-ge32-clause-within {𝓁} :
+    needs.extend_match-returns-then-most-ge32-clause-within-goal {𝓁}
+extend_match-returns-then-most-ge32-clause-within known =
+    let m = known.match32.ensures in
+    let over = found-over known.args.s.now known.args.a known.args.b known.blocks.len known.start.result 32
+      known.match32.result omega omega known.blocks.invariant.2 (m.few, m.equal, m.longest) in
+    (omega, omega)
+
+pub extend_match-returns-then-most-ge32-clause-equal {𝓁} :
+    needs.extend_match-returns-then-most-ge32-clause-equal-goal {𝓁}
+extend_match-returns-then-most-ge32-clause-equal known =
+    let m = known.match32.ensures in
+    (found-over known.args.s.now known.args.a known.args.b known.blocks.len known.start.result 32
+      known.match32.result omega omega known.blocks.invariant.2 (m.few, m.equal, m.longest)).1.1
+
+pub extend_match-returns-then-most-ge32-clause-longest {𝓁} :
+    needs.extend_match-returns-then-most-ge32-clause-longest-goal {𝓁}
+extend_match-returns-then-most-ge32-clause-longest known short =
+    let m = known.match32.ensures in
+    (found-over known.args.s.now known.args.a known.args.b known.blocks.len known.start.result 32
+      known.match32.result omega omega known.blocks.invariant.2 (m.few, m.equal, m.longest)).1.2 omega
+
+pub extend_match-words-preserved {𝓁} : needs.extend_match-words-preserved-goal {𝓁}
+extend_match-words-preserved known =
+    let s = known.args.s.now in
+    let a = known.args.a in
+    let b = known.args.b in
+    (omega, omega,
+      subst (Agree s a b) (sym known.len.is)
+        (agree-join s a b known.words.len known.match8-more.result known.words.invariant.2
+          known.match8-more.ensures.equal))
+
+pub extend_match-returns-then-more-lt8-clause-equal {𝓁} :
+    needs.extend_match-returns-then-more-lt8-clause-equal-goal {𝓁}
+extend_match-returns-then-more-lt8-clause-equal known =
+    let m = known.match8-more.ensures in
+    (stopped known.args.s.now known.args.a known.args.b known.words.len 8 known.match8-more.result
+      known.len.result known.args.most known.words.invariant.2 (m.few, m.equal, m.longest)
+      known.if-more-lt8.is known.len.is).0
+
+pub extend_match-returns-then-more-lt8-clause-longest {𝓁} :
+    needs.extend_match-returns-then-more-lt8-clause-longest-goal {𝓁}
+extend_match-returns-then-more-lt8-clause-longest known =
+    let m = known.match8-more.ensures in
+    (stopped known.args.s.now known.args.a known.args.b known.words.len 8 known.match8-more.result
+      known.len.result known.args.most known.words.invariant.2 (m.few, m.equal, m.longest)
+      known.if-more-lt8.is known.len.is).1
+
+pub extend_match-returns-then-most-ge8-clause-within {𝓁} :
+    needs.extend_match-returns-then-most-ge8-clause-within-goal {𝓁}
+extend_match-returns-then-most-ge8-clause-within known =
+    let m = known.match8.ensures in
+    let over = found-over known.args.s.now known.args.a known.args.b known.words.len known.start.result 8
+      known.match8.result omega omega known.words.invariant.2 (m.few, m.equal, m.longest) in
+    (omega, omega)
+
+pub extend_match-returns-then-most-ge8-clause-equal {𝓁} :
+    needs.extend_match-returns-then-most-ge8-clause-equal-goal {𝓁}
+extend_match-returns-then-most-ge8-clause-equal known =
+    let m = known.match8.ensures in
+    (found-over known.args.s.now known.args.a known.args.b known.words.len known.start.result 8
+      known.match8.result omega omega known.words.invariant.2 (m.few, m.equal, m.longest)).1.1
+
+pub extend_match-returns-then-most-ge8-clause-longest {𝓁} :
+    needs.extend_match-returns-then-most-ge8-clause-longest-goal {𝓁}
+extend_match-returns-then-most-ge8-clause-longest known short =
+    let m = known.match8.ensures in
+    (found-over known.args.s.now known.args.a known.args.b known.words.len known.start.result 8
+      known.match8.result omega omega known.words.invariant.2 (m.few, m.equal, m.longest)).1.2 omega
+
+pub extend_match-bytes-preserved {𝓁} : needs.extend_match-bytes-preserved-goal {𝓁}
+extend_match-bytes-preserved known =
+    let s = known.args.s.now in
+    let a = known.args.a in
+    let b = known.args.b in
+    (omega, omega,
+      subst (Agree s a b) (sym known.len.is)
+        (agree-next s a b known.bytes.len known.element-s.value known.element-s-2.value
+          known.bytes.invariant.2 known.element-s.is known.element-s-2.is known.if-s-s.is))
+
+pub extend_match-returns-clause-longest {𝓁} : needs.extend_match-returns-clause-longest-goal {𝓁}
+extend_match-returns-clause-longest known short = elim known.not-then-len-most.branch [
+  | inl way ↦ absurd omega
+  | inr way ↦
+      differ-next known.args.s.now known.args.a known.args.b known.bytes.len way.element-s.value
+        way.element-s-2.value way.element-s.is way.element-s-2.is way.if-s-s.is
+]

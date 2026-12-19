@@ -1,0 +1,51 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.select.crate.given use best_fit-given, count_at_most-given, kth_smallest-given, max_index-given
+from Rattle.select.specs use at_most, below
+from RattleGenerated.Prelude use None, Some
+from native.List use get_or, length
+from std.Path use ◌≡◌
+
+-- `best` holds a largest of the items before `index`.
+abbrev pub max_index {𝓁} : max_index-given {𝓁, _}
+max_index = record {
+  loop-index = λ now.
+      (now.best < now.index)
+      × (now.index ≤ length now.items.now)
+      × ((j : ℕ) → j < now.index → get_or now.items.now j 0 ≤ get_or now.items.now now.best 0);
+  loop-index-measure = λ now. length now.items - now.index;
+}
+
+-- `found` holds the best fit among the items before `index`, if any of them fits.
+abbrev pub best_fit {𝓁} : best_fit-given {𝓁, _}
+best_fit = record {
+  loop-index = λ now.
+      (now.index ≤ length now.items.now)
+      × (now.found ≡ None → (j : ℕ) → j < now.index → get_or now.items.now j 0 ≤ now.limit → ⊥)
+      × ((b : ℕ) → now.found ≡ Some b
+          → (b < now.index)
+            × (get_or now.items.now b 0 ≤ now.limit)
+            × ((j : ℕ) → j < now.index → get_or now.items.now j 0 ≤ now.limit
+                → get_or now.items.now j 0 ≤ get_or now.items.now b 0));
+  loop-index-measure = λ now. length now.items - now.index;
+}
+
+-- The answer is between `low` and `high`: no more than `target` items are below `low`, and more are at most `high`.
+abbrev pub kth_smallest {𝓁} : kth_smallest-given {𝓁, _}
+kth_smallest = record {
+  loop-low = λ now.
+      (now.low ≤ now.high)
+      × (below now.low now.items.now ≤ now.target)
+      × (now.target < at_most now.high now.items.now);
+  loop-low-measure = λ now. now.high - now.low;
+}
+
+-- `count` counts those of the items already passed that are at most `value`.
+abbrev pub count_at_most {𝓁} : count_at_most-given {𝓁, _}
+count_at_most = record {
+  loop-x = λ now.
+      (now.count + at_most now.value now.x-iterator ≡ at_most now.value now.items.now)
+      × (now.count + length now.x-iterator ≤ length now.items.now);
+}

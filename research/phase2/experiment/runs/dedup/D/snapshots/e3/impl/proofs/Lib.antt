@@ -1,0 +1,86 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+mod Lists
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.dedup.crate.needs use
+    dedup-loop-i-preserved-goal, dedup-returns-clause-distinct-goal,
+    dedup-returns-clause-no_placeholder-goal, dedup_sorted-loop-i-preserved-goal
+from Rattle.dedup.crate.proofs.Lists use
+    dedup_result, ends_at, ends_none, no_zero, runs_keep, runs_write, srt_of, zeros_done, zeros_keep,
+    zeros_write
+from std.Logic use inl, inr
+from std.Path use ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub dedup_sorted-loop-i-preserved {𝓁} : dedup_sorted-loop-i-preserved-goal {𝓁}
+dedup_sorted-loop-i-preserved known =
+    let inv = known.loop-i.invariant in
+    let l = known.loop-i.items in
+    let k = known.loop-i.kept in
+    let i = known.loop-i.i in
+    let x = known.element-items.value in
+    let z = known.element-items-2.value in
+    let l₂ = known.if-x-items.items in
+    let k₂ = known.if-x-items.kept in
+    let i₂ = known.i.result in
+    elim known.if-x-items.branch [
+      inl way ↦
+        (runs_write l l₂ known.args.items.old k k₂ i i₂ x inv.0 inv.2 (omega) known.element-items.is
+            (rw (ends_at l k x z (omega) known.element-items-2.is) (grind_qf))
+            way.items-is (way.kept-is ∙ way.kept.is) known.i.is,
+          omega, omega, omega)
+    | inr way ↦
+        (runs_keep l l₂ known.args.items.old k k₂ i i₂ x inv.0 known.element-items.is
+            (rw (ends_at l k x z (omega) known.element-items-2.is) (grind_qf))
+            way.items-is way.kept-is known.i.is,
+          omega, omega, omega)
+    ]
+
+pub dedup-loop-i-preserved {𝓁} : dedup-loop-i-preserved-goal {𝓁}
+dedup-loop-i-preserved known =
+    let inv = known.loop-i.invariant in
+    let s = known.borrow-sort_unstable.new in
+    let l = known.loop-i.items in
+    let k = known.loop-i.kept in
+    let i = known.loop-i.i in
+    let x = known.element-items.value in
+    let l₂ = known.after-if-x-ne0.items in
+    let k₂ = known.after-if-x-ne0.kept in
+    let i₂ = known.i.result in
+    elim known.after-if-x-ne0.branch [
+      inl way ↦
+        (zeros_write l l₂ s k k₂ i i₂ x inv.0 inv.1 (omega) known.element-items.is way.if-x-ne0.is
+            (elim way.after-if-kept-eq0.branch [
+              inl w ↦ ends_none l k x w.if-kept-eq0.is
+            | inr w ↦
+                rw (ends_at l k x w.element-items-2.value w.if-kept-eq0.is w.element-items-2.is) (grind_qf)
+            ])
+            way.items-is (way.kept-is ∙ way.kept.is) known.i.is,
+          omega, omega)
+    | inr way ↦
+        (zeros_keep l l₂ s k k₂ i i₂ x inv.0 known.element-items.is
+            (elim way.not-then-x-ne0.branch [
+              inl w ↦ grind_qf
+            | inr w ↦
+                rw (ends_at l k x w.element-items-2.value w.if-kept-eq0.is w.element-items-2.is) (grind_qf)
+            ])
+            way.items-is way.kept-is known.i.is,
+          omega, omega)
+    ]
+
+pub dedup-returns-clause-distinct {𝓁} : dedup-returns-clause-distinct-goal {𝓁}
+dedup-returns-clause-distinct known =
+    let s = known.borrow-sort_unstable.new in
+    let out = zeros_done known.loop-i.items s known.loop-i.kept known.loop-i.i (omega) known.loop-i.invariant.0 in
+    rw (known.end-items, out)
+      (dedup_result known.args.items.old s known.sort_unstable.ensures.permutes
+        (srt_of s (λ a b u v lt eu ev. let h = known.sort_unstable.ensures.sorts a b u v lt eu ev in grind_qf)))
+
+pub dedup-returns-clause-no_placeholder {𝓁} : dedup-returns-clause-no_placeholder-goal {𝓁}
+dedup-returns-clause-no_placeholder known =
+    let s = known.borrow-sort_unstable.new in
+    let out = zeros_done known.loop-i.items s known.loop-i.kept known.loop-i.i (omega) known.loop-i.invariant.0 in
+    rw (known.end-items, out) (no_zero s)

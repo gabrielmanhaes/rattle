@@ -1,0 +1,87 @@
+-- What a scan over a list's positions shows once it has passed them all, and how the counts of `specs` relate.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.select.specs use AllAtMost, IsBestFitAt, IsKthOrLargest, IsMaxAt, NoneFits, at_most, below
+from native.List use get_elem?, length
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+-- A position that holds an item is within the list.
+pub in_range : (l : List ℕ) (i y : ℕ) → get_elem? l i ≡ some y → i < length l
+in_range [] i y at = absurd cc
+in_range (x ∷ rest) zero y at = omega
+in_range (x ∷ rest) (suc i) y at = omega (in_range rest i y at)
+
+pub below_le_length : (v : ℕ) (l : List ℕ) → below v l ≤ length l
+below_le_length v [] = omega
+below_le_length v (x ∷ rest) = grind (below_le_length v rest)
+
+-- Nothing is below 0.
+pub below_zero : (l : List ℕ) → below 0 l ≡ 0
+below_zero [] = refl
+below_zero (x ∷ rest) = grind (below_zero rest)
+
+-- An item is not below itself, so fewer than all items are below it.
+pub below_an_item : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → below x l < length l
+below_an_item [] i x at = absurd cc
+below_an_item (y ∷ rest) zero x at = grind (below_le_length x rest)
+below_an_item (y ∷ rest) (suc i) x at = grind (below_an_item rest i x at)
+
+-- If every item is at most `v`, all of them are counted.
+pub all_at_most : (v : ℕ) (l : List ℕ) → AllAtMost l v → at_most v l ≡ length l
+all_at_most v [] all = refl
+all_at_most v (x ∷ rest) all =
+    grind (all_at_most v rest (λ i y at. all (suc i) y at), all 0 x refl)
+
+-- The items below `v + 1` are those at most `v`.
+pub below_succ : (v : ℕ) (l : List ℕ) → below (v + 1) l ≡ at_most v l
+below_succ v [] = refl
+below_succ v (x ∷ rest) = grind (below_succ v rest)
+
+-- A scan of every position that kept the first largest item.
+pub max_found : (items : List ℕ) (best top index : ℕ)
+    → length items ≤ index
+    → get_elem? items best ≡ some top
+    → ((i y : ℕ) → i < index → get_elem? items i ≡ some y → y ≤ top)
+    → ((i y : ℕ) → i < best → get_elem? items i ≡ some y → y < top)
+    → IsMaxAt items best
+max_found items best top index ends at_best most first =
+    (in_range items best top at_best,
+      λ x is.
+        let same : top ≡ x = grind_qf in
+        (λ i y at. omega (most i y (omega (in_range items i y at, ends)) at, same),
+          λ i y before at. omega (first i y before at, same)))
+
+-- A scan of every position that kept the first largest item that fits.
+pub best_found : (items : List ℕ) (limit best top index : ℕ)
+    → length items ≤ index
+    → get_elem? items best ≡ some top
+    → top ≤ limit
+    → ((i y : ℕ) → i < index → get_elem? items i ≡ some y → y ≤ limit → y ≤ top)
+    → ((i y : ℕ) → i < best → get_elem? items i ≡ some y → y ≤ limit → y < top)
+    → IsBestFitAt items limit best
+best_found items limit best top index ends at_best fits most first =
+    (in_range items best top at_best,
+      λ x is.
+        let same : top ≡ x = grind_qf in
+        (omega (fits, same),
+          λ i y at fits_y. omega (most i y (omega (in_range items i y at, ends)) at fits_y, same),
+          λ i y before at fits_y. omega (first i y before at fits_y, same)))
+
+-- A scan of every position that found nothing that fits.
+pub none_found : (items : List ℕ) (limit index : ℕ)
+    → length items ≤ index
+    → ((i y : ℕ) → i < index → get_elem? items i ≡ some y → y ≤ limit → ⊥)
+    → NoneFits items limit
+none_found items limit index ends none_yet i x at fits =
+    none_yet i x (omega (in_range items i x at, ends)) at fits
+
+-- A largest item is what `kth_smallest` gives past the end.
+pub largest_item : (items : List ℕ) (k at x : ℕ)
+    → length items ≤ k
+    → IsMaxAt items at
+    → get_elem? items at ≡ some x
+    → IsKthOrLargest items k x
+largest_item items k at x past max at_x =
+    (λ within. absurd (omega (within, past)), λ _. (below_an_item items at x at_x, (max.1 x at_x).0))

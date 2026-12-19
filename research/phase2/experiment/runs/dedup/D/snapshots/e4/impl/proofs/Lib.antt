@@ -1,0 +1,86 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Lists
+
+from Prim.Native.Nat use ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.dedup.crate.needs use
+    dedup-returns-clause-distinct-goal, dedup-returns-clause-no_placeholder-goal,
+    dedup-returns-clause-rearranged-goal, dedup_sorted-returns-clause-distinct-goal,
+    dedup_sorted-returns-then-is_empty-clause-rearranged-goal, gather-loop-index-init-goal,
+    gather-loop-index-preserved-goal, gather-returns-clause-gathered-goal
+from Rattle.dedup.crate.proofs.Lists use
+    gathering_done, gathering_init, gathering_keep, gathering_skip, runs_whole, sorted_kept
+from native.List use length, take
+from std.List use Perm
+use std.List.Perm
+from std.Logic use inl, inr
+from std.Path use ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- `gather`
+
+pub gather-loop-index-init {𝓁} : gather-loop-index-init-goal {𝓁}
+gather-loop-index-init known =
+    gathering_init known.args.items.old known.args.start known.args.first known.requires
+
+pub gather-loop-index-preserved {𝓁} : gather-loop-index-preserved-goal {𝓁}
+gather-loop-index-preserved known =
+    let it = known.loop-index in
+    let below : it.index < length known.args.items.old = omega only (known.loop-index-test.is, known.len-len.ensures.value) in
+    elim known.if-item-last.branch [
+      | inl way ↦
+          let swapped = way.swap.ensures.value in
+          rw (way.items-is, way.kept-is, way.last-is, way.kept.is, known.index.is)
+            (gathering_keep known.args.items.old known.args.start known.args.first it.items way.borrow-swap.new
+              it.kept it.last it.index known.element-items.value swapped.0 swapped.1 it.invariant below
+              known.element-items.is way.if-item-last.is swapped.2 swapped.3 swapped.4)
+      | inr way ↦
+          rw (way.items-is, way.kept-is, way.last-is, known.index.is)
+            (gathering_skip known.args.items.old known.args.start known.args.first it.items it.kept it.last
+              it.index known.element-items.value it.invariant below known.element-items.is way.if-item-last.is)
+    ]
+
+pub gather-returns-clause-gathered {𝓁} : gather-returns-clause-gathered-goal {𝓁}
+gather-returns-clause-gathered known =
+    let it = known.loop-index in
+    let over : length known.args.items.old ≤ it.index =
+        omega only (known.loop-index-test.is, known.len-len.ensures.value) in
+    rw known.end-items
+      (gathering_done known.args.items.old known.args.start known.args.first it.items it.kept it.last it.index
+        it.invariant over)
+
+-- ---- `dedup_sorted`
+
+pub dedup_sorted-returns-then-is_empty-clause-rearranged {𝓁} :
+    dedup_sorted-returns-then-is_empty-clause-rearranged-goal {𝓁}
+dedup_sorted-returns-then-is_empty-clause-rearranged known =
+    rw known.end-items (Perm.refl known.args.items.old)
+
+pub dedup_sorted-returns-clause-distinct {𝓁} : dedup_sorted-returns-clause-distinct-goal {𝓁}
+dedup_sorted-returns-clause-distinct known =
+    rw known.end-items
+      (known.gather.ensures.gathered ∙ runs_whole known.args.items.old known.element-items.value known.element-items.is)
+
+-- ---- `dedup`
+
+pub dedup-returns-clause-distinct {𝓁} : dedup-returns-clause-distinct-goal {𝓁}
+dedup-returns-clause-distinct known =
+    rw known.end-items
+      (sorted_kept known.args.items.old known.borrow-sort_unstable.new
+        (take known.gather.result known.borrow-gather.new) known.sort_unstable.ensures.permutes
+        known.sort_unstable.ensures.sorts known.gather.ensures.gathered).0
+
+pub dedup-returns-clause-no_placeholder {𝓁} : dedup-returns-clause-no_placeholder-goal {𝓁}
+dedup-returns-clause-no_placeholder known =
+    rw known.end-items
+      (sorted_kept known.args.items.old known.borrow-sort_unstable.new
+        (take known.gather.result known.borrow-gather.new) known.sort_unstable.ensures.permutes
+        known.sort_unstable.ensures.sorts known.gather.ensures.gathered).1
+
+pub dedup-returns-clause-rearranged {𝓁} : dedup-returns-clause-rearranged-goal {𝓁}
+dedup-returns-clause-rearranged known =
+    rw known.end-items
+      (Perm.trans known.gather.ensures.rearranged (Perm.symm known.sort_unstable.ensures.permutes))

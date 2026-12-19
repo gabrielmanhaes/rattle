@@ -1,0 +1,76 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+mod Lists
+
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.select.crate.needs as needs
+from Lists use
+    all_at_most, below_succ, below_zero, best_found, largest_item, max_found, none_found
+from std.Logic use inl, inr
+from std.Path use ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+pub max_index-returns-clause-largest {𝓁} : needs.max_index-returns-clause-largest-goal {𝓁}
+max_index-returns-clause-largest known at is =
+    let (_, _, at_best, most, first) = known.scan.invariant in
+    let same : known.scan.best ≡ at = grind_qf in
+    rw (← same)
+      (max_found known.args.items.now known.scan.best known.scan.top known.scan.index
+        (omega (known.scan-test.is, known.len-2.ensures.value)) at_best most first)
+
+pub best_fit-returns-clause-none_fit {𝓁} : needs.best_fit-returns-clause-none_fit-goal {𝓁}
+best_fit-returns-clause-none_fit known is =
+    let (_, none_yet, _) = known.scan.invariant in
+    elim known.if-found.branch [
+      inl way ↦ absurd (grind_qf (way.value-is, is))
+    | inr way ↦
+        none_found known.args.items.now known.args.limit known.scan.index
+          (omega (known.scan-test.is, known.len.ensures.value)) (none_yet way.if-found.is)
+    ]
+
+pub best_fit-returns-clause-best {𝓁} : needs.best_fit-returns-clause-best-goal {𝓁}
+best_fit-returns-clause-best known at is =
+    let (_, _, found_yet) = known.scan.invariant in
+    elim known.if-found.branch [
+      inl way ↦
+        let (_, at_best, fits, most, first) = found_yet way.if-found.is in
+        let same : known.scan.best ≡ at = grind_qf (way.value-is, is) in
+        rw (← same)
+          (best_found known.args.items.now known.args.limit known.scan.best known.scan.top
+            known.scan.index (omega (known.scan-test.is, known.len.ensures.value)) at_best fits most
+            first)
+    | inr way ↦ absurd (grind_qf (way.value-is, is))
+    ]
+
+pub kth_smallest-returns-then-k-len-clause-kth {𝓁} : needs.kth_smallest-returns-then-k-len-clause-kth-goal {𝓁}
+kth_smallest-returns-then-k-len-clause-kth known value is =
+    let same : known.element-items.value ≡ value = grind_qf is in
+    rw (← same)
+      (largest_item known.args.items.now known.args.k known.in-Some.field-0 known.element-items.value
+        (omega (known.if-k-len.is, known.len.ensures.value))
+        (known.max_index.ensures.largest known.in-Some.field-0 known.in-Some.is)
+        known.element-items.is)
+
+pub kth_smallest-search-init {𝓁} : needs.kth_smallest-search-init-goal {𝓁}
+kth_smallest-search-init known =
+    let top = known.element-items.value in
+    let max = known.max_index.ensures.largest known.in-Some.field-0 known.in-Some.is in
+    let all = all_at_most top known.args.items.now (max.1 top known.element-items.is).0 in
+    (omega, omega (below_zero known.args.items.now),
+      omega (all, known.if-k-len.is, known.len.ensures.value))
+
+pub kth_smallest-search-preserved {𝓁} : needs.kth_smallest-search-preserved-goal {𝓁}
+kth_smallest-search-preserved known =
+    let (_, low_ok, high_ok) = known.search.invariant in
+    elim known.if-k-count_at_most.branch [
+      inl way ↦
+        (omega (way.low-is, way.high-is, known.middle.is),
+          grind_qf (way.low-is, low_ok),
+          grind_qf (way.high-is, way.if-k-count_at_most.is, known.count_at_most.ensures.value))
+    | inr way ↦
+        (omega (way.low-is, way.high-is, way.low.is, known.middle.is, known.search-test.is),
+          grind_qf (way.low-is, way.low.is, below_succ known.middle.result known.args.items.now,
+            known.count_at_most.ensures.value, way.if-k-count_at_most.is),
+          grind_qf (way.high-is, high_ok))
+    ]

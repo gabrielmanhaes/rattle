@@ -1,0 +1,132 @@
+//! Merging sorted lists of numbers.
+//!
+//! Every list that these functions take or give is in the order that `specs/Order.antt` defines, which the
+//! whole team shares.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod tests;
+
+ghost { from native.List use take };
+
+/// Whether `xs` is in the crate's order, so that it may be passed to `merge`.
+pub fn is_sorted(xs: &[u32]) -> bool
+    ensures { (result ≡ true) ↔ specs.Sorted xs.now }
+{
+    let mut i = 1;
+    while i < xs.len() {
+        if xs[i - 1] > xs[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Merges the sorted lists `a` and `b` into the front of `out`, and returns how many items it wrote.
+/// Every item of `a` and of `b` appears in the result, as often as it appears in `a` and `b` together,
+/// and the result is sorted.
+///
+/// `out` may be of any length. If it is too short for every item, `merge` fills all of it with the
+/// front of the merged result (its smallest items, in order) and returns `out.len()`.
+pub fn merge(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { specs.Sorted a.now }
+    requires sorted_b { specs.Sorted b.now }
+    ensures count { length a.now + length b.now ≤ length out.old → result ≡ length a.now + length b.now }
+    ensures fills { length out.old ≤ length a.now + length b.now → result ≡ length out.old }
+    ensures sorted { specs.Sorted (take result out.new) }
+    ensures from_inputs { specs.FromEither out.new result a.now b.now }
+{
+    let mut i = 0;
+    let mut j = 0;
+    let mut k = 0;
+    while k < out.len() && (i < a.len() || j < b.len()) {
+        if j == b.len() || (i < a.len() && a[i] <= b[j]) {
+            out[k] = a[i];
+            i += 1;
+        } else {
+            out[k] = b[j];
+            j += 1;
+        }
+        k += 1;
+    }
+    k
+}
+
+/// Writes the items that the sorted lists `a` and `b` have in common into the front of `out`, in sorted order,
+/// and returns how many it wrote. An id that occurs several times in both lists is written as often as it
+/// occurs in the list where it occurs least.
+///
+/// `out` may be of any length. If it is too short for every common item, `intersect` fills all of it with
+/// the front of the result (its smallest items, in order) and returns `out.len()`.
+///
+/// It skips ahead in either list with `advance`, so intersecting a short list of `m` items with a long one
+/// of `n` items takes time roughly proportional to `m log n`, while lists of similar length cost one
+/// comparison per item, as in a plain walk.
+pub fn intersect(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { specs.Sorted a.now }
+    requires sorted_b { specs.Sorted b.now }
+    ensures fits { result ≤ length out.old }
+    ensures sorted { specs.Sorted (take result out.new) }
+    ensures from_inputs { specs.FromBoth out.new result a.now b.now }
+{
+    let mut i = 0;
+    let mut j = 0;
+    let mut k = 0;
+    while k < out.len() && i < a.len() && j < b.len() {
+        let x = a[i];
+        let y = b[j];
+        if x < y {
+            i = advance(a, i + 1, y);
+        } else if y < x {
+            j = advance(b, j + 1, x);
+        } else {
+            out[k] = x;
+            i += 1;
+            j += 1;
+            k += 1;
+        }
+    }
+    k
+}
+
+/// The first index at or after `from` whose item in the sorted list `xs` is at least `target`, or
+/// `xs.len()` if there is none.
+///
+/// It looks at `from`, then at steps that double in size, and then searches by halves between the last
+/// two places it looked, so it takes time logarithmic in how far it moves, and a single comparison if
+/// `xs[from]` is already at least `target`.
+fn advance(xs: &[u32], from: usize, target: u32) -> usize
+    requires sorted { specs.Sorted xs.now }
+    requires start { from ≤ length xs.now }
+    ensures after { from ≤ result }
+    ensures within { result ≤ length xs.now }
+    ensures skipped { specs.AllBelow xs.now from result target }
+    ensures reached { specs.ReachedAt xs.now result target }
+{
+    // Gallop: everything in `from..lo` is below `target`, and `hi` is the next place to look.
+    let mut lo = from;
+    let mut hi = from;
+    let mut step = 1;
+    while hi < xs.len() && xs[hi] < target {
+        lo = hi + 1;
+        if step < xs.len() - hi {
+            hi += step;
+            step *= 2;
+        } else {
+            hi = xs.len();
+        }
+    }
+    // Search by halves: everything in `from..lo` is below `target`, and so is nothing from `hi` on.
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if xs[mid] < target {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}

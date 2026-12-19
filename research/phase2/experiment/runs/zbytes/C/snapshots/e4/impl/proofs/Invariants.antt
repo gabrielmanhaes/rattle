@@ -1,0 +1,37 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
+from Rattle.bytes.crate.given use extend_match-given, match_about-given
+from native.List use drop, take
+from std.Path use ◌≡◌
+
+-- The bytes so far match, and each turn of a block comes nearer to `most`.
+abbrev pub match_about {𝓁} : match_about-given {𝓁, _}
+match_about = record {
+  loop-len = λ now. take now.len (drop now.a now.s.now) ≡ take now.len (drop now.b now.s.now);
+  loop-len-measure = λ now. now.most - now.len;
+}
+
+-- Each loop only extends the match, and never past `most`.
+abbrev pub extend_match {𝓁} : extend_match-given {𝓁, _}
+extend_match = record {
+  loop-most = λ now.
+    (now.args.len ≤ now.len)
+    × (now.len ≤ now.most)
+    × (take now.len (drop now.a now.s.now) ≡ take now.len (drop now.b now.s.now));
+  loop-most-measure = λ now. now.most - now.len;
+  loop-most-2 = λ now.
+    (now.args.len ≤ now.len)
+    × (now.len ≤ now.most)
+    × (take now.len (drop now.a now.s.now) ≡ take now.len (drop now.b now.s.now));
+  loop-most-2-measure = λ now. now.most - now.len;
+  loop-len = λ now.
+    (now.args.len ≤ now.len)
+    × (now.len ≤ now.most)
+    × (take now.len (drop now.a now.s.now) ≡ take now.len (drop now.b now.s.now));
+  loop-len-measure = λ now. now.most - now.len;
+}

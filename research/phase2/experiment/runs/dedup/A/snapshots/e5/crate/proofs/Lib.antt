@@ -1,0 +1,284 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Steps
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, has_some, swap_moves, take_next
+use Rattle.dedup.crate.needs as needs
+from Rattle.dedup.crate.proofs.Steps use
+    after_last, firsts_keep, firsts_skip, has_at, has_none_between, has_not_after, runs_keep, runs_skip,
+    at_most_beyond, at_most_grows, same_value, summary_beyond, summary_grows
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.dedup.specs use AtLeast, AtMost, Summarizes, ends_with, firsts_after, has
+from native.Bool use eqb-eq-false_iff, eqb-eq-true_iff
+from native.List use
+    drop, drop_of_length-le, get_elem?, get_elem?-eq-get_or, get_or-replicate, length, length-replicate, length-set,
+    replicate, set, take
+from std.Bool use false, true
+from std.Logic use inl, inr
+from std.Option use some
+from std.List use List, Permᴰ, []
+use std.List.Permᴰ
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto, at_bound)
+
+pub dedup-loop-i-init {𝓁} : needs.dedup-loop-i-init-goal {𝓁}
+dedup-loop-i-init known =
+    let zero : ℕ = 0 in
+    let bounds : List ℕ = replicate 4097 zero in
+    let long : length bounds ≡ 4097 = length-replicate 4097 zero in
+    let first : get_elem? bounds 0 ≡ some 0 =
+      get_elem?-eq-get_or bounds zero (omega only long) ∙ ap some (get_or-replicate zero zero 4097 omega) in
+    (omega, omega, refl,
+     (omega only long, omega, omega, omega, first, first,
+      (λ b e le found. omega only (same_value bounds b 0 (omega only le) found first)),
+      (λ b s e lt _ _. absurd (omega only lt)),
+      (λ b s e low lt _ _ _. absurd (omega only lt)),
+      (λ b e high lt _ _. absurd (omega only lt))),
+     (λ p v lt _. absurd (omega only lt)),
+     Permᴰ.refl _)
+
+pub dedup-loop-i-preserved {𝓁} : needs.dedup-loop-i-preserved-goal {𝓁}
+dedup-loop-i-preserved known =
+    let items = known.loop-i.items in
+    let kept = known.loop-i.kept in
+    let i = known.loop-i.i in
+    let top = known.loop-i.top in
+    let x = known.element-items.value in
+    let inv = known.loop-i.invariant in
+    let room : i < length items = omega only (known.loop-i-test.is, known.len-2.ensures.value) in
+    let decided = known.if-x-top in
+    elim known.if-fresh.branch [
+    | inl way ↦
+        -- `x` is kept, so it isn't among the kept items.
+        let new : (has x (take kept items) ≡ false) × (top ≤ decided.top) × (x ≤ decided.top) =
+          elim decided.branch [
+          | inl big ↦
+              (has_none_between x 0 kept items omega inv.3.3 refl
+                 (λ p v _ below at same. omega only (inv.4 p v below at, same, big.if-x-top.is)),
+               omega only (big.top-is, big.if-x-top.is), omega only big.top-is)
+          | inr small ↦ elim small.after-if-kept-gt0.branch [
+            | inl skip ↦ absurd (grind only (way.if-fresh.is, small.fresh-is, skip.fresh-is))
+            | inr look ↦
+                (grind only (look.seen.ensures.value, look.fresh.is, look.fresh-is, small.fresh-is, way.if-fresh.is),
+                 omega only small.top-is, omega only (small.top-is, small.if-x-top.is))
+            ]
+          ] in
+        let y = way.element-items-2.value in
+        let written = way.keep.ensures.written in
+        rw (way.items-is, way.bounds-is, way.lows-is, way.highs-is, way.blocks-is, way.kept-is, way.kept.is, known.i.is)
+          (omega only inv.0, omega only (room, way.borrow-keep-then-fresh-4.length, length-set items i y),
+           ap (λ l. firsts_after (take (kept + 1) l) (drop (i + 1) l)) written
+             ∙ firsts_keep items kept i x y inv.0 known.element-items.is room new.0 ∙ inv.2,
+           way.keep.ensures.summary,
+           subst (λ l. AtMost decided.top (kept + 1) l) (sym written)
+             (at_most_grows (set items i y) kept top decided.top x (at_most_beyond items kept top i y inv.4 inv.0)
+               new.1 new.2 (omega only (inv.0, room, length-set items i y))),
+           subst (λ l. Permᴰ l known.args.items.old) (sym written)
+             (Permᴰ.trans (swap_moves items i kept known.element-items.is way.element-items-2.is) inv.5))
+    | inr way ↦ elim decided.branch [
+      | inl big ↦ absurd (grind only (way.if-fresh.is, big.fresh-is))
+      | inr small ↦
+          -- `x` is among the kept items.
+          let step : firsts_after (take kept items) (drop (i + 1) items) ≡ firsts_after (take kept items) (drop i items) =
+            elim small.after-if-kept-gt0.branch [
+            | inl last ↦
+                firsts_skip items kept i x known.element-items.is
+                  (has_at x (kept - 1) kept items (last.element-items-2.is ∙ ap some last.if-items-x.is)
+                    (omega only last.if-kept-gt0.is))
+            | inr look ↦
+                firsts_skip items kept i x known.element-items.is
+                  (grind only (look.seen.ensures.value, look.fresh.is, look.fresh-is, small.fresh-is, way.if-fresh.is))
+            ] in
+          rw (way.items-is, way.bounds-is, way.lows-is, way.highs-is, way.blocks-is, way.kept-is, known.i.is, small.top-is)
+            (omega only inv.0, omega only room, step ∙ inv.2, inv.3, inv.4, inv.5)
+      ]
+    ]
+
+pub dedup-returns-clause-distinct {𝓁} : needs.dedup-returns-clause-distinct-goal {𝓁}
+dedup-returns-clause-distinct known =
+    let items = known.loop-i.items in
+    let inv = known.loop-i.invariant in
+    let gone : drop known.loop-i.i items ≡ [] = drop_of_length-le items grind_qf in
+    let same : take known.loop-i.kept known.args.items.new ≡ firsts_after [] known.args.items.old =
+      ap (take known.loop-i.kept) known.end-items
+        ∙ ap (firsts_after (take known.loop-i.kept items)) (sym gone) ∙ inv.2 in
+    ∣ subst (λ it. Permᴰ (take known.loop-i.kept known.args.items.new) it) same (Permᴰ.refl _) ∣₁
+
+pub dedup-returns-clause-rearranged {𝓁} : needs.dedup-returns-clause-rearranged-goal {𝓁}
+dedup-returns-clause-rearranged known =
+    ∣ subst (λ l. Permᴰ l known.args.items.old) (sym known.end-items) known.loop-i.invariant.5 ∣₁
+
+pub dedup-keep-requires-clause-summary {𝓁} : needs.dedup-keep-requires-clause-summary-goal {𝓁}
+dedup-keep-requires-clause-summary known =
+    summary_beyond known.loop-i.items known.loop-i.bounds known.loop-i.lows known.loop-i.highs known.loop-i.kept
+      known.loop-i.blocks known.loop-i.i known.element-items-2.value known.loop-i.invariant.3 known.loop-i.invariant.0
+
+pub dedup-keep-requires-clause-above {𝓁} : needs.dedup-keep-requires-clause-above-goal {𝓁}
+dedup-keep-requires-clause-above known =
+    let inv = known.loop-i.invariant in
+    let top = known.loop-i.top in
+    let higher = known.if-x-top.top in
+    let old : AtMost top known.loop-i.kept (set known.loop-i.items known.loop-i.i known.element-items-2.value) =
+      at_most_beyond known.loop-i.items known.loop-i.kept top known.loop-i.i known.element-items-2.value inv.4 inv.0 in
+    let raised : top ≤ higher → known.element-items.value ≤ higher
+        → AtMost higher known.loop-i.kept (set known.loop-i.items known.loop-i.i known.element-items-2.value)
+          × (known.element-items.value ≤ higher) =
+      λ up x_up. ((λ p v lt found. omega only (up, old p v lt found)), x_up) in
+    elim known.if-x-top.branch [
+    | inl big ↦ raised (omega only (big.top-is, big.if-x-top.is)) (omega only big.top-is)
+    | inr small ↦ raised (omega only small.top-is) (omega only (small.top-is, small.if-x-top.is))
+    ]
+
+pub keep-returns-clause-summary {𝓁} : needs.keep-returns-clause-summary-goal {𝓁}
+keep-returns-clause-summary known =
+    let items = known.args.items.old in
+    let bounds = known.args.bounds.old in
+    let lows = known.args.lows.old in
+    let highs = known.args.highs.old in
+    let kept = known.args.kept in
+    let blocks = known.args.blocks.old in
+    let x = known.args.x in
+    let sum = known.requires.summary in
+    let at = known.after-if-blocks-eq0 in
+    let last = at.value-field-0 in
+    let low = at.value-field-1 in
+    let grown = λ (early : last ≤ blocks) (late : blocks ≤ last + 1) (s : ℕ) (start : get_elem? bounds last ≡ some s)
+        (above : AtLeast low s kept items) (low_x : low ≤ x).
+      summary_grows items bounds lows highs kept blocks last s low known.args.top x sum
+        known.requires.above.0 known.requires.above.1 early late
+        (at_bound lows last known.element-lows.is) (at_bound highs last known.element-highs.is)
+        (at_bound bounds (last + 1) known.element-bounds.is) known.requires.room start above low_x in
+    rw (known.end-items, known.end-bounds, known.end-lows, known.end-highs, known.end-blocks) (elim at.branch [
+    | inl way ↦
+        grown (omega only way.value-field-0-is) (omega only way.value-field-0-is) kept
+          (subst (λ k. get_elem? bounds k ≡ some kept) (sym way.value-field-0-is) sum.5)
+          (λ p v after below _. absurd (omega only (after, below)))
+          (omega only way.value-field-1-is)
+    | inr way ↦
+        let s = way.element-bounds.value in
+        let full : blocks ≡ blocks - 1 + 1 = omega only way.if-blocks-eq0.is in
+        let old : AtLeast way.element-lows.value s kept items =
+          sum.8 (blocks - 1) s kept way.element-lows.value (omega only way.if-blocks-eq0.is) way.element-bounds.is
+            (subst (λ k. get_elem? bounds k ≡ some kept) full sum.5) way.element-lows.is in
+        let start : get_elem? bounds last ≡ some s =
+          subst (λ k. get_elem? bounds k ≡ some s) (sym way.value-field-0-is) way.element-bounds.is in
+        elim way.if-x-lows.branch [
+        | inl lower ↦
+            grown (omega only way.value-field-0-is) (omega only (way.value-field-0-is, way.if-blocks-eq0.is)) s start
+              (λ p v after below found.
+                omega only (way.value-field-1-is, lower.value-field-1-is, lower.if-x-lows.is, old p v after below found))
+              (omega only (way.value-field-1-is, lower.value-field-1-is))
+        | inr same ↦
+            grown (omega only way.value-field-0-is) (omega only (way.value-field-0-is, way.if-blocks-eq0.is)) s start
+              (λ p v after below found.
+                omega only (way.value-field-1-is, same.value-field-1-is, old p v after below found))
+              (omega only (way.value-field-1-is, same.value-field-1-is, same.if-x-lows.is))
+        ]
+    ])
+
+pub seen-loop-lo-preserved {𝓁} : needs.seen-loop-lo-preserved-goal {𝓁}
+seen-loop-lo-preserved known =
+    let items = known.args.items.now in
+    let x = known.args.x in
+    let sum = known.requires in
+    let inv = known.loop-lo.invariant in
+    let mid = known.mid.result in
+    let inside : mid < known.args.blocks = omega only (known.loop-lo-test.is, known.mid.is, inv.1) in
+    elim known.if-highs-x.branch [
+    | inl way ↦
+        rw (way.lo-is, way.hi-is, way.lo.is)
+          (omega only (known.loop-lo-test.is, known.mid.is), inv.1,
+           λ s found. has_none_between x 0 s items omega
+             (omega only (sum.6 (mid + 1) s (omega only inside) found, sum.3)) refl
+             (λ p v _ below at same.
+               omega only (sum.9 mid s known.element-highs.value inside found known.element-highs.is p v below at, same,
+                 way.if-highs-x.is)))
+    | inr way ↦
+        rw (way.lo-is, way.hi-is) (omega only (known.mid.is, known.loop-lo-test.is), omega only inside, inv.2)
+    ]
+
+pub seen-loop-b-preserved {𝓁} : needs.seen-loop-b-preserved-goal {𝓁}
+seen-loop-b-preserved known =
+    let items = known.args.items.now in
+    let bounds = known.args.bounds.now in
+    let x = known.args.x in
+    let b = known.loop-b.b in
+    let sum = known.requires in
+    let inv = known.loop-b.invariant in
+    let lt : b < known.args.blocks = known.loop-b-test.is in
+    rw known.b.is (omega only lt, elim known.if-lows-x.branch [
+    | inl way ↦
+        let p = way.loop-p.p in
+        let e = way.element-bounds-2.value in
+        λ s found.
+          let at_end : s ≡ p = omega only (same_value bounds (b + 1) (b + 1) refl found way.element-bounds-2.is,
+            way.loop-p.invariant.0 e way.element-bounds-2.is, way.loop-p-test.is) in
+          subst (λ n. has x (take n items) ≡ false) (sym at_end) way.loop-p.invariant.1
+    | inr way ↦
+        let start = has_some bounds b (omega only (lt, sum.0)) in
+        λ e found.
+          has_none_between x start.0 e items (sum.7 b start.0 e lt start.1 found)
+            (omega only (sum.6 (b + 1) e (omega only lt) found, sum.3)) (inv.1 start.0 start.1)
+            (λ p v after below at same.
+              omega only (sum.8 b start.0 e known.element-lows.value lt start.1 found known.element-lows.is p v after below at,
+                same, way.if-lows-x.is))
+    ])
+
+pub seen-loop-p-preserved {𝓁} : needs.seen-loop-p-preserved-goal {𝓁}
+seen-loop-p-preserved known =
+    let items = known.args.items.now in
+    let bounds = known.args.bounds.now in
+    let x = known.args.x in
+    let b = known.loop-b.b in
+    let p = known.loop-p.p in
+    rw known.p.is
+      (λ e found. omega only (same_value bounds (b + 1) (b + 1) refl found known.element-bounds-2.is, known.loop-p-test.is),
+       ap (has x) (take_next items p known.element-items.is)
+         ∙ has_not_after x known.element-items.value (take p items) known.loop-p.invariant.1 known.if-items-x.is)
+
+pub seen-returns-then-items-x {𝓁} : needs.seen-returns-then-items-x-goal {𝓁}
+seen-returns-then-items-x known =
+    let items = known.args.items.now in
+    let p = known.loop-p.p in
+    let e = known.element-bounds-2.value in
+    let e_kept : e ≤ known.args.kept =
+      known.requires.6 (known.loop-b.b + 1) e (omega only known.loop-b-test.is) known.element-bounds-2.is in
+    sym (has_at known.args.x p known.args.kept items (known.element-items.is ∙ ap some known.if-items-x.is)
+      (omega only (known.loop-p-test.is, e_kept)))
+
+pub dedup_sorted-loop-i-preserved {𝓁} : needs.dedup_sorted-loop-i-preserved-goal {𝓁}
+dedup_sorted-loop-i-preserved known =
+    let items = known.loop-i.items in
+    let kept = known.loop-i.kept in
+    let i = known.loop-i.i in
+    let x = known.element-items.value in
+    let inv = known.loop-i.invariant in
+    elim known.after-if-kept-eq0.branch [
+    | inl way ↦
+        let fresh : ends_with x (take kept items) ≡ false = elim way.after-if-kept-eq0-2.branch [
+          | inl first ↦ subst (λ n. ends_with x (take n items) ≡ false) (sym first.if-kept-eq0.is) refl
+          | inr later ↦
+              after_last items kept x later.element-items-2.value (omega only later.if-kept-eq0.is)
+                  later.element-items-2.is
+                ∙ (eqb-eq-false_iff x later.element-items-2.value).1 (λ e. later.if-items-x.is (sym e))
+        ] in
+        let y = way.element-items-2.value in
+        rw (way.items-is, way.kept-is, way.kept.is, known.i.is)
+          (omega, grind_qf, runs_keep items kept i x y inv.0 known.element-items.is grind_qf fresh ∙ inv.2,
+           Permᴰ.trans (swap_moves items i kept known.element-items.is way.element-items-2.is) inv.3)
+    | inr way ↦
+        let seen : ends_with x (take kept items) ≡ true =
+          after_last items kept x way.element-items-2.value (omega only way.if-kept-eq0.is) way.element-items-2.is
+            ∙ (eqb-eq-true_iff x way.element-items-2.value).1 (sym way.if-items-x.is) in
+        rw (way.items-is, way.kept-is, known.i.is)
+          (omega, grind_qf, runs_skip items kept i x known.element-items.is seen ∙ inv.2, inv.3)
+    ]
+
+pub dedup_sorted-loop-i-init {𝓁} : needs.dedup_sorted-loop-i-init-goal {𝓁}
+dedup_sorted-loop-i-init known = (omega, omega, refl, Permᴰ.refl _)
+
+pub dedup_sorted-returns-clause-rearranged {𝓁} : needs.dedup_sorted-returns-clause-rearranged-goal {𝓁}
+dedup_sorted-returns-clause-rearranged known =
+    ∣ subst (λ l. Permᴰ l known.args.items.old) (sym known.end-items) known.loop-i.invariant.3 ∣₁

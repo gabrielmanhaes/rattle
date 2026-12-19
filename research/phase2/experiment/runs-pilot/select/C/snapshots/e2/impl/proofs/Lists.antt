@@ -1,0 +1,39 @@
+-- What the counts of `specs/` say, item by item.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.select.specs use at_most, below
+from native.List use get_elem?, length
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+-- A list has an item only at a place within it.
+pub within : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → i < length l
+within [] i x e = absurd cc
+within (y ∷ ys) zero x e = omega
+within (y ∷ ys) (suc i) x e = omega only (within ys i x e)
+
+-- The items below `m + 1` are those at most `m`.
+pub below_suc : (m : ℕ) (l : List ℕ) → below (suc m) l ≡ at_most m l
+below_suc m [] = refl
+below_suc m (x ∷ rest) = grind_qf only (below_suc m rest)
+
+-- No item is below the least.
+pub below_least : (m : ℕ) (l : List ℕ)
+    → ((i x : ℕ) → i < length l → get_elem? l i ≡ some x → m ≤ x)
+    → below m l ≡ 0
+below_least m [] h = refl
+below_least m (x ∷ rest) h =
+    let head = h 0 x omega refl in
+    let tail = below_least m rest (λ i y inside e. h (suc i) y omega e) in
+    grind_qf only (head, tail)
+
+-- Every item is at most the greatest.
+pub at_most_greatest : (m : ℕ) (l : List ℕ)
+    → ((i x : ℕ) → i < length l → get_elem? l i ≡ some x → x ≤ m)
+    → at_most m l ≡ length l
+at_most_greatest m [] h = refl
+at_most_greatest m (x ∷ rest) h =
+    let head = h 0 x omega refl in
+    let tail = at_most_greatest m rest (λ i y inside e. h (suc i) y omega e) in
+    grind_qf only (head, tail)

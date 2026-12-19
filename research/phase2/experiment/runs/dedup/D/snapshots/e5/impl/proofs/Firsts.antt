@@ -1,0 +1,215 @@
+-- The runs of a sorted permutation of a list are its first occurrences, in another order: both
+-- lists have each value of the list once.
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
+from Rattle.core.specs.Traits.Cmp use Equal, Greater, IsSorted, Less, nat_cmp
+from Rattle.dedup.crate.proofs.Lists use ends_with-snoc
+from Rattle.dedup.specs use ends_with, firsts, firsts_after, has, runs, runs_after
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff, ltb, ltb-eq-false_iff, ltb-eq-true_iff
+from native.List use get_elem?
+from std.Bool use Bool, Bool-set, cond, false, false≢true, true, ◌||◌
+from std.List use
+    List, Mem, Memᴰ, Nodup, Nodup-append, Nodup-cons, Nodup-nil, Perm, Permᴰ, [],
+    mem-cons_of_mem, not-mem-nil, perm_ext_iff_of_Nodup, ◌++◌, ◌∷◌
+use std.List.Memᴰ
+use std.List.Permᴰ
+from std.Logic use inl, inr, ∥∥₁_elim, ◌≢◌, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Tests that answer true at some point
+
+or-false : (p : Bool) → (p || false) ≡ p
+or-false true = refl
+or-false false = refl
+
+or-assoc : (p q r : Bool) → ((p || q) || r) ≡ (p || (q || r))
+or-assoc true _ _ = refl
+or-assoc false _ _ = refl
+
+or-step : (b p q r : Bool) → p ≡ (q || r) → cond b true p ≡ (cond b true q || r)
+or-step true _ _ _ _ = refl
+or-step false _ _ _ e = e
+
+or-later : (b p : Bool) → p ≡ true → cond b true p ≡ true
+or-later true _ _ = refl
+or-later false _ e = e
+
+one-or : (b r : Bool) → (cond b true false || r) ≡ cond b true r
+one-or true _ = refl
+one-or false _ = refl
+
+cond-swap : (p q r : Bool) → cond p true (cond q true r) ≡ cond q true (cond p true r)
+cond-swap true true _ = refl
+cond-swap true false _ = refl
+cond-swap false true _ = refl
+cond-swap false false _ = refl
+
+-- ---- What `has` finds
+
+has-append : (a : ℕ) (kept rest : List ℕ) → has a (kept ++ rest) ≡ (has a kept || has a rest)
+has-append a [] rest = refl
+has-append a (y ∷ kept) rest = or-step (eqb a y) (has a (kept ++ rest)) (has a kept) (has a rest) (has-append a kept rest)
+
+has-single : (a x : ℕ) → has a [ x ] ≡ true → a ≡ x
+has-single a x found = by_bool (eqb a x) (λ same. (eqb-eq-true_iff a x).0 same)
+    λ other. absurd (false≢true (sym (ap (λ c. cond c true false) other) ∙ found))
+
+has-snoc : (y : ℕ) (kept : List ℕ) (x : ℕ) → has y (kept ++ [ x ]) ≡ true → (has y kept ≡ true) ⊎ (y ≡ x)
+has-snoc y kept x found = by_bool (has y kept) (λ old. inl old)
+    λ fresh. inr (has-single y x (ap (λ c. c || has y [ x ]) (sym fresh) ∙ sym (has-append y kept [ x ]) ∙ found))
+
+ends-has : (x : ℕ) (kept : List ℕ) → ends_with x kept ≡ true → has x kept ≡ true
+ends-has x [] ends = absurd (false≢true ends)
+ends-has x (y ∷ []) ends = ap (λ c. cond c true false) ends
+ends-has x (y ∷ z ∷ rest) ends = or-later (eqb x y) (has x (z ∷ rest)) (ends-has x (z ∷ rest) ends)
+
+has-mem : (a : ℕ) (items : List ℕ) → has a items ≡ true → Mem a items
+has-mem a [] found = absurd (false≢true found)
+has-mem a (y ∷ rest) found = by_bool (eqb a y) (λ same. ∣ Memᴰ.head ((eqb-eq-true_iff a y).0 same) ∣₁)
+    λ other. mem-cons_of_mem y (has-mem a rest (ap (λ c. cond c true (has a rest)) (sym other) ∙ found))
+
+mem-has : (a : ℕ) (items : List ℕ) → Mem a items → has a items ≡ true
+mem-has a items m = ∥∥₁_elim m (Bool-set (has a items) true) go
+  where
+    go : {l : List ℕ} → Memᴰ a l → has a l ≡ true
+    go (Memᴰ.head {x = y} {xs = rest} same) =
+        ap (λ c. cond c true (has a rest)) ((eqb-eq-true_iff a y).1 same)
+    go (Memᴰ.tail {x = y} {xs = rest} later) = or-later (eqb a y) (has a rest) (go later)
+
+has-index : (z : ℕ) (items : List ℕ) → has z items ≡ true → (j : ℕ) × (get_elem? items j ≡ some z)
+has-index z [] found = absurd (false≢true found)
+has-index z (y ∷ rest) found = by_bool (eqb z y)
+    (λ same. (zero, ap some (sym ((eqb-eq-true_iff z y).0 same))))
+    λ other.
+      let later = has-index z rest (ap (λ c. cond c true (has z rest)) (sym other) ∙ found) in
+      (suc later.0, later.1)
+
+-- A permutation has the same values.
+has-moves : (a : ℕ) {old new : List ℕ} → Permᴰ old new → has a old ≡ has a new
+has-moves a Permᴰ.nil = refl
+has-moves a (Permᴰ.cons heads tails) = λ i. cond (eqb a (heads i)) true (has-moves a tails i)
+has-moves a (Permᴰ.swap {a = p} {b = q} {l = rest} down up) =
+    cond-swap (eqb a p) (eqb a q) (has a rest)
+    ∙ (λ i. cond (eqb a (up i)) true (cond (eqb a (down i)) true (has a rest)))
+has-moves a (Permᴰ.trans first second) = has-moves a first ∙ has-moves a second
+
+-- One more item for `firsts` or `runs` keeps what was kept and adds that item, unless it is
+-- dropped for being kept already.
+has-after : (a x : ℕ) (kept : List ℕ) (b r : Bool)
+    → (b ≡ true → has x kept ≡ true)
+    → (has a (cond b kept (kept ++ [ x ])) || r) ≡ (has a kept || cond (eqb a x) true r)
+has-after a x kept true r dropped =
+    by_bool (eqb a x)
+      (λ same.
+        let kept_a : has a kept ≡ true = ap (λ z. has z kept) ((eqb-eq-true_iff a x).0 same) ∙ dropped refl in
+        ap (λ c. c || r) kept_a ∙ sym (ap (λ c. c || cond (eqb a x) true r) kept_a))
+      λ other. ap (λ c. has a kept || cond c true r) (sym other)
+has-after a x kept false r _ =
+    ap (λ c. c || r) (has-append a kept [ x ]) ∙ or-assoc (has a kept) (has a [ x ]) r
+    ∙ ap (λ c. has a kept || c) (one-or (eqb a x) r)
+
+has-firsts_after : (a : ℕ) (kept rest : List ℕ) → has a (firsts_after kept rest) ≡ (has a kept || has a rest)
+has-firsts_after a kept [] = sym (or-false (has a kept))
+has-firsts_after a kept (x ∷ rest) =
+    has-firsts_after a (cond (has x kept) kept (kept ++ [ x ])) rest
+    ∙ has-after a x kept (has x kept) (has a rest) λ e. e
+
+has-runs_after : (a : ℕ) (kept rest : List ℕ) → has a (runs_after kept rest) ≡ (has a kept || has a rest)
+has-runs_after a kept [] = sym (or-false (has a kept))
+has-runs_after a kept (x ∷ rest) =
+    has-runs_after a (cond (ends_with x kept) kept (kept ++ [ x ])) rest
+    ∙ has-after a x kept (ends_with x kept) (has a rest) (ends-has x kept)
+
+-- ---- Each value once
+
+nodup-snoc : (kept : List ℕ) (x : ℕ) → Nodup kept → has x kept ≡ false → Nodup (kept ++ [ x ])
+nodup-snoc kept x apart fresh =
+    Nodup-append.1 (apart, Nodup-cons.1 (not-mem-nil, Nodup-nil),
+      λ a in_kept in_x.
+        let same : a ≡ x = has-single a x (mem-has a [ x ] in_x) in
+        false≢true (sym fresh ∙ ap (λ z. has z kept) (sym same) ∙ mem-has a kept in_kept))
+
+nodup-firsts_after : (kept rest : List ℕ) → Nodup kept → Nodup (firsts_after kept rest)
+nodup-firsts_after kept [] apart = apart
+nodup-firsts_after kept (x ∷ rest) apart =
+    nodup-firsts_after (cond (has x kept) kept (kept ++ [ x ])) rest (go (has x kept) refl)
+  where
+    go : (b : Bool) → has x kept ≡ b → Nodup (cond b kept (kept ++ [ x ]))
+    go true _ = apart
+    go false fresh = nodup-snoc kept x apart fresh
+
+-- Each item is at most each later one.
+abbrev Rises : List ℕ → Type 0
+Rises [] = Unit {0}
+Rises (x ∷ rest) = ((z : ℕ) → has z rest ≡ true → x ≤ z) × Rises rest
+
+at-most : (x z : ℕ) → nat_cmp x z ≢ Greater → x ≤ z
+at-most x z not_greater = by_bool (ltb z x)
+    (λ later.
+      let back : ltb x z ≡ false = (ltb-eq-false_iff x z).1 (omega only ((ltb-eq-true_iff z x).0 later)) in
+      absurd (not_greater
+        (ap (λ c. cond c Less (cond (ltb z x) Greater Equal)) back ∙ ap (λ c. cond c Greater Equal) later)))
+    λ e. (ltb-eq-false_iff z x).0 e
+
+rises : (items : List ℕ) → IsSorted nat_cmp items → Rises items
+rises [] _ = tt
+rises (x ∷ rest) sorted =
+    (λ z found.
+      let at = has-index z rest found in
+      at-most x z (sorted zero (suc at.0) x z omega refl at.1),
+      rises rest λ i j a b before at_i at_j. sorted (suc i) (suc j) a b (omega only before) at_i at_j)
+
+-- Of a sorted list, what `runs` keeps only grows: it has no value twice, none above what is left,
+-- and all but its last below what is left.
+abbrev Grows : List ℕ → List ℕ → Type 0
+Grows kept rest =
+    Nodup kept
+    × Rises rest
+    × ((y z : ℕ) → has y kept ≡ true → has z rest ≡ true → y ≤ z)
+    × ((y z : ℕ) → has y kept ≡ true → ends_with y kept ≡ false → has z rest ≡ true → y < z)
+
+on : (x z : ℕ) (rest : List ℕ) → has z rest ≡ true → has z (x ∷ rest) ≡ true
+on x z rest found = or-later (eqb z x) (has z rest) found
+
+here : (x : ℕ) (rest : List ℕ) → has x (x ∷ rest) ≡ true
+here x rest = ap (λ c. cond c true (has x rest)) ((eqb-eq-true_iff x x).1 refl)
+
+grows-step : (kept : List ℕ) (x : ℕ) (rest : List ℕ) (b : Bool)
+    → ends_with x kept ≡ b → Grows kept (x ∷ rest) → Grows (cond b kept (kept ++ [ x ])) rest
+grows-step kept x rest true _ (apart, rising, below, under) =
+    (apart, rising.1, (λ y z at_y at_z. below y z at_y (on x z rest at_z)),
+      λ y z at_y ends at_z. under y z at_y ends (on x z rest at_z))
+grows-step kept x rest false ends (apart, rising, below, under) =
+    let fresh : has x kept ≡ false =
+      by_bool (has x kept) (λ e. absurd (omega only (under x x e ends (here x rest)))) λ e. e in
+    (nodup-snoc kept x apart fresh, rising.1,
+      (λ y z at_y at_z. elim (has-snoc y kept x at_y) [
+        | inl old ↦ below y z old (on x z rest at_z)
+        | inr same ↦ subst (λ w. w ≤ z) (sym same) (rising.0 z at_z)
+      ]),
+      λ y z at_y ends_y at_z.
+        let other : y ≢ x = (eqb-eq-false_iff y x).0 (sym (ends_with-snoc y kept x) ∙ ends_y) in
+        elim (has-snoc y kept x at_y) [
+          | inl old ↦ omega only (below y x old (here x rest), rising.0 z at_z, other)
+          | inr same ↦ absurd (other same)
+        ])
+
+nodup-runs_after : (kept rest : List ℕ) → Grows kept rest → Nodup (runs_after kept rest)
+nodup-runs_after kept [] grows = grows.0
+nodup-runs_after kept (x ∷ rest) grows =
+    nodup-runs_after (cond (ends_with x kept) kept (kept ++ [ x ])) rest
+      (grows-step kept x rest (ends_with x kept) refl grows)
+
+-- ---- The theorem
+
+pub runs-firsts : (old sorted : List ℕ) → Permᴰ old sorted → IsSorted nat_cmp sorted → Perm (runs sorted) (firsts old)
+runs-firsts old sorted moves order =
+    let same : (a : ℕ) → has a (runs sorted) ≡ has a (firsts old) = λ a.
+      has-runs_after a [] sorted ∙ sym (has-moves a moves) ∙ sym (has-firsts_after a [] old) in
+    let runs_apart : Nodup (runs sorted) =
+      nodup-runs_after [] sorted
+        (Nodup-nil, rises sorted order, (λ y z e _. absurd (false≢true e)), λ y z e _ _. absurd (false≢true e)) in
+    (perm_ext_iff_of_Nodup runs_apart (nodup-firsts_after [] old Nodup-nil)).1 λ a.
+      (λ m. has-mem a (firsts old) (sym (same a) ∙ mem-has a (runs sorted) m),
+        λ m. has-mem a (runs sorted) (same a ∙ mem-has a (firsts old) m))

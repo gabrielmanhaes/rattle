@@ -1,0 +1,59 @@
+//! A block allocator over a free map. Cell `i` of the map is free when `free[i]` is `true`, and a block is a
+//! run of consecutive cells.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// Finds `size` consecutive free cells, marks them used, and returns the index of the first one.
+/// Returns `None` if the map has no such block.
+///
+/// A request for 0 cells is a caller mistake: it returns `None` and leaves the map as it was.
+pub fn allocate(free: &mut [bool], size: usize) -> Option<usize>
+    ensures fits { (at : ℕ) → result ≡ Some at → specs.Fits free.old at size }
+    ensures marks { (at : ℕ) → result ≡ Some at → specs.AllAre free.new at size false }
+    ensures none { result ≡ None → 0 < size → specs.NoFit free.old size }
+    ensures empty { size ≡ 0 → (result ≡ None) × (free.new ≡ free.old) }
+{
+    if size == 0 {
+        return None;
+    }
+    // The cells from `at` up to `index` are free, and no block that starts before `at` fits, so the first
+    // block that fits is the first run of free cells that reaches `size`.
+    let mut at = 0;
+    let mut index = 0;
+    while index < free.len() {
+        if !free[index] {
+            at = index + 1;
+        }
+        index += 1;
+        if index - at == size {
+            fill(free, at, size, false);
+            return Some(at);
+        }
+    }
+    None
+}
+
+/// Marks the `size` cells from `at` on free again. With `size` 0 it does nothing.
+pub fn release(free: &mut [bool], at: usize, size: usize)
+    requires { at + size ≤ length free.old }
+    ensures { specs.AllAre free.new at size true }
+    ensures empty { size ≡ 0 → free.new ≡ free.old }
+{
+    fill(free, at, size, true);
+}
+
+/// Sets the `size` cells from `at` on to `value`, and leaves the others alone.
+fn fill(free: &mut [bool], at: usize, size: usize, value: bool)
+    requires { at + size ≤ length free.old }
+    ensures { specs.AllAre free.new at size value }
+    ensures same { specs.SameOutside free.old free.new at size }
+{
+    let end = at + size;
+    let mut index = at;
+    while index < end {
+        free[index] = value;
+        index += 1;
+    }
+}

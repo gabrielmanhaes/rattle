@@ -1,0 +1,25 @@
+//! Reading unsigned decimal numbers from the fields of a text protocol.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// The number that `text` spells in ASCII decimal digits, or `None` if it isn't one.
+pub fn parse_u32(text: &[u8]) -> Option<u32>
+    ensures reads { specs.AreDigits text.now → specs.value text.now < 4294967296 → result ≡ Some (specs.value text.now) }
+    ensures rejects { ¬ specs.AreDigits text.now → result ≡ None }
+{
+    unimplemented!()
+}
+
+/// The number that the ASCII digits at the start of `text` spell. `used[0]` gets how many there are.
+pub fn parse_prefix(text: &[u8], used: &mut [usize]) -> Option<u32>
+    requires { length used.old ≡ 1 }
+    ensures reads {
+        specs.StartsWithDigit text.now → specs.lead_value text.now < 4294967296
+          → (result ≡ Some (specs.lead_value text.now)) × (used.new ≡ [ specs.lead_count text.now ])
+    }
+    ensures rejects { ¬ specs.StartsWithDigit text.now → result ≡ None }
+{
+    unimplemented!()
+}

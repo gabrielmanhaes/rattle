@@ -1,0 +1,11 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Counts
+pub mod Order
+pub mod Single
+
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.stock.crate.proofs.Counts use count_at, count_set_same, count_set_other
+
+pub ruleset default_tactic = (with_elements, at_bound, count_at, count_set_same)

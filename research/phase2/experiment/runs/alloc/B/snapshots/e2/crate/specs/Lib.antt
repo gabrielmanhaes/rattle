@@ -1,0 +1,39 @@
+-- What the allocator's contracts mean. A map is a list of cells, and a cell is free when it is `true`.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from native.List use get_or, length
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- The `size` cells from `at` on are inside the map, and all of them are free.
+abbrev pub Fits : List Bool → ℕ → ℕ → Type 0
+Fits cells at size = (at + size ≤ length cells) × ((i : ℕ) → at ≤ i → i < at + size → get_or cells i false ≡ true)
+
+-- No `size` consecutive cells of the map are all free.
+abbrev pub NoFit : List Bool → ℕ → Type 0
+NoFit cells size = (at : ℕ) → Fits cells at size → ⊥
+
+-- No block of `size` free cells starts at or after `from`.
+abbrev pub NoFitFrom : List Bool → ℕ → ℕ → Type 0
+NoFitFrom cells size from = (a : ℕ) → from ≤ a → Fits cells a size → ⊥
+
+-- `at` is the first start, at or after `from`, of a block of `size` free cells.
+abbrev pub FirstFrom : List Bool → ℕ → ℕ → ℕ → Type 0
+FirstFrom cells size from at =
+    (from ≤ at) × Fits cells at size × ((a : ℕ) → from ≤ a → a < at → Fits cells a size → ⊥)
+
+-- Next-fit order: `at` is the first block start at or after `hint`, or, when there is none, the first block
+-- start in the whole map.
+abbrev pub NextFit : List Bool → ℕ → ℕ → ℕ → Type 0
+NextFit cells size hint at = FirstFrom cells size hint at ⊎ (NoFitFrom cells size hint × FirstFrom cells size 0 at)
+
+-- Each of the `size` cells from `at` on is `value`.
+abbrev pub AllAre : List Bool → ℕ → ℕ → Bool → Type 0
+AllAre cells at size value = (i : ℕ) → at ≤ i → i < at + size → get_or cells i false ≡ value
+
+-- The two maps are as long, and agree on every cell that isn't one of the `size` cells from `at` on.
+abbrev pub SameOutside : List Bool → List Bool → ℕ → ℕ → Type 0
+SameOutside old new at size =
+    (length new ≡ length old) × ((i : ℕ) → (i < at) ⊎ (at + size ≤ i) → get_or new i false ≡ get_or old i false)

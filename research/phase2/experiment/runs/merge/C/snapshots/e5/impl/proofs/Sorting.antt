@@ -1,0 +1,26 @@
+-- `is_sorted`.
+from RattleGenerated.Prelude use ThisTarget
+mod Sorting ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌-◌
+from Rattle.merge.crate.needs use is_sorted-pairs-preserved-goal, is_sorted-returns-then-xs-xs-goal
+from Rattle.merge.crate.proofs.Facts use at_is, sorted_more
+from std.Bool use false≢true
+
+pub is_sorted-pairs-preserved {𝓁} : is_sorted-pairs-preserved-goal {𝓁}
+is_sorted-pairs-preserved known =
+    let xs = known.args.xs.now in
+    let p = known.pairs in
+    let here = at_is xs p.i known.element-xs.value known.element-xs.is in
+    let before = at_is xs (p.i - 1) known.element-xs-2.value known.element-xs-2.is in
+    rw known.i.is
+      (omega, sorted_more xs p.i p.invariant.0 p.invariant.1 (λ _. omega only (here.1, before.1, known.if-xs-xs.is)))
+
+pub is_sorted-returns-then-xs-xs {𝓁} : is_sorted-returns-then-xs-xs-goal {𝓁}
+is_sorted-returns-then-xs-xs known =
+    let xs = known.args.xs.now in
+    let p = known.pairs in
+    let here = at_is xs p.i known.element-xs.value known.element-xs.is in
+    let before = at_is xs (p.i - 1) known.element-xs-2.value known.element-xs-2.is in
+    (λ e. absurd (false≢true e),
+      λ s. absurd (omega only (s (p.i - 1) p.i omega here.0, here.1, before.1, known.if-xs-xs.is)))

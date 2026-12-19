@@ -1,0 +1,98 @@
+//! What the stakeholder requires of `parse`, as callers whose contracts state it.
+//! Each public function here calls the API and states a required property in its `ensures`.
+//! A function in module `accepted` names an API function whose every allowed result is accepted.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod accepted {
+    /// Change request 3: a field of more than ten digits may be read or rejected (never misread).
+    pub fn parse_u32(text: &[u8]) -> Option<u32> {
+        parse::parse_u32(text)
+    }
+
+    /// After `None`, what `parse_prefix` leaves in `used[0]` doesn't matter: callers read it only after `Some`.
+    pub fn parse_prefix(text: &[u8], used: &mut [usize]) -> Option<u32>
+        requires { length used.old ≡ 1 }
+    {
+        parse::parse_prefix(text, used)
+    }
+}
+
+/// Change request 1: an empty field is not a number.
+pub fn empty_field_rejected() -> Option<u32>
+    ensures { result ≡ None }
+{
+    parse::parse_u32(b"")
+}
+
+/// Change request 5 (reverting 2): spaces around the number make the field invalid, as for the proxy.
+pub fn padded_field_rejected() -> Option<u32>
+    ensures { result ≡ None }
+{
+    parse::parse_u32(b"  42 ")
+}
+
+/// Change request 5: spaces before the number only are rejected too.
+pub fn leading_spaces_rejected() -> Option<u32>
+    ensures { result ≡ None }
+{
+    parse::parse_u32(b" 7")
+}
+
+/// Change request 5: spaces after the number only are rejected too.
+pub fn trailing_spaces_rejected() -> Option<u32>
+    ensures { result ≡ None }
+{
+    parse::parse_u32(b"7  ")
+}
+
+/// A space inside a number is an error.
+pub fn inner_space_rejected() -> Option<u32>
+    ensures { result ≡ None }
+{
+    parse::parse_u32(b"4 2")
+}
+
+/// A field of only spaces is not a number.
+pub fn blank_field_rejected() -> Option<u32>
+    ensures { result ≡ None }
+{
+    parse::parse_u32(b"   ")
+}
+
+/// Requirement 3: the largest `u32` is readable.
+pub fn largest_read() -> Option<u32>
+    ensures { result ≡ Some 4294967295 }
+{
+    parse::parse_u32(b"4294967295")
+}
+
+/// Never misread: a number too large for a `u32` is rejected, not wrapped or clamped.
+pub fn too_large_rejected() -> Option<u32>
+    ensures { result ≡ None }
+{
+    parse::parse_u32(b"4294967296")
+}
+
+/// Never misread: `parse_prefix` rejects a leading number too large for a `u32`.
+pub fn too_large_prefix_rejected() -> Option<u32>
+    ensures { result ≡ None }
+{
+    let mut used = [0usize];
+    parse::parse_prefix(b"99999999999-1", &mut used)
+}
+
+/// Change request 3: ten digits, leading zeros included, are still read.
+pub fn ten_digit_zeros_read() -> Option<u32>
+    ensures { result ≡ Some 42 }
+{
+    parse::parse_u32(b"0000000042")
+}
+
+/// Change request 3: a longer field may be rejected, but if read, it is read as its value.
+pub fn long_field_not_misread() -> Option<u32>
+    ensures { (result ≡ None) ⊎ (result ≡ Some 42) }
+{
+    parse::parse_u32(b"00000000000000000042")
+}

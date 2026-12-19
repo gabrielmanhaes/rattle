@@ -1,0 +1,145 @@
+-- How an encoding's pairs expand, one pair at a time.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.rle.specs use Expand, IsEncoding
+from native.List use
+    drop, drop-set-add, get_elem?, length, length-append, length-drop, length-replicate, length-take,
+    replicate, set, take, take-add, take-append-drop, take-append_of_le, take-set_of_le, take-take,
+    take_of_length-le
+from native.Nat use add-zero, min-eq_left
+from std.List use List, [], append-nil, append_assoc, head-eq_of_cons-eq, tail-eq_of_cons-eq, ◌++◌, ◌∷◌
+from std.Option use none-ne-some, some, some-injective
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- A list whose first two elements are `c` and `b` is that pair and what follows it.
+pub pair_view : (l : List ℕ) (c b : ℕ) → get_elem? l 0 ≡ some c → get_elem? l 1 ≡ some b
+    → l ≡ c ∷ b ∷ drop 2 l
+pair_view [] c b first _ = absurd (none-ne-some c first)
+pair_view (x ∷ []) c b _ second = absurd (none-ne-some b second)
+pair_view (x ∷ y ∷ rest) c b first second =
+    ap₂ (λ u v. u ∷ v ∷ rest) (some-injective x c first) (some-injective y b second)
+
+-- An encoding has no half pair at its end.
+pub half_pair : (l : List ℕ) → 0 < length l → length l < 2 → IsEncoding l → ⊥
+half_pair [] inside _ _ = absurd (omega only inside)
+half_pair (x ∷ []) _ _ e = e
+half_pair (x ∷ y ∷ rest) _ few _ = absurd (omega only few)
+
+-- A pair after an encoding expands after it.
+pub expand_snoc : (xs : List ℕ) (c b : ℕ) → IsEncoding xs
+    → Expand (xs ++ c ∷ b ∷ []) ≡ Expand xs ++ replicate c b
+expand_snoc [] c b _ = append-nil (replicate c b)
+expand_snoc (x ∷ []) c b e = absurd e
+expand_snoc (x ∷ y ∷ rest) c b (_, e) =
+    ap (λ r. replicate x y ++ r) (expand_snoc rest c b e)
+    ∙ sym (append_assoc (replicate x y) (Expand rest) (replicate c b))
+
+-- A pair whose count isn't 0, after an encoding, keeps it one.
+pub encoding_snoc : (xs : List ℕ) (c b : ℕ) → IsEncoding xs → ¬ (c ≡ 0)
+    → IsEncoding (xs ++ c ∷ b ∷ [])
+encoding_snoc [] c b _ nonzero = (nonzero, tt)
+encoding_snoc (x ∷ []) c b e _ = absurd e
+encoding_snoc (x ∷ y ∷ rest) c b (first, e) nonzero = (first, encoding_snoc rest c b e nonzero)
+
+-- The two front elements, set, are the pair.
+pair_set : (m : List ℕ) (c b : ℕ) → 2 ≤ length m → take 2 (set (set m 0 c) 1 b) ≡ c ∷ b ∷ []
+pair_set [] c b long = absurd (omega only long)
+pair_set (x ∷ []) c b long = absurd (omega only long)
+pair_set (x ∷ y ∷ rest) c b _ = refl
+
+-- Two bytes written at `at` follow the front.
+pub written_pair : (l : List ℕ) (at c b : ℕ) → at + 2 ≤ length l
+    → take (at + 2) (set (set l at c) (at + 1) b) ≡ take at l ++ c ∷ b ∷ []
+written_pair l at c b room =
+    let once = set l at c in
+    let front : take at (set once (at + 1) b) ≡ take at l =
+        take-set_of_le at once (at + 1) b omega
+        ∙ take-set_of_le at l at c omega in
+    let first : drop at once ≡ set (drop at l) 0 c =
+        ap (λ k. drop at (set l k c)) (sym (add-zero at)) ∙ drop-set-add at l 0 c in
+    let rest : drop at (set once (at + 1) b) ≡ set (set (drop at l) 0 c) 1 b =
+        drop-set-add at once 1 b ∙ ap (λ m. set m 1 b) first in
+    let left = length-drop at l in
+    take-add at 2 (set once (at + 1) b)
+    ∙ ap₂ ◌++◌ front (ap (take 2) rest ∙ pair_set (drop at l) c b (omega only (room, left)))
+
+-- One more byte equal to the run makes it one longer.
+run_grows' : (l : List ℕ) (k b : ℕ) → get_elem? l k ≡ some b → take k l ≡ replicate k b
+    → take (suc k) l ≡ replicate (suc k) b
+unfolding replicate
+run_grows' [] k b at _ = absurd (none-ne-some b at)
+run_grows' (x ∷ xs) zero b at _ = ap (λ v. v ∷ []) (some-injective x b at)
+run_grows' (x ∷ xs) (suc k) b at same =
+    ap₂ ◌∷◌ (head-eq_of_cons-eq same) (run_grows' xs k b at (tail-eq_of_cons-eq same))
+
+pub run_grows : (l : List ℕ) (k b : ℕ) → get_elem? l k ≡ some b → take k l ≡ replicate k b
+    → take (k + 1) l ≡ replicate (k + 1) b
+run_grows l k b at same =
+    let one : k + 1 ≡ suc k = omega in
+    subst (λ n. take n l ≡ replicate n b) (sym one) (run_grows' l k b at same)
+
+-- A run starts with one byte.
+pub run_starts : (l : List ℕ) (b : ℕ) → get_elem? l 0 ≡ some b → take 1 l ≡ replicate 1 b
+unfolding replicate
+run_starts l b at = run_grows' l 0 b at refl
+
+-- After a run of `c` bytes is written as a pair, what is written still encodes what has passed.
+pub encode_step : (input out rest : List ℕ) (w c b : ℕ)
+    → w + 2 ≤ length out
+    → Expand (take w out) ++ rest ≡ input
+    → IsEncoding (take w out)
+    → ¬ (c ≡ 0)
+    → take c rest ≡ replicate c b
+    → (Expand (take (w + 2) (set (set out w c) (w + 1) b)) ++ drop c rest ≡ input)
+      × IsEncoding (take (w + 2) (set (set out w c) (w + 1) b))
+encode_step input out rest w c b room passed encoding nonzero run =
+    let front = take w out in
+    let written = written_pair out w c b room in
+    ( ap (λ t. Expand t ++ drop c rest) written
+      ∙ ap (λ e. e ++ drop c rest) (expand_snoc front c b encoding)
+      ∙ append_assoc (Expand front) (replicate c b) (drop c rest)
+      ∙ ap (λ r. Expand front ++ (r ++ drop c rest)) (sym run)
+      ∙ ap (λ r. Expand front ++ r) (take-append-drop c rest)
+      ∙ passed
+    , subst IsEncoding (sym written) (encoding_snoc front c b encoding nonzero))
+
+-- After a pair's run is filled in, what is written and what is left still expand to the input.
+pub decode_step : (input out rest new : List ℕ) (w c b : ℕ)
+    → get_elem? rest 0 ≡ some c
+    → get_elem? rest 1 ≡ some b
+    → w + c ≤ length out
+    → Expand input ≡ take w out ++ Expand rest
+    → new ≡ (take w (take (w + c) out) ++ replicate c b) ++ drop (w + c) out
+    → Expand input ≡ take (w + c) new ++ Expand (drop 2 rest)
+decode_step input out rest new w c b first second room expands filled =
+    let front : take w (take (w + c) out) ≡ take w out =
+        take-take w (w + c) out ∙ ap (λ k. take k out) (min-eq_left omega) in
+    let long : length (take w (take (w + c) out) ++ replicate c b) ≡ w + c =
+        omega only (length-append (take w (take (w + c) out)) (replicate c b),
+          length-take w (take (w + c) out), length-take (w + c) out, length-replicate c b, room) in
+    let taken : take (w + c) new ≡ take w out ++ replicate c b =
+        ap (take (w + c)) filled
+        ∙ take-append_of_le (w + c) _ (drop (w + c) out) (omega only long)
+        ∙ take_of_length-le _ (omega only long)
+        ∙ ap (λ f. f ++ replicate c b) front in
+    expands
+    ∙ ap (λ r. take w out ++ Expand r) (pair_view rest c b first second)
+    ∙ sym (append_assoc (take w out) (replicate c b) (Expand (drop 2 rest)))
+    ∙ ap (λ f. f ++ Expand (drop 2 rest)) (sym taken)
+
+-- The front pair of an encoding has a count other than 0, and the rest is an encoding too; and back.
+pub encoding_front : (l : List ℕ) (c b : ℕ) → get_elem? l 0 ≡ some c → get_elem? l 1 ≡ some b
+    → IsEncoding l → ¬ (c ≡ 0) × IsEncoding (drop 2 l)
+encoding_front l c b first second e = subst IsEncoding (pair_view l c b first second) e
+
+pub encoding_back : (l : List ℕ) (c b : ℕ) → get_elem? l 0 ≡ some c → get_elem? l 1 ≡ some b
+    → ¬ (c ≡ 0) → IsEncoding (drop 2 l) → IsEncoding l
+encoding_back l c b first second nonzero e =
+    subst IsEncoding (sym (pair_view l c b first second)) (nonzero, e)
+
+-- The front pair's run fits within the expansion.
+pub expand_front : (l : List ℕ) (c b : ℕ) → get_elem? l 0 ≡ some c → get_elem? l 1 ≡ some b
+    → c ≤ length (Expand l)
+expand_front l c b first second =
+    let whole = ap length (ap Expand (pair_view l c b first second)) in
+    omega only (whole, length-append (replicate c b) (Expand (drop 2 l)), length-replicate c b)

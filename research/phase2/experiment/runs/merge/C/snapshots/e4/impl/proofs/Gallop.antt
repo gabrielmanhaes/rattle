@@ -1,0 +1,51 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Gallop ⦃this_target : ThisTarget⦄ where
+
+use Rattle.merge.crate.needs as needs
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.merge.crate.proofs.Lists use above_from, below_upto, elem, in_take
+from native.List use get_or
+from std.Logic use inl, inr
+
+pub gallop-ahead-init {𝓁} : needs.gallop-ahead-init-goal {𝓁}
+gallop-ahead-init known =
+    let xs = known.args.xs.now in
+    let lo = known.args.lo in
+    (omega, omega, known.requires.below (get_or xs lo 0) (in_take xs (lo + 1) lo omega omega), omega)
+
+pub gallop-ahead-preserved {𝓁} : needs.gallop-ahead-preserved-goal {𝓁}
+gallop-ahead-preserved known =
+    let xs = known.args.xs.now in
+    let e = elem xs known.probe.result known.element-xs.value known.element-xs.is in
+    (omega, omega, omega (e, known.if-target-xs.is),
+     elim known.if-step-room.branch [ inl way ↦ omega way.value-is | inr way ↦ omega way.value-is ])
+
+pub gallop-narrow-init {𝓁} : needs.gallop-narrow-init-goal {𝓁}
+gallop-narrow-init known =
+    let xs = known.args.xs.now in
+    let inv = known.ahead.invariant in
+    elim known.after-ahead.branch [
+        inl way ↦
+          let e = elem xs way.probe.result way.element-xs.value way.element-xs.is in
+          (inv.0, omega, omega, inv.2, λ _. rw way.hi-is (omega (e, way.if-target-xs.is)))
+      | inr way ↦ (inv.0, omega, omega, inv.2, λ h. absurd omega) ]
+
+pub gallop-narrow-preserved {𝓁} : needs.gallop-narrow-preserved-goal {𝓁}
+gallop-narrow-preserved known =
+    let xs = known.args.xs.now in
+    let inv = known.narrow.invariant in
+    let e = elem xs known.mid.result known.element-xs.value known.element-xs.is in
+    elim known.if-xs-target.branch [
+        inl way ↦ (omega, omega, omega, rw way.base-is (omega (e, way.if-xs-target.is)), rw way.hi-is inv.4)
+      | inr way ↦ (omega, omega, omega, rw way.base-is inv.3, λ _. rw way.hi-is (omega (e, way.if-xs-target.is))) ]
+
+pub gallop-returns-clause-below {𝓁} : needs.gallop-returns-clause-below-goal {𝓁}
+gallop-returns-clause-below known =
+    let inv = known.narrow.invariant in
+    below_upto known.args.xs.now known.narrow.base known.narrow.hi known.args.target known.requires.sorted inv.1
+      omega omega inv.3
+
+pub gallop-returns-clause-above {𝓁} : needs.gallop-returns-clause-above-goal {𝓁}
+gallop-returns-clause-above known =
+    let inv = known.narrow.invariant in
+    above_from known.args.xs.now known.narrow.hi known.args.target known.requires.sorted (λ h. inv.4 omega)

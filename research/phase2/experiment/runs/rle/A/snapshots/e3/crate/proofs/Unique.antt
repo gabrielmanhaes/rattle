@@ -1,0 +1,85 @@
+-- A list of bytes has only one canonical encoding, so `encode`'s contract fixes what it writes.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.rle.specs use Canonical, Expand, MayPrecede
+from native.List use length, length-append, length-replicate, replicate, replicate-append-replicate
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+abbrev front : List ℕ → ℕ
+front [] = 0
+front (x ∷ _) = x
+
+abbrev behind : List ℕ → List ℕ
+behind [] = []
+behind (_ ∷ rest) = rest
+
+cancel : (p s t : List ℕ) → p ++ s ≡ p ++ t → s ≡ t
+cancel [] _ _ same = same
+cancel (_ ∷ p) s t same = cancel p s t (ap behind same)
+
+order : (c d : ℕ) → (c < d) ⊎ ((c ≡ d) ⊎ (d < c))
+order zero zero = inr (inl refl)
+order zero (suc _) = inl omega
+order (suc _) zero = inr (inr omega)
+order (suc c) (suc d) =
+    elim (order c d) [ inl less ↦ inl (omega only less) | inr (inl e) ↦ inr (inl (ap suc e)) | inr (inr more) ↦ inr (inr (omega only more)) ]
+
+-- A run of at least one byte starts with that byte.
+starts : (c x : ℕ) (rest : List ℕ) → 0 < c → front (replicate c x ++ rest) ≡ x
+unfolding replicate
+starts zero _ _ none = absurd (omega only none)
+starts (suc _) _ _ _ = refl
+
+-- A run of at least one byte isn't empty.
+nonempty : (c x : ℕ) (rest : List ℕ) → 0 < c → [] ≡ replicate c x ++ rest → ⊥
+nonempty c x rest one same = omega (ap length same, length-append (replicate c x) rest, length-replicate c x, one)
+
+-- After a pair that isn't full, the bytes can't go on with its byte.
+stops : (c x : ℕ) (ra : List ℕ) (k : ℕ) (t : List ℕ) → c < 255 → 0 < k → MayPrecede c x ra → Canonical ra
+    → Expand ra ≡ replicate k x ++ t → ⊥
+stops _ x [] k t _ some _ _ same = nonempty k x t some same
+stops _ _ (_ ∷ []) _ _ _ _ _ canon _ = canon
+stops c x (c' ∷ x' ∷ ra) k t short some precedes canon same =
+    let (one, _, _, _) = canon in
+    let first : x' ≡ x = sym (starts c' x' (Expand ra) one) ∙ ap front same ∙ starts k x t some in
+    omega (precedes (sym first), short)
+
+-- A pair can't stand for a shorter part of a run than another canonical encoding's first pair does.
+shorter : (c d x : ℕ) (ra rb : List ℕ) → c < d → d ≤ 255 → MayPrecede c x ra → Canonical ra
+    → replicate c x ++ Expand ra ≡ replicate d x ++ Expand rb → ⊥
+shorter c d x ra rb less most precedes canon same =
+    let whole : d ≡ c + (d - c) = omega only less in
+    let split : replicate d x ≡ replicate c x ++ replicate (d - c) x =
+      ap (λ n. replicate n x) whole ∙ sym (replicate-append-replicate c (d - c) x) in
+    let rest : Expand ra ≡ replicate (d - c) x ++ Expand rb =
+      cancel (replicate c x) _ _
+        (same ∙ ap (λ l. l ++ Expand rb) split ∙ append_assoc (replicate c x) (replicate (d - c) x) (Expand rb)) in
+    stops c x ra (d - c) (Expand rb) (omega (less, most)) (omega only less) precedes canon rest
+
+-- Two canonical encodings of the same bytes are equal.
+pub canonical_unique : (a b : List ℕ) → Canonical a → Canonical b → Expand a ≡ Expand b → a ≡ b
+canonical_unique (_ ∷ []) _ ca _ _ = absurd ca
+canonical_unique _ (_ ∷ []) _ cb _ = absurd cb
+canonical_unique [] [] _ _ _ = refl
+canonical_unique [] (d ∷ y ∷ rb) _ cb same =
+    let (one, _, _, _) = cb in absurd (nonempty d y (Expand rb) one same)
+canonical_unique (c ∷ x ∷ ra) [] ca _ same =
+    let (one, _, _, _) = ca in absurd (nonempty c x (Expand ra) one (sym same))
+canonical_unique (c ∷ x ∷ ra) (d ∷ y ∷ rb) ca cb same =
+    let (c_one, c_most, c_precedes, c_rest) = ca in
+    let (d_one, d_most, d_precedes, d_rest) = cb in
+    let first : x ≡ y = sym (starts c x (Expand ra) c_one) ∙ ap front same ∙ starts d y (Expand rb) d_one in
+    let same_x : replicate c x ++ Expand ra ≡ replicate d x ++ Expand rb =
+      same ∙ ap (λ z. replicate d z ++ Expand rb) (sym first) in
+    elim (order c d) [
+      inl less ↦ absurd (shorter c d x ra rb less d_most c_precedes c_rest same_x)
+    | inr (inl equal) ↦
+        let rest : Expand ra ≡ Expand rb =
+          cancel (replicate c x) _ _ (same_x ∙ ap (λ n. replicate n x ++ Expand rb) (sym equal)) in
+        ap (λ n. n ∷ x ∷ ra) equal ∙ ap (λ z. d ∷ z ∷ ra) first
+          ∙ ap (λ r. d ∷ y ∷ r) (canonical_unique ra rb c_rest d_rest rest)
+    | inr (inr more) ↦
+        absurd (shorter d c x rb ra more c_most (subst (λ z. MayPrecede d z rb) (sym first) d_precedes) d_rest (sym same_x))
+    ]

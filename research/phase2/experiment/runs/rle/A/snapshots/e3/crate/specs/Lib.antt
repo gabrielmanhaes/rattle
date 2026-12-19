@@ -1,0 +1,33 @@
+-- What a run-length encoding means.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from native.List use replicate
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- The bytes that an encoding stands for: each pair `count, byte` stands for `count` copies of `byte`.
+abbrev pub Expand : List ℕ → List ℕ
+Expand [] = []
+Expand (_ ∷ []) = []
+Expand (count ∷ byte ∷ rest) = replicate count byte ++ Expand rest
+
+-- A valid encoding is whole pairs, each with a count of at least 1. `encode` writes only these.
+abbrev pub Valid : List ℕ → Type 0
+Valid [] = Unit {0}
+Valid (_ ∷ []) = ⊥
+Valid (count ∷ _ ∷ rest) = (0 < count) × Valid rest
+
+-- A pair `count, byte` may come just before `rest` in a canonical encoding: if the next pair has the same byte,
+-- this pair is full.
+abbrev pub MayPrecede : ℕ → ℕ → List ℕ → Type 0
+MayPrecede _ _ [] = Unit {0}
+MayPrecede _ _ (_ ∷ []) = Unit {0}
+MayPrecede count byte (_ ∷ next ∷ _) = byte ≡ next → count ≡ 255
+
+-- The canonical encoding: whole pairs, each with a count from 1 to 255, where a pair is followed by another of the
+-- same byte only if its count is 255. So each run of equal bytes takes as few pairs as it can, all of them full
+-- but the last, and each list of bytes has exactly one canonical encoding.
+abbrev pub Canonical : List ℕ → Type 0
+Canonical [] = Unit {0}
+Canonical (_ ∷ []) = ⊥
+Canonical (count ∷ byte ∷ rest) = (0 < count) × (count ≤ 255) × MayPrecede count byte rest × Canonical rest

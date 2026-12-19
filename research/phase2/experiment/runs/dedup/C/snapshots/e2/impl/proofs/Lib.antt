@@ -1,0 +1,151 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+mod Lists
+
+from Prim.Native.Nat use ◌-◌, ◌<◌
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.dedup.crate.needs as needs
+from Rattle.dedup.crate.proofs.Lists use
+    ends_with-take, firsts-step, has-here, has-past, read, runs-step, take-written
+from Rattle.dedup.specs use Perm, ends_with, firsts, has, nonzero, runs
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff
+from native.List use
+    get_or, get_or-set-ne, get_or-take, length, length-take_of_le, take, take_of_length-le
+from native.Nat use le_refl
+from std.Bool use cond, false
+from std.List use [], ◌++◌, ◌∷◌
+from std.List.Perm use refl as perm-refl
+from std.Logic use inl, inr
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- `contains`
+
+pub contains-returns-then-items-x {𝓁} : needs.contains-returns-then-items-x-goal {𝓁}
+contains-returns-then-items-x known =
+    let a = known.args in
+    let j = known.search.j in
+    let r = read a.items.now j known.element-items.value known.element-items.is in
+    let long : length (take a.count a.items.now) ≡ a.count = length-take_of_le a.count a.items.now known.requires in
+    sym (known.search.invariant.1
+      ∙ has-here (take a.count a.items.now) j a.x (omega (long, known.search-test.is))
+          (get_or-take a.count a.items.now j 0 known.search-test.is ∙ r.1 ∙ known.if-items-x.is))
+
+pub contains-search-preserved {𝓁} : needs.contains-search-preserved-goal {𝓁}
+contains-search-preserved known =
+    let a = known.args in
+    let j = known.search.j in
+    let r = read a.items.now j known.element-items.value known.element-items.is in
+    let long : length (take a.count a.items.now) ≡ a.count = length-take_of_le a.count a.items.now known.requires in
+    let at : get_or (take a.count a.items.now) j 0 ≡ known.element-items.value =
+        get_or-take a.count a.items.now j 0 known.search-test.is ∙ r.1 in
+    (omega (known.j.is, known.search-test.is),
+      known.search.invariant.1
+      ∙ has-past (take a.count a.items.now) j a.x known.j.result (omega (long, known.search-test.is)) known.j.is
+          ((eqb-eq-false_iff a.x (get_or (take a.count a.items.now) j 0)).1
+            λ e. known.if-items-x.is (sym at ∙ sym e)))
+
+-- ---- `dedup`
+
+pub dedup-items-preserved {𝓁} : needs.dedup-items-preserved-goal {𝓁}
+dedup-items-preserved known =
+    let input = known.args.items.old in
+    let l = known.items.items in
+    let kept = known.items.kept in
+    let i = known.items.i in
+    let v = known.element-items.value in
+    let inv = known.items.invariant in
+    let r = read l i v known.element-items.is in
+    let below : i < length input = omega (r.0, known.items.items-keeps_length) in
+    let at : get_or input i 0 ≡ v = sym (inv.3 i (le_refl i)) ∙ r.1 in
+    let step = firsts-step input (take kept l) i v known.i.result inv.2 below at known.i.is in
+    elim known.after-if-x-ne0.branch [
+      inl way ↦
+        let nz : eqb v 0 ≡ false = (eqb-eq-false_iff v 0).1 way.if-x-ne0.is in
+        let new : has v (take kept l) ≡ false = sym way.contains.ensures.value ∙ way.if-not-contains.is in
+        rw (way.items-is, way.kept-is)
+          (omega (way.kept.is, known.i.is, inv.0),
+            omega (known.i.is, below),
+            take-written l kept v way.kept.result (omega (inv.0, r.0)) way.kept.is
+            ∙ sym (step
+              ∙ ap (λ b. cond b (take kept l) (cond (has v (take kept l)) (take kept l) (take kept l ++ [ v ])))
+                  nz
+              ∙ ap (λ c. cond c (take kept l) (take kept l ++ [ v ])) new),
+            λ k h. get_or-set-ne l kept k v 0 (omega (inv.0, known.i.is, h)) ∙ inv.3 k (omega (known.i.is, h)))
+    | inr way ↦
+        let same : take kept l ≡ cond (eqb v 0) (take kept l) (cond (has v (take kept l)) (take kept l) (take kept l ++ [ v ])) =
+            elim way.not-then-x-ne0.branch [
+              inl none ↦
+                sym (ap (λ b. cond b (take kept l) (cond (has v (take kept l)) (take kept l) (take kept l ++ [ v ])))
+                  ((eqb-eq-true_iff v 0).1 none.if-x-ne0.is))
+            | inr seen ↦
+                sym (ap (λ b. cond b (take kept l) (cond (has v (take kept l)) (take kept l) (take kept l ++ [ v ])))
+                    ((eqb-eq-false_iff v 0).1 seen.if-x-ne0.is)
+                  ∙ ap (λ c. cond c (take kept l) (take kept l ++ [ v ]))
+                    (sym seen.contains.ensures.value ∙ seen.if-not-contains.is))
+            ] in
+        rw (way.items-is, way.kept-is)
+          (omega (known.i.is, inv.0),
+            omega (known.i.is, below),
+            same ∙ sym step,
+            λ k h. inv.3 k (omega (known.i.is, h)))
+    ]
+
+pub dedup-returns-clause-distinct {𝓁} : needs.dedup-returns-clause-distinct-goal {𝓁}
+dedup-returns-clause-distinct known =
+    let input = known.args.items.old in
+    let inv = known.items.invariant in
+    let whole : take known.items.i input ≡ input =
+        take_of_length-le input
+          (omega (known.items-test.is, known.len.ensures.value, known.items.items-keeps_length)) in
+    let same : take known.items.kept known.args.items.new ≡ firsts (nonzero input) =
+        ap (take known.items.kept) known.end-items ∙ inv.2 ∙ ap (λ t. firsts (nonzero t)) whole in
+    subst (λ t. Perm t (firsts (nonzero input))) (sym same) (perm-refl (firsts (nonzero input)))
+
+-- ---- `dedup_sorted`
+
+pub dedup_sorted-items-preserved {𝓁} : needs.dedup_sorted-items-preserved-goal {𝓁}
+dedup_sorted-items-preserved known =
+    let input = known.args.items.old in
+    let l = known.items.items in
+    let kept = known.items.kept in
+    let i = known.items.i in
+    let v = known.element-items.value in
+    let w = known.element-items-2.value in
+    let inv = known.items.invariant in
+    let r = read l i v known.element-items.is in
+    let r2 = read l (kept - 1) w known.element-items-2.is in
+    let below : i < length input = omega (r.0, known.items.items-keeps_length) in
+    let at : get_or input i 0 ≡ v = sym (inv.4 i (le_refl i)) ∙ r.1 in
+    let last : ends_with v (take kept l) ≡ eqb v w =
+        ends_with-take l kept v inv.0 (omega (inv.1, r.0)) ∙ ap (eqb v) r2.1 in
+    let step = runs-step input (take kept l) i v w known.i.result inv.3 below at known.i.is last in
+    elim known.if-x-items.branch [
+      inl way ↦
+        rw (way.items-is, way.kept-is)
+          (omega (way.kept.is, inv.0),
+            omega (way.kept.is, known.i.is, inv.1),
+            omega (known.i.is, below),
+            take-written l kept v way.kept.result (omega (inv.1, r.0)) way.kept.is
+            ∙ sym (step
+              ∙ ap (λ b. cond b (take kept l) (take kept l ++ [ v ]))
+                  ((eqb-eq-false_iff v w).1 way.if-x-items.is)),
+            λ k h. get_or-set-ne l kept k v 0 (omega (inv.1, known.i.is, h)) ∙ inv.4 k (omega (known.i.is, h)))
+    | inr way ↦
+        rw (way.items-is, way.kept-is)
+          (inv.0,
+            omega (known.i.is, inv.1),
+            omega (known.i.is, below),
+            sym (step ∙ ap (λ b. cond b (take kept l) (take kept l ++ [ v ])) ((eqb-eq-true_iff v w).1 way.if-x-items.is)),
+            λ k h. inv.4 k (omega (known.i.is, h)))
+    ]
+
+pub dedup_sorted-returns-clause-runs {𝓁} : needs.dedup_sorted-returns-clause-runs-goal {𝓁}
+dedup_sorted-returns-clause-runs known =
+    let input = known.args.items.old in
+    let inv = known.items.invariant in
+    let whole : take known.items.i input ≡ input =
+        take_of_length-le input
+          (omega (known.items-test.is, known.len-2.ensures.value, known.items.items-keeps_length)) in
+    ap (take known.items.kept) known.end-items ∙ inv.3 ∙ ap runs whole

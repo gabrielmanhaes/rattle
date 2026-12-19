@@ -1,0 +1,584 @@
+-- The lists that `merge` and `intersect` build, a step of their loops at a time, and what those lists are.
+
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, drop_at
+from Rattle.merge.specs use BeginsMerge, Intersected, NonDecreasing, Sorted, WritesFront, count
+from native.Bool use ltb, ltb-eq-false_iff, ltb-eq-true_iff
+use native.List as N
+from native.List use drop, get_elem?, get_or, length, set, take
+from native.Numerals use add-one
+from std.Bool use Bool, cond, false, false≢true, true
+from std.List use List, Perm, [], append-nil, perm_middle, ◌++◌, ◌∷◌
+use std.List.Perm as P
+from std.Logic use inl, inr, ◌↔◌, ◌≢◌, ◌⊎◌
+from std.Option use none-ne-some, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- cases
+
+-- what `cond` gives, by the test's answer
+by_cond : {A : Type 0} (C : A → Type 0) (b : Bool) {t f : A}
+    → (b ≡ true → C t) → (b ≡ false → C f) → C (cond b t f)
+by_cond C true when_true when_false = when_true refl
+by_cond C false when_true when_false = when_false refl
+
+cases_lt : (m n : ℕ) → (m < n) ⊎ (n ≤ m)
+cases_lt m n = omega
+
+cases_eq : (m n : ℕ) → (m ≡ n) ⊎ (m ≢ n)
+cases_eq m n = grind_qf
+
+-- ---- an element that a program read
+
+pub read_at : (xs : List ℕ) (i x : ℕ) → get_elem? xs i ≡ some x → get_or xs i 0 ≡ x
+read_at [] i x e = absurd (none-ne-some x e)
+read_at (y ∷ xs) zero x e = some-injective y x e
+read_at (y ∷ xs) (suc i) x e = read_at xs i x e
+
+-- the items from `i` on, when the one at `i` is `x`
+pub next : (xs : List ℕ) (i x : ℕ) → get_elem? xs i ≡ some x → drop i xs ≡ x ∷ drop (i + 1) xs
+next xs i x e = drop_at xs i e ∙ ap (λ (n : ℕ). x ∷ drop n xs) (sym (add-one i))
+
+pub ended : (xs : List ℕ) (i : ℕ) → length xs ≤ i → drop i xs ≡ []
+ended xs i h = N.drop_of_length-le xs h
+
+-- ---- writing the front of `out`, an item at a time
+
+wrote_suc : (out rest : List ℕ) (k v : ℕ)
+    → k < length out
+    → take (suc k) (set out k v) ++ rest ≡ take k out ++ (v ∷ rest)
+wrote_suc [] rest k v h = absurd omega
+wrote_suc (x ∷ xs) rest zero v h = refl
+wrote_suc (x ∷ xs) rest (suc k) v h = ap (λ (r : List ℕ). x ∷ r) (wrote_suc xs rest k v omega)
+
+-- the front grows by `v`, which was the first of what was left
+pub advance : (out rest rest' whole : List ℕ) (k v : ℕ)
+    → k < length out
+    → rest ≡ v ∷ rest'
+    → take k out ++ rest ≡ whole
+    → take (k + 1) (set out k v) ++ rest' ≡ whole
+advance out rest rest' whole k v h e front =
+    ap (λ (n : ℕ). take n (set out k v) ++ rest') (add-one k)
+    ∙ wrote_suc out rest' k v h
+    ∙ ap (λ (r : List ℕ). take k out ++ r) (sym e)
+    ∙ front
+
+-- the items after the front are as they were
+pub kept : (out orig : List ℕ) (k v : ℕ)
+    → drop k out ≡ drop k orig
+    → drop (k + 1) (set out k v) ≡ drop (k + 1) orig
+kept out orig k v e =
+    N.drop-set_of_lt (k + 1) out k v omega
+    ∙ sym (N.drop-drop 1 k out)
+    ∙ ap (drop 1) e
+    ∙ N.drop-drop 1 k orig
+
+pub front : (out rest whole : List ℕ) (k : ℕ)
+    → k ≤ length out
+    → take k out ++ rest ≡ whole
+    → take k out ≡ take k whole
+front out rest whole k h e =
+    sym (N.take-append_of_le k (take k out) rest (omega (N.length-take_of_le k out h))
+      ∙ N.take_of_length-le (take k out) (omega (N.length-take_of_le k out h)))
+    ∙ ap (take k) e
+
+-- ---- orders, pair by pair
+
+abbrev pub Le : ℕ → ℕ → Type 0
+Le u v = u ≤ v
+
+abbrev pub Lt : ℕ → ℕ → Type 0
+Lt u v = u < v
+
+-- `rel b x` for each item `x`
+abbrev pub Each : (ℕ → ℕ → Type 0) → ℕ → List ℕ → Type 0
+Each rel b [] = Unit
+Each rel b (x ∷ xs) = rel b x × Each rel b xs
+
+-- each item is in `rel` to each later one
+abbrev pub Pairs : (ℕ → ℕ → Type 0) → List ℕ → Type 0
+Pairs rel [] = Unit
+Pairs rel (x ∷ xs) = Each rel x xs × Pairs rel xs
+
+each_get : (rel : ℕ → ℕ → Type 0) (b : ℕ) (xs : List ℕ)
+    → Each rel b xs → (q : ℕ) → q < length xs → rel b (get_or xs q 0)
+each_get rel b [] h q lt = absurd omega
+each_get rel b (x ∷ xs) h zero lt = h.0
+each_get rel b (x ∷ xs) h (suc q) lt = each_get rel b xs h.1 q omega
+
+each_of_get : (rel : ℕ → ℕ → Type 0) (b : ℕ) (xs : List ℕ)
+    → ((q : ℕ) → q < length xs → rel b (get_or xs q 0)) → Each rel b xs
+each_of_get rel b [] h = tt
+each_of_get rel b (x ∷ xs) h = (h zero omega, each_of_get rel b xs λ q lt. h (suc q) omega)
+
+pairs_get : (rel : ℕ → ℕ → Type 0) (xs : List ℕ)
+    → Pairs rel xs
+    → (p q : ℕ) → p < q → q < length xs → rel (get_or xs p 0) (get_or xs q 0)
+pairs_get rel [] h p q lt lq = absurd omega
+pairs_get rel (x ∷ xs) h zero zero lt lq = absurd omega
+pairs_get rel (x ∷ xs) h zero (suc q) lt lq = each_get rel x xs h.0 q omega
+pairs_get rel (x ∷ xs) h (suc p) zero lt lq = absurd omega
+pairs_get rel (x ∷ xs) h (suc p) (suc q) lt lq = pairs_get rel xs h.1 p q omega omega
+
+pairs_of_get : (rel : ℕ → ℕ → Type 0) (xs : List ℕ)
+    → ((p q : ℕ) → p < q → q < length xs → rel (get_or xs p 0) (get_or xs q 0))
+    → Pairs rel xs
+pairs_of_get rel [] h = tt
+pairs_of_get rel (x ∷ xs) h =
+    (each_of_get rel x xs (λ q lq. h zero (suc q) omega omega),
+      pairs_of_get rel xs λ p q lt lq. h (suc p) (suc q) omega omega)
+
+each_map : (r s : ℕ → ℕ → Type 0) → ((u v : ℕ) → r u v → s u v)
+    → (b : ℕ) (xs : List ℕ) → Each r b xs → Each s b xs
+each_map r s f b [] h = tt
+each_map r s f b (x ∷ xs) h = (f b x h.0, each_map r s f b xs h.1)
+
+pairs_map : (r s : ℕ → ℕ → Type 0) → ((u v : ℕ) → r u v → s u v)
+    → (xs : List ℕ) → Pairs r xs → Pairs s xs
+pairs_map r s f [] h = tt
+pairs_map r s f (x ∷ xs) h = (each_map r s f x xs h.0, pairs_map r s f xs h.1)
+
+pub sorted_pairs : (xs : List ℕ) → Sorted xs → Pairs Lt xs
+sorted_pairs xs s = pairs_of_get Lt xs s
+
+pub pairs_sorted : (xs : List ℕ) → Pairs Lt xs → Sorted xs
+pairs_sorted xs h = pairs_get Lt xs h
+
+pub pairs_nondecreasing : (xs : List ℕ) → Pairs Le xs → NonDecreasing xs
+pairs_nondecreasing xs h p q le lq = elim (cases_lt p q) [
+  | inl less ↦ pairs_get Le xs h p q less lq
+  | inr same ↦
+      let e : p ≡ q = omega in
+      subst (λ (n : ℕ). get_or xs p 0 ≤ get_or xs n 0) e omega
+]
+
+pub sorted_take : (n : ℕ) (xs : List ℕ) → Sorted xs → Sorted (take n xs)
+sorted_take n xs s p q lt lq =
+    let short : q < min n (length xs) = omega (N.length-take n xs) in
+    subst (λ (y : ℕ). y < get_or (take n xs) q 0) (sym (N.get_or-take n xs p 0 omega))
+      (subst (λ (y : ℕ). get_or xs p 0 < y) (sym (N.get_or-take n xs q 0 omega)) (s p q lt omega))
+
+pub nondecreasing_take : (n : ℕ) (xs : List ℕ) → NonDecreasing xs → NonDecreasing (take n xs)
+nondecreasing_take n xs s p q le lq =
+    let short : q < min n (length xs) = omega (N.length-take n xs) in
+    subst (λ (y : ℕ). y ≤ get_or (take n xs) q 0) (sym (N.get_or-take n xs p 0 omega))
+      (subst (λ (y : ℕ). get_or xs p 0 ≤ y) (sym (N.get_or-take n xs q 0 omega)) (s p q le omega))
+
+-- ---- the merged list: the smaller head first, and `xs`'s at a tie
+
+abbrev pub merge_into : ℕ → List ℕ → (List ℕ → List ℕ) → List ℕ → List ℕ
+merge_into x xs rest [] = x ∷ xs
+merge_into x xs rest (y ∷ ys) = cond (ltb y x) (y ∷ merge_into x xs rest ys) (x ∷ rest (y ∷ ys))
+
+abbrev pub merged : List ℕ → List ℕ → List ℕ
+merged [] ys = ys
+merged (x ∷ xs) ys = merge_into x xs (merged xs) ys
+
+pub merged_nil : (xs : List ℕ) → merged xs [] ≡ xs
+merged_nil [] = refl
+merged_nil (x ∷ xs) = refl
+
+pub merged_left : (x y : ℕ) (xs ys : List ℕ)
+    → x ≤ y → merged (x ∷ xs) (y ∷ ys) ≡ x ∷ merged xs (y ∷ ys)
+merged_left x y xs ys h =
+    by_cond (λ (r : List ℕ). r ≡ x ∷ merged xs (y ∷ ys)) (ltb y x)
+      (λ e. absurd (omega ((ltb-eq-true_iff y x).0 e))) (λ _. refl)
+
+pub merged_right : (x y : ℕ) (xs ys : List ℕ)
+    → y < x → merged (x ∷ xs) (y ∷ ys) ≡ y ∷ merged (x ∷ xs) ys
+merged_right x y xs ys h =
+    by_cond (λ (r : List ℕ). r ≡ y ∷ merged (x ∷ xs) ys) (ltb y x)
+      (λ _. refl) (λ e. absurd (omega ((ltb-eq-false_iff y x).0 e)))
+
+-- the loop takes `a`'s item
+pub step_a : (a b : List ℕ) (i j va : ℕ)
+    → get_elem? a i ≡ some va
+    → (length b ≤ j) ⊎ ((vb : ℕ) × (get_elem? b j ≡ some vb) × (va ≤ vb))
+    → merged (drop i a) (drop j b) ≡ va ∷ merged (drop (i + 1) a) (drop j b)
+step_a a b i j va at way =
+    ap (λ (r : List ℕ). merged r (drop j b)) (next a i va at)
+    ∙ elim way [
+      | inl short ↦
+          ap (merged (va ∷ drop (i + 1) a)) (ended b j short)
+          ∙ ap (λ (r : List ℕ). va ∷ r)
+              (sym (merged_nil (drop (i + 1) a)) ∙ ap (merged (drop (i + 1) a)) (sym (ended b j short)))
+      | inr more ↦
+          ap (merged (va ∷ drop (i + 1) a)) (next b j more.0 more.1)
+          ∙ merged_left va more.0 (drop (i + 1) a) (drop (j + 1) b) more.2
+          ∙ ap (λ (r : List ℕ). va ∷ merged (drop (i + 1) a) r) (sym (next b j more.0 more.1))
+    ]
+
+-- the loop takes `b`'s item
+pub step_b : (a b : List ℕ) (i j vb : ℕ)
+    → get_elem? b j ≡ some vb
+    → (length a ≤ i) ⊎ ((va : ℕ) × (get_elem? a i ≡ some va) × (vb < va))
+    → merged (drop i a) (drop j b) ≡ vb ∷ merged (drop i a) (drop (j + 1) b)
+step_b a b i j vb at way =
+    ap (merged (drop i a)) (next b j vb at)
+    ∙ elim way [
+      | inl short ↦
+          ap (λ (r : List ℕ). merged r (vb ∷ drop (j + 1) b)) (ended a i short)
+          ∙ ap (λ (r : List ℕ). vb ∷ merged r (drop (j + 1) b)) (sym (ended a i short))
+      | inr more ↦
+          ap (λ (r : List ℕ). merged r (vb ∷ drop (j + 1) b)) (next a i more.0 more.1)
+          ∙ merged_right more.0 vb (drop (i + 1) a) (drop (j + 1) b) more.2
+          ∙ ap (λ (r : List ℕ). vb ∷ merged r (drop (j + 1) b)) (sym (next a i more.0 more.1))
+    ]
+
+perm_merge_into : (x : ℕ) (xs : List ℕ)
+    → ((ys : List ℕ) → Perm (merged xs ys) (xs ++ ys))
+    → (ys : List ℕ) → Perm (merge_into x xs (merged xs) ys) ((x ∷ xs) ++ ys)
+perm_merge_into x xs rec [] =
+    subst (λ (r : List ℕ). Perm (x ∷ xs) r) (sym (append-nil (x ∷ xs))) (P.refl (x ∷ xs))
+perm_merge_into x xs rec (y ∷ ys) =
+    by_cond (λ (r : List ℕ). Perm r ((x ∷ xs) ++ (y ∷ ys))) (ltb y x)
+      (λ _. P.trans (P.cons y (perm_merge_into x xs rec ys)) (P.symm (perm_middle (x ∷ xs) ys)))
+      (λ _. P.cons x (rec (y ∷ ys)))
+
+pub perm_merged : (xs ys : List ℕ) → Perm (merged xs ys) (xs ++ ys)
+perm_merged [] ys = P.refl ys
+perm_merged (x ∷ xs) ys = perm_merge_into x xs (perm_merged xs) ys
+
+each_le_weaken : (b c : ℕ) (xs : List ℕ) → b ≤ c → Each Le c xs → Each Le b xs
+each_le_weaken b c [] le h = tt
+each_le_weaken b c (x ∷ xs) le h = (omega h.0, each_le_weaken b c xs le h.1)
+
+each_merge_into : (b x : ℕ) (xs : List ℕ)
+    → ((ys : List ℕ) → Each Le b xs → Each Le b ys → Each Le b (merged xs ys))
+    → (ys : List ℕ) → Each Le b (x ∷ xs) → Each Le b ys → Each Le b (merge_into x xs (merged xs) ys)
+each_merge_into b x xs rec [] hx hy = hx
+each_merge_into b x xs rec (y ∷ ys) hx hy =
+    by_cond (Each Le b) (ltb y x)
+      (λ _. (hy.0, each_merge_into b x xs rec ys hx hy.1))
+      (λ _. (hx.0, rec (y ∷ ys) hx.1 hy))
+
+each_merged : (b : ℕ) (xs ys : List ℕ) → Each Le b xs → Each Le b ys → Each Le b (merged xs ys)
+each_merged b [] ys hx hy = hy
+each_merged b (x ∷ xs) ys hx hy = each_merge_into b x xs (each_merged b xs) ys hx hy
+
+pairs_merge_into : (x : ℕ) (xs : List ℕ)
+    → ((ys : List ℕ) → Pairs Le xs → Pairs Le ys → Pairs Le (merged xs ys))
+    → (ys : List ℕ) → Pairs Le (x ∷ xs) → Pairs Le ys → Pairs Le (merge_into x xs (merged xs) ys)
+pairs_merge_into x xs rec [] hx hy = hx
+pairs_merge_into x xs rec (y ∷ ys) hx hy =
+    by_cond (Pairs Le) (ltb y x)
+      (λ e.
+        let below : y ≤ x = omega ((ltb-eq-true_iff y x).0 e) in
+        (each_merged y (x ∷ xs) ys (below, each_le_weaken y x xs below hx.0) hy.0,
+          pairs_merge_into x xs rec ys hx hy.1))
+      (λ e.
+        let below : x ≤ y = (ltb-eq-false_iff y x).0 e in
+        (each_merged x xs (y ∷ ys) hx.0 (below, each_le_weaken x y ys below hy.0),
+          rec (y ∷ ys) hx.1 hy))
+
+pairs_merged : (xs ys : List ℕ) → Pairs Le xs → Pairs Le ys → Pairs Le (merged xs ys)
+pairs_merged [] ys hx hy = hy
+pairs_merged (x ∷ xs) ys hx hy = pairs_merge_into x xs (pairs_merged xs) ys hx hy
+
+-- ---- `is_sorted`: the pairs below `i` are in order
+
+pub sorted_below : (xs : List ℕ) (i n v w : ℕ)
+    → n ≡ i + 1
+    → 1 ≤ i
+    → get_elem? xs (i - 1) ≡ some v
+    → get_elem? xs i ≡ some w
+    → v < w
+    → ((p q : ℕ) → p < q → q < i → q < length xs → get_or xs p 0 < get_or xs q 0)
+    → (p q : ℕ) → p < q → q < n → q < length xs → get_or xs p 0 < get_or xs q 0
+sorted_below xs i n v w k_next one at_v at_w up h p q pq qn qx = elim (cases_lt q i) [
+  | inl below ↦ h p q pq below qx
+  | inr above ↦
+      let e : i ≡ q = omega in
+      let gv : get_or xs (i - 1) 0 ≡ v = read_at xs (i - 1) v at_v in
+      let gw : get_or xs i 0 ≡ w = read_at xs i w at_w in
+      subst (λ (m : ℕ). get_or xs p 0 < get_or xs m 0) e (elim (cases_lt p (i - 1)) [
+        | inl earlier ↦ omega (h p (i - 1) earlier omega omega, gv, gw, up)
+        | inr last ↦
+            let f : i - 1 ≡ p = omega in
+            subst (λ (m : ℕ). get_or xs m 0 < get_or xs i 0) f (omega (gv, gw, up))
+      ])
+]
+
+pub unsorted : (xs : List ℕ) (i v w : ℕ)
+    → 1 ≤ i
+    → i < length xs
+    → get_elem? xs (i - 1) ≡ some v
+    → get_elem? xs i ≡ some w
+    → w ≤ v
+    → (false ≡ true) ↔ Sorted xs
+unsorted xs i v w one inside at_v at_w down =
+    (λ e. absurd (false≢true e),
+      λ s. absurd (omega (s (i - 1) i omega inside, read_at xs (i - 1) v at_v, read_at xs i w at_w, down)))
+
+-- ---- `merge`'s loop
+
+-- an invariant at the variables that equal the ones it holds at
+moved : (C : List ℕ → ℕ → ℕ → ℕ → Type 0) {o o' : List ℕ} {i i' j j' k k' : ℕ}
+    → o' ≡ o → i' ≡ i → j' ≡ j → k' ≡ k → C o i j k → C o' i' j' k'
+moved C {o} {o'} {i} {i'} {j} {j'} {k} {k'} eo ei ej ek h =
+    subst (λ (z : List ℕ). C z i' j' k') (sym eo)
+      (subst (λ (z : ℕ). C o z j' k') (sym ei)
+        (subst (λ (z : ℕ). C o i z k') (sym ej)
+          (subst (λ (z : ℕ). C o i j z) (sym ek) h)))
+
+-- the front `k` items of `out` and then the rest of `a` and `b` merged are `a` and `b` merged
+abbrev pub MergeInv : (a b orig out : List ℕ) (i j k : ℕ) → Type 0
+MergeInv a b orig out i j k = (i ≤ length a) × (j ≤ length b) × (k ≡ i + j) × (k ≤ length out)
+    × (take k out ++ merged (drop i a) (drop j b) ≡ merged a b) × (drop k out ≡ drop k orig)
+
+pub took_a : (a b orig out out' : List ℕ) (i j k i' j' k' v : ℕ)
+    → MergeInv a b orig out i j k
+    → k < length out
+    → get_elem? a i ≡ some v
+    → (length b ≤ j) ⊎ ((w : ℕ) × (get_elem? b j ≡ some w) × (v ≤ w))
+    → out' ≡ set out k v → i' ≡ i + 1 → j' ≡ j → k' ≡ k + 1
+    → MergeInv a b orig out' i' j' k'
+took_a a b orig out out' i j k i' j' k' v inv room at way eo ei ej ek =
+    moved (MergeInv a b orig) eo ei ej ek
+      (omega (at_bound a i at), inv.1, omega inv.2, omega (N.length-set out k v, room),
+        advance out (merged (drop i a) (drop j b)) (merged (drop (i + 1) a) (drop j b)) (merged a b) k v room
+          (step_a a b i j v at way) inv.4,
+        kept out orig k v inv.5)
+
+pub took_b : (a b orig out out' : List ℕ) (i j k i' j' k' v : ℕ)
+    → MergeInv a b orig out i j k
+    → k < length out
+    → get_elem? b j ≡ some v
+    → (length a ≤ i) ⊎ ((w : ℕ) × (get_elem? a i ≡ some w) × (v < w))
+    → out' ≡ set out k v → i' ≡ i → j' ≡ j + 1 → k' ≡ k + 1
+    → MergeInv a b orig out' i' j' k'
+took_b a b orig out out' i j k i' j' k' v inv room at way eo ei ej ek =
+    moved (MergeInv a b orig) eo ei ej ek
+      (inv.0, omega (at_bound b j at), omega inv.2, omega (N.length-set out k v, room),
+        advance out (merged (drop i a) (drop j b)) (merged (drop i a) (drop (j + 1) b)) (merged a b) k v room
+          (step_b a b i j v at way) inv.4,
+        kept out orig k v inv.5)
+
+-- what `merge` ensures where it returns
+pub ends_merge : (a b orig cur new : List ℕ) (i j k : ℕ)
+    → Sorted a → Sorted b
+    → MergeInv a b orig cur i j k
+    → new ≡ cur
+    → NonDecreasing (take k new) × BeginsMerge new k a b
+ends_merge a b orig cur new i j k sa sb inv same_out =
+    let weak : (u v : ℕ) → Lt u v → Le u v = λ u v lt. omega lt in
+    let ordered : NonDecreasing (merged a b) =
+        pairs_nondecreasing (merged a b)
+          (pairs_merged a b (pairs_map Lt Le weak a (sorted_pairs a sa))
+            (pairs_map Lt Le weak b (sorted_pairs b sb))) in
+    let same : take k cur ≡ take k (merged a b) =
+        front cur (merged (drop i a) (drop j b)) (merged a b) k inv.3 inv.4 in
+    subst (λ (o : List ℕ). NonDecreasing (take k o) × BeginsMerge o k a b) (sym same_out)
+      (subst NonDecreasing (sym same) (nondecreasing_take k (merged a b) ordered),
+        (merged a b, (ordered, perm_merged a b), same))
+
+-- ---- the common items: past the smaller head, and one of a tie
+
+abbrev pub common_into : ℕ → List ℕ → (List ℕ → List ℕ) → List ℕ → List ℕ
+common_into x xs rest [] = []
+common_into x xs rest (y ∷ ys) =
+    cond (ltb x y) (rest (y ∷ ys)) (cond (ltb y x) (common_into x xs rest ys) (x ∷ rest ys))
+
+abbrev pub common : List ℕ → List ℕ → List ℕ
+common [] ys = []
+common (x ∷ xs) ys = common_into x xs (common xs) ys
+
+pub common_nil : (xs : List ℕ) → common xs [] ≡ []
+common_nil [] = refl
+common_nil (x ∷ xs) = refl
+
+common_lt : (x y : ℕ) (xs ys : List ℕ) → x < y → common (x ∷ xs) (y ∷ ys) ≡ common xs (y ∷ ys)
+common_lt x y xs ys h =
+    by_cond (λ (r : List ℕ). r ≡ common xs (y ∷ ys)) (ltb x y)
+      (λ _. refl) (λ e. absurd (omega ((ltb-eq-false_iff x y).0 e)))
+
+common_gt : (x y : ℕ) (xs ys : List ℕ) → y < x → common (x ∷ xs) (y ∷ ys) ≡ common (x ∷ xs) ys
+common_gt x y xs ys h =
+    by_cond (λ (r : List ℕ). r ≡ common (x ∷ xs) ys) (ltb x y)
+      (λ e. absurd (omega ((ltb-eq-true_iff x y).0 e)))
+      (λ _. by_cond (λ (r : List ℕ). r ≡ common (x ∷ xs) ys) (ltb y x)
+        (λ _. refl) (λ e. absurd (omega ((ltb-eq-false_iff y x).0 e))))
+
+common_same : (x : ℕ) (xs ys : List ℕ) → common (x ∷ xs) (x ∷ ys) ≡ x ∷ common xs ys
+common_same x xs ys =
+    by_cond (λ (r : List ℕ). r ≡ x ∷ common xs ys) (ltb x x)
+      (λ e. absurd (omega ((ltb-eq-true_iff x x).0 e)))
+      (λ _. by_cond (λ (r : List ℕ). r ≡ x ∷ common xs ys) (ltb x x)
+        (λ e. absurd (omega ((ltb-eq-true_iff x x).0 e))) (λ _. refl))
+
+common_skip_a : (a b : List ℕ) (i j x y : ℕ)
+    → get_elem? a i ≡ some x → get_elem? b j ≡ some y → x < y
+    → common (drop i a) (drop j b) ≡ common (drop (i + 1) a) (drop j b)
+common_skip_a a b i j x y at_a at_b h =
+    ap (λ (r : List ℕ). common r (drop j b)) (next a i x at_a)
+    ∙ ap (common (x ∷ drop (i + 1) a)) (next b j y at_b)
+    ∙ common_lt x y (drop (i + 1) a) (drop (j + 1) b) h
+    ∙ ap (common (drop (i + 1) a)) (sym (next b j y at_b))
+
+common_skip_b : (a b : List ℕ) (i j x y : ℕ)
+    → get_elem? a i ≡ some x → get_elem? b j ≡ some y → y < x
+    → common (drop i a) (drop j b) ≡ common (drop i a) (drop (j + 1) b)
+common_skip_b a b i j x y at_a at_b h =
+    ap (λ (r : List ℕ). common r (drop j b)) (next a i x at_a)
+    ∙ ap (common (x ∷ drop (i + 1) a)) (next b j y at_b)
+    ∙ common_gt x y (drop (i + 1) a) (drop (j + 1) b) h
+    ∙ ap (λ (r : List ℕ). common r (drop (j + 1) b)) (sym (next a i x at_a))
+
+common_both : (a b : List ℕ) (i j x y : ℕ)
+    → get_elem? a i ≡ some x → get_elem? b j ≡ some y → x ≡ y
+    → common (drop i a) (drop j b) ≡ x ∷ common (drop (i + 1) a) (drop (j + 1) b)
+common_both a b i j x y at_a at_b e =
+    ap (λ (r : List ℕ). common r (drop j b)) (next a i x at_a)
+    ∙ ap (common (x ∷ drop (i + 1) a)) (next b j y at_b ∙ ap (λ (n : ℕ). n ∷ drop (j + 1) b) (sym e))
+    ∙ common_same x (drop (i + 1) a) (drop (j + 1) b)
+
+-- the front `k` items of `out` and then what the rest of `a` and `b` have in common are what `a` and `b` have
+abbrev pub CommonInv : (a b orig out : List ℕ) (i j k : ℕ) → Type 0
+CommonInv a b orig out i j k = (i ≤ length a) × (j ≤ length b) × (k ≤ length out)
+    × (take k out ++ common (drop i a) (drop j b) ≡ common a b) × (drop k out ≡ drop k orig)
+
+pub skip_a : (a b orig out out' : List ℕ) (i j k i' j' k' x y : ℕ)
+    → CommonInv a b orig out i j k
+    → get_elem? a i ≡ some x → get_elem? b j ≡ some y → x < y
+    → out' ≡ out → i' ≡ i + 1 → j' ≡ j → k' ≡ k
+    → CommonInv a b orig out' i' j' k'
+skip_a a b orig out out' i j k i' j' k' x y inv at_a at_b lt eo ei ej ek =
+    moved (CommonInv a b orig) eo ei ej ek
+      (omega (at_bound a i at_a), inv.1, inv.2,
+        ap (λ (r : List ℕ). take k out ++ r) (sym (common_skip_a a b i j x y at_a at_b lt)) ∙ inv.3,
+        inv.4)
+
+pub skip_b : (a b orig out out' : List ℕ) (i j k i' j' k' x y : ℕ)
+    → CommonInv a b orig out i j k
+    → get_elem? a i ≡ some x → get_elem? b j ≡ some y → y < x
+    → out' ≡ out → i' ≡ i → j' ≡ j + 1 → k' ≡ k
+    → CommonInv a b orig out' i' j' k'
+skip_b a b orig out out' i j k i' j' k' x y inv at_a at_b lt eo ei ej ek =
+    moved (CommonInv a b orig) eo ei ej ek
+      (inv.0, omega (at_bound b j at_b), inv.2,
+        ap (λ (r : List ℕ). take k out ++ r) (sym (common_skip_b a b i j x y at_a at_b lt)) ∙ inv.3,
+        inv.4)
+
+pub took_both : (a b orig out out' : List ℕ) (i j k i' j' k' x y : ℕ)
+    → CommonInv a b orig out i j k
+    → k < length out
+    → get_elem? a i ≡ some x → get_elem? b j ≡ some y → y ≤ x → x ≤ y
+    → out' ≡ set out k x → i' ≡ i + 1 → j' ≡ j + 1 → k' ≡ k + 1
+    → CommonInv a b orig out' i' j' k'
+took_both a b orig out out' i j k i' j' k' x y inv room at_a at_b down up eo ei ej ek =
+    let e : x ≡ y = omega (down, up) in
+    moved (CommonInv a b orig) eo ei ej ek
+      (omega (at_bound a i at_a), omega (at_bound b j at_b), omega (N.length-set out k x, room),
+        advance out (common (drop i a) (drop j b)) (common (drop (i + 1) a) (drop (j + 1) b)) (common a b) k x
+          room (common_both a b i j x y at_a at_b e) inv.3,
+        kept out orig k x inv.4)
+
+-- ---- what the common items are
+
+each_lt_weaken : (b c : ℕ) (xs : List ℕ) → b ≤ c → Each Lt c xs → Each Lt b xs
+each_lt_weaken b c [] le h = tt
+each_lt_weaken b c (x ∷ xs) le h = (omega h.0, each_lt_weaken b c xs le h.1)
+
+absent : (z : ℕ) (xs : List ℕ) → Each Lt z xs → count z xs ≡ 0
+absent z [] h = refl
+absent z (x ∷ xs) h = grind_qf (absent z xs h.1, h.0)
+
+count_common_into : (x : ℕ) (xs : List ℕ)
+    → ((ys : List ℕ) → Pairs Lt ys → (z : ℕ) → count z (common xs ys) ≡ min (count z xs) (count z ys))
+    → (ys : List ℕ) → Pairs Lt (x ∷ xs) → Pairs Lt ys
+    → (z : ℕ) → count z (common_into x xs (common xs) ys) ≡ min (count z (x ∷ xs)) (count z ys)
+count_common_into x xs rec [] hx hy z = omega
+count_common_into x xs rec (y ∷ ys) hx hy z =
+    by_cond (λ (r : List ℕ). count z r ≡ min (count z (x ∷ xs)) (count z (y ∷ ys))) (ltb x y)
+      (λ e.
+        let lt : x < y = (ltb-eq-true_iff x y).0 e in
+        let ih = rec (y ∷ ys) hy z in
+        elim (cases_eq z x) [
+          | inl same ↦
+              let gone : count z (y ∷ ys) ≡ 0 =
+                  absent z (y ∷ ys) (omega (same, lt), each_lt_weaken z y ys (omega (same, lt)) hy.0) in
+              omega (ih, gone)
+          | inr other ↦ grind_qf (ih, other)
+        ])
+      (λ e.
+        let ge : y ≤ x = (ltb-eq-false_iff x y).0 e in
+        by_cond (λ (r : List ℕ). count z r ≡ min (count z (x ∷ xs)) (count z (y ∷ ys))) (ltb y x)
+          (λ f.
+            let lt : y < x = (ltb-eq-true_iff y x).0 f in
+            let ih = count_common_into x xs rec ys hx hy.1 z in
+            elim (cases_eq z y) [
+              | inl same ↦
+                  let gone : count z (x ∷ xs) ≡ 0 =
+                      absent z (x ∷ xs) (omega (same, lt), each_lt_weaken z x xs (omega (same, lt)) hx.0) in
+                  omega (ih, gone)
+              | inr other ↦ grind_qf (ih, other)
+            ])
+          (λ f.
+            let le : x ≤ y = (ltb-eq-false_iff y x).0 f in
+            grind_qf (rec ys hy.1 z, ge, le)))
+
+pub count_common : (xs ys : List ℕ) → Pairs Lt xs → Pairs Lt ys
+    → (z : ℕ) → count z (common xs ys) ≡ min (count z xs) (count z ys)
+count_common [] ys hx hy z = omega
+count_common (x ∷ xs) ys hx hy z =
+    count_common_into x xs (λ ys' hy'. count_common xs ys' hx.1 hy') ys hx hy z
+
+each_common_into : (b x : ℕ) (xs : List ℕ)
+    → ((ys : List ℕ) → Each Lt b (common xs ys))
+    → (ys : List ℕ) → Each Lt b (x ∷ xs) → Each Lt b (common_into x xs (common xs) ys)
+each_common_into b x xs rec [] hx = tt
+each_common_into b x xs rec (y ∷ ys) hx =
+    by_cond (Each Lt b) (ltb x y) (λ _. rec (y ∷ ys))
+      (λ _. by_cond (Each Lt b) (ltb y x) (λ _. each_common_into b x xs rec ys hx) (λ _. (hx.0, rec ys)))
+
+each_common : (b : ℕ) (xs ys : List ℕ) → Each Lt b xs → Each Lt b (common xs ys)
+each_common b [] ys hx = tt
+each_common b (x ∷ xs) ys hx = each_common_into b x xs (λ ys'. each_common b xs ys' hx.1) ys hx
+
+pairs_common_into : (x : ℕ) (xs : List ℕ)
+    → ((ys : List ℕ) → Pairs Lt (common xs ys))
+    → (ys : List ℕ) → Pairs Lt (x ∷ xs) → Pairs Lt (common_into x xs (common xs) ys)
+pairs_common_into x xs rec [] hx = tt
+pairs_common_into x xs rec (y ∷ ys) hx =
+    by_cond (Pairs Lt) (ltb x y) (λ _. rec (y ∷ ys))
+      (λ _. by_cond (Pairs Lt) (ltb y x) (λ _. pairs_common_into x xs rec ys hx)
+        (λ _. (each_common x xs ys hx.0, rec ys)))
+
+pairs_common : (xs ys : List ℕ) → Pairs Lt xs → Pairs Lt (common xs ys)
+pairs_common [] ys hx = tt
+pairs_common (x ∷ xs) ys hx = pairs_common_into x xs (λ ys'. pairs_common xs ys' hx.1) ys hx
+
+-- what `intersect` ensures where it returns
+pub ends_common : (a b orig cur new : List ℕ) (i j k : ℕ)
+    → Sorted a → Sorted b
+    → CommonInv a b orig cur i j k
+    → new ≡ cur
+    → length cur ≡ length orig
+    → (length a ≤ i) ⊎ ((length b ≤ j) ⊎ (length cur ≤ k))
+    → Sorted (take k new) × ((c : List ℕ) × Intersected a b c × WritesFront orig new k c)
+ends_common a b orig cur new i j k sa sb inv same_out same_length done =
+    let pa : Pairs Lt a = sorted_pairs a sa in
+    let sorted_c : Sorted (common a b) = pairs_sorted (common a b) (pairs_common a b pa) in
+    let same : take k cur ≡ take k (common a b) =
+        front cur (common (drop i a) (drop j b)) (common a b) k inv.2 inv.3 in
+    let size : length (common a b) ≡ k + length (common (drop i a) (drop j b)) =
+        sym (ap length inv.3) ∙ N.length-append (take k cur) (common (drop i a) (drop j b))
+          ∙ ap (λ (n : ℕ). n + length (common (drop i a) (drop j b))) (N.length-take_of_le k cur inv.2) in
+    let fits : k ≡ min (length (common a b)) (length orig) = elim done [
+      | inl short ↦
+          let none : length (common (drop i a) (drop j b)) ≡ 0 =
+              ap (λ (r : List ℕ). length (common r (drop j b))) (ended a i short) in
+          omega (size, none, same_length, inv.2)
+      | inr more ↦ elim more [
+          | inl short ↦
+              let none : length (common (drop i a) (drop j b)) ≡ 0 =
+                  ap (λ (r : List ℕ). length (common (drop i a) r)) (ended b j short)
+                  ∙ ap length (common_nil (drop i a)) in
+              omega (size, none, same_length, inv.2)
+          | inr full ↦ omega (size, same_length, inv.2, full)
+        ]
+    ] in
+    subst (λ (o : List ℕ). Sorted (take k o) × ((c : List ℕ) × Intersected a b c × WritesFront orig o k c))
+      (sym same_out)
+      (subst Sorted (sym same) (sorted_take k (common a b) sorted_c),
+        (common a b, (sorted_c, count_common a b pa (sorted_pairs b sb)), (fits, same, inv.4)))

@@ -1,0 +1,9 @@
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "reqs",
+    deps = [
+        "//build/exp/parse/D/impl:parse",
+        "//library/std",
+    ],
+)

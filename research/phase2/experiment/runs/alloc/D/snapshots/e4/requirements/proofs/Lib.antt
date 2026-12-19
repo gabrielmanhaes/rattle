@@ -1,0 +1,129 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.freemap.specs use Fits, NoFit, NoFitBefore, NoFitBetween, NoFitFrom
+use Rattle.reqs.crate.needs as needs
+from std.Bool use Bool
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some, some-ne-none
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- Two results are the same if each is `none` only when no start fits (or `size` is 0, and then both are `none`),
+-- and each `some` is a fitting start that is best, when only one fitting start is best.
+one_choice : {size : ℕ} (Fit Best : ℕ → Type 0) {r s : Option ℕ}
+    → ((a b : ℕ) → Fit a → Best a → Fit b → Best b → a ≡ b)
+    → ((at : ℕ) → r ≡ some at → Fit at)
+    → ((at : ℕ) → r ≡ some at → Best at)
+    → (r ≡ none → (size ≡ 0) ⊎ ((at : ℕ) → Fit at → ⊥))
+    → (size ≡ 0 → r ≡ none)
+    → ((at : ℕ) → s ≡ some at → Fit at)
+    → ((at : ℕ) → s ≡ some at → Best at)
+    → (s ≡ none → (size ≡ 0) ⊎ ((at : ℕ) → Fit at → ⊥))
+    → (size ≡ 0 → s ≡ none)
+    → r ≡ s
+one_choice {size} Fit Best {r} {s} unique fits_r best_r none_r zero_r fits_s best_s none_s zero_s =
+    elim r as (λ x. r ≡ x → r ≡ s) [
+      | none ↦ λ rn. elim s as (λ y. s ≡ y → r ≡ s) [
+          | none ↦ λ sn. rn ∙ sym sn
+          | some b ↦ λ sb. elim (none_r rn) [
+              | inl zero ↦ absurd (some-ne-none b (sym sb ∙ zero_s zero))
+              | inr nofit ↦ absurd (nofit b (fits_s b sb))
+            ]
+        ] refl
+      | some a ↦ λ ra. elim s as (λ y. s ≡ y → r ≡ s) [
+          | none ↦ λ sn. elim (none_s sn) [
+              | inl zero ↦ absurd (some-ne-none a (sym ra ∙ zero_r zero))
+              | inr nofit ↦ absurd (nofit a (fits_r a ra))
+            ]
+          | some b ↦ λ sb. ra ∙ ap some (unique a b (fits_r a ra) (best_r a ra) (fits_s b sb) (best_s b sb)) ∙ sym sb
+        ] refl
+    ] refl
+
+-- Only one fitting start has no fitting start before it.
+first_unique : (cells : List Bool) (size a b : ℕ)
+    → Fits cells a size → NoFitBefore cells a size → Fits cells b size → NoFitBefore cells b size → a ≡ b
+first_unique cells size a b fa na fb nb =
+    let side : (a < b) ⊎ (b < a) ⊎ (a ≡ b) = omega in
+    elim side [
+      | inl less ↦ absurd (nb a less fa)
+      | inr (inl more) ↦ absurd (na b more fb)
+      | inr (inr equal) ↦ equal
+    ]
+
+-- What `allocate_next`'s contract says of the start that it returns, besides that it fits.
+abbrev NextBest : List Bool → ℕ → ℕ → ℕ → Type 0
+NextBest cells hint size at =
+    (hint ≤ at → NoFitBetween cells hint at size) × (at < hint → NoFitFrom cells hint size × NoFitBefore cells at size)
+
+-- Only one fitting start is the next fit from `hint`.
+next_unique : (cells : List Bool) (hint size a b : ℕ)
+    → Fits cells a size → NextBest cells hint size a → Fits cells b size → NextBest cells hint size b → a ≡ b
+next_unique cells hint size a b fa ba fb bb =
+    let side_a : (hint ≤ a) ⊎ (a < hint) = omega in
+    let side_b : (hint ≤ b) ⊎ (b < hint) = omega in
+    elim side_a [
+      | inl ha ↦ elim side_b [
+          | inl hb ↦
+              let side : (a < b) ⊎ (b < a) ⊎ (a ≡ b) = omega in
+              elim side [
+                | inl less ↦ absurd (bb.0 hb a ha less fa)
+                | inr (inl more) ↦ absurd (ba.0 ha b hb more fb)
+                | inr (inr equal) ↦ equal
+              ]
+          | inr lb ↦ absurd ((bb.1 lb).0 a ha fa)
+        ]
+      | inr la ↦ elim side_b [
+          | inl hb ↦ absurd ((ba.1 la).0 b hb fb)
+          | inr lb ↦ first_unique cells size a b fa (ba.1 la).1 fb (bb.1 lb).1
+        ]
+    ]
+
+-- The second call's facts are about `other`, which is `one`.
+mod _ {one other : List Bool} {size : ℕ} {s : Option ℕ} (same : other ≡ one) where
+  moved_fits : ((at : ℕ) → s ≡ some at → Fits other at size) → (at : ℕ) → s ≡ some at → Fits one at size
+  moved_fits fits at is = subst (λ map. Fits map at size) same (fits at is)
+
+  moved_first : ((at : ℕ) → s ≡ some at → NoFitBefore other at size) → (at : ℕ) → s ≡ some at → NoFitBefore one at size
+  moved_first first at is = subst (λ map. NoFitBefore map at size) same (first at is)
+
+  moved_none : (s ≡ none → (size ≡ 0) ⊎ NoFit other size) → s ≡ none → (size ≡ 0) ⊎ NoFit one size
+  moved_none none_s is = subst (λ map. (size ≡ 0) ⊎ NoFit map size) same (none_s is)
+
+  moved_next : {hint : ℕ} → ((at : ℕ) → s ≡ some at → NextBest other hint size at)
+      → (at : ℕ) → s ≡ some at → NextBest one hint size at
+  moved_next {hint} next at is = subst (λ map. NextBest map hint size at) same (next at is)
+
+pub allocate_is_deterministic {𝓁} : needs.allocate_is_deterministic-needs {𝓁}
+allocate_is_deterministic = record {
+  returns = λ known.
+    let same = known.requires in
+    one_choice (λ at. Fits _ at _) (λ at. NoFitBefore _ at _)
+      (λ a b fa na fb nb. first_unique _ _ a b fa na fb nb)
+      known.allocate.ensures.fits known.allocate.ensures.first known.allocate.ensures.none
+      known.allocate.ensures.zero
+      (moved_fits same known.allocate-2.ensures.fits)
+      (moved_first same known.allocate-2.ensures.first)
+      (moved_none same known.allocate-2.ensures.none)
+      known.allocate-2.ensures.zero
+}
+
+pub allocate_next_is_deterministic {𝓁} : needs.allocate_next_is_deterministic-needs {𝓁}
+allocate_next_is_deterministic = record {
+  returns = λ known.
+    let same = known.requires in
+    one_choice (λ at. Fits _ at _) (λ at. NextBest _ _ _ at)
+      (λ a b fa na fb nb. next_unique _ _ _ a b fa na fb nb)
+      known.allocate_next.ensures.fits
+      (λ at is. (known.allocate_next.ensures.onward at is, known.allocate_next.ensures.wraps at is))
+      known.allocate_next.ensures.none
+      known.allocate_next.ensures.zero
+      (moved_fits same known.allocate_next-2.ensures.fits)
+      (moved_next same (λ at is. (known.allocate_next-2.ensures.onward at is, known.allocate_next-2.ensures.wraps at is)))
+      (moved_none same known.allocate_next-2.ensures.none)
+      known.allocate_next-2.ensures.zero
+}

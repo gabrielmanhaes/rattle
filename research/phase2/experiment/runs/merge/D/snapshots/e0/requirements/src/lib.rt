@@ -1,0 +1,8 @@
+//! What the stakeholder requires of `merge`, as callers whose contracts state it.
+//! Each public function here calls the API and states a required property in its `ensures`.
+//! A function in module `accepted` names an API function whose every allowed result is accepted.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod accepted {}

@@ -1,0 +1,35 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.merge.crate.given use gallop-given, is_sorted-given, merge-given, walk-given
+from Rattle.merge.crate.proofs.Steps use Halving, Leaping, Merging, Walking
+from native.List use get_or, length
+
+abbrev pub is_sorted {𝓁} : is_sorted-given {𝓁, _}
+is_sorted = record {
+  pairs = λ now.
+      (1 ≤ now.i)
+      × ((p q : ℕ) → p ≤ q → q < now.i → q < length now.xs.now → get_or now.xs.now p 0 ≤ get_or now.xs.now q 0);
+  pairs-measure = λ now. length now.xs - now.i;
+}
+
+abbrev pub merge {𝓁} : merge-given {𝓁, _}
+merge = record {
+  merging = λ now. Merging now.a.now now.b.now now.out.old now.args.out.old now.i now.j now.k;
+  merging-measure = λ now. length now.out - now.k;
+}
+
+abbrev pub walk {𝓁} : walk-given {𝓁, _}
+walk = record {
+  items = λ now. Walking now.short.now now.long.now now.out.old now.args.out.old now.i now.p now.k;
+  items-measure = λ now. length now.short - now.i;
+}
+
+abbrev pub gallop {𝓁} : gallop-given {𝓁, _}
+gallop = record {
+  leaps = λ now. Leaping now.long.now now.args.from now.x now.n now.lo now.step;
+  leaps-measure = λ now. now.n - now.lo;
+  halves = λ now. Halving now.long.now now.args.from now.x now.n now.lo now.hi;
+  halves-measure = λ now. now.hi - now.lo;
+}

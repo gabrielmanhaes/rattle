@@ -1,0 +1,240 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Numbers as bytes, the bits of a mask, and the parts of a list that two positions share.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+use Rattle.core.specs.Numbers.Bits as words
+from Rattle.core.specs.Numbers.Bits use TrailingZeros
+from Rattle.core.specs.Lemmas.Numbers.Simd use get_or-zip_with, test_bit-bitmask
+from Rattle.core.specs.Numbers.Simd use bitmask
+from Rattle.bytes.specs use Loaded
+from Rattle.format.specs.Bits use bits, from_lsb, lsb
+from Rattle.format.specs.Bytes use little_endian
+from Rattle.lemmas.specs.Base use
+    drop-take, drop_more, eqb-false, eqb-true, lt-ltb, mod-mod-pow, read_at, split, take-take
+from Rattle.lemmas.specs.BitLaws use Bytes, bytes_of-bits, from_lsb-lsb, lsb-mod
+from Rattle.lemmas.specs.Chained.Bits use bytes_of
+from Rattle.lemmas.specs.LittleEndian use bits-little_endian, little_endian-Bytes, take-little_endian
+from native.Bits use
+    bit_xor-eq-zero_iff, bit_xor-mod-two-pow, bit_xor_self, test_bit, test_bit-mod-two-pow,
+    test_bit_def, zero-test_bit
+from native.Bool use eqb, ltb
+from native.List use
+    drop, drop-drop, ext_get_or, get_elem?, get_or, get_or-map_of_lt, get_or-take, length,
+    length-drop, length-take_of_le, length-zip_with, take, take-add
+from native.Nat use mod-eq_of_lt, zero-mod
+from std.Bool use Bool, false, not, true, ◌&&◌
+from std.List use List, [], map, zip_with, ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use some
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- numbers as bytes
+
+-- `core`'s bytes of a number are the format's.
+pub same_bytes : (n v : ℕ) → words.little_endian n v ≡ little_endian n v
+same_bytes zero v = refl
+same_bytes (suc n) v = ap (λ (l : List ℕ). v % 256 ∷ l) (same_bytes n (v / 256))
+
+length-bytes : (n v : ℕ) → length (little_endian n v) ≡ n
+length-bytes zero v = refl
+length-bytes (suc n) v = ap suc (length-bytes n (v / 256))
+
+pub loaded : (n v : ℕ) (xs : List ℕ) → v < 2 ^ (n * 8) → little_endian n v ≡ take n xs → Loaded n v xs
+loaded n v xs fits same = record {
+  value = same;
+  number =
+    sym (
+      ap (λ (l : List ℕ). from_lsb (bits l)) (sym same)
+      ∙ ap from_lsb (bits-little_endian n v)
+      ∙ from_lsb-lsb (n * 8) v
+      ∙ mod-eq_of_lt fits);
+  bytes = subst Bytes same (little_endian-Bytes n v);
+}
+
+-- Two numbers have the same low bytes if they agree below those bytes' bits.
+pub bytes_agree : (n v w : ℕ)
+    → v % 2 ^ (n * 8) ≡ w % 2 ^ (n * 8)
+    → little_endian n v ≡ little_endian n w
+bytes_agree n v w h =
+    let same_bits : bits (little_endian n v) ≡ bits (little_endian n w) =
+          bits-little_endian n v
+          ∙ sym (lsb-mod (n * 8) v)
+          ∙ ap (lsb (n * 8)) h
+          ∙ lsb-mod (n * 8) w
+          ∙ sym (bits-little_endian n w) in
+    sym (bytes_of-bits (little_endian n v) [] (little_endian-Bytes n v))
+    ∙ ap₂ (λ (k : ℕ) (l : List ℕ). bytes_of k (l ++ []))
+        (length-bytes n v ∙ sym (length-bytes n w)) same_bits
+    ∙ bytes_of-bits (little_endian n w) [] (little_endian-Bytes n w)
+
+-- And only then.
+pub bytes_differ : (n v w : ℕ)
+    → little_endian n v ≡ little_endian n w
+    → v % 2 ^ (n * 8) ≡ w % 2 ^ (n * 8)
+bytes_differ n v w h =
+    sym (from_lsb-lsb (n * 8) v)
+    ∙ ap from_lsb (sym (bits-little_endian n v) ∙ ap bits h ∙ bits-little_endian n w)
+    ∙ from_lsb-lsb (n * 8) w
+
+-- ---- the lowest bit that is set
+
+pub tz_le : {w x c : ℕ} → TrailingZeros w x c → c ≤ w
+tz_le {w} {x} {c} tz =
+    split x 0 (λ low. omega (tz.of_zero (omega low))) λ high. omega ((tz.below_one high).0)
+
+-- A number with a bit set isn't 0.
+pub tz_pos : {w x c : ℕ} → TrailingZeros w x c → c < w → 0 < x
+tz_pos {w} {x} {c} tz below =
+    split x 0 (λ low. absurd (omega (tz.of_zero (omega low), below))) λ high. high
+
+-- Below the lowest bit at which two words differ, they agree.
+pub agree_below : (a b k c : ℕ) → bit_xor a b % 2 ^ c ≡ 0 → k ≤ c → a % 2 ^ k ≡ b % 2 ^ k
+agree_below a b k c zeros le =
+    let low : bit_xor a b % 2 ^ k ≡ 0 =
+          sym (mod-mod-pow (bit_xor a b) k c le)
+          ∙ ap (λ (y : ℕ). y % 2 ^ k) zeros
+          ∙ zero-mod (2 ^ k) in
+    (bit_xor-eq-zero_iff (a % 2 ^ k) (b % 2 ^ k)).0 (sym (bit_xor-mod-two-pow k a b) ∙ low)
+
+-- A set bit below k leaves something below k.
+pub bit_set : (x c k : ℕ) → x / 2 ^ c % 2 ≡ 1 → c < k → x % 2 ^ k ≢ 0
+bit_set x c k one below zeros =
+    let set : test_bit (x % 2 ^ k) c ≡ true =
+          test_bit-mod-two-pow k x c
+          ∙ ap₂ (λ (p q : Bool). p && q) (lt-ltb c k below)
+              (test_bit_def x c ∙ ap (λ (y : ℕ). eqb y 1) one) in
+    let unset : test_bit (x % 2 ^ k) c ≡ false =
+          ap (λ (y : ℕ). test_bit y c) zeros ∙ zero-test_bit c in
+    cc only (set, unset)
+
+-- Bits below the lowest set one are clear.
+pub bit_clear : {w x c : ℕ} → TrailingZeros w x c → (i : ℕ) → i < c → test_bit x i ≡ false
+bit_clear {w} {x} {c} tz i below =
+    ap (λ (p : Bool). p && test_bit x i) (sym (lt-ltb i c below))
+    ∙ sym (test_bit-mod-two-pow c x i)
+    ∙ ap (λ (y : ℕ). test_bit y i) tz.zeros
+    ∙ zero-test_bit i
+
+-- ---- lanes
+
+not_false : (b : Bool) → not b ≡ false → b ≡ true
+not_false true _ = refl
+not_false false h = absurd (cc only h)
+
+not_true : (b : Bool) → not b ≡ true → b ≡ false
+not_true true h = absurd (cc only h)
+not_true false _ = refl
+
+-- A lane's bit in the mask of the lanes that differ.
+lane_bit : (n i : ℕ) (xs ys : List ℕ)
+    → n ≤ length xs
+    → n ≤ length ys
+    → i < n
+    → test_bit (bitmask (map not (zip_with eqb (take n xs) (take n ys)))) i
+      ≡ not (eqb (get_or xs i 0) (get_or ys i 0))
+lane_bit n i xs ys lx ly below =
+    let tx : length (take n xs) ≡ n = length-take_of_le n xs lx in
+    let ty : length (take n ys) ≡ n = length-take_of_le n ys ly in
+    test_bit-bitmask _ i
+    ∙ get_or-map_of_lt (zip_with eqb (take n xs) (take n ys)) true false i not
+        (omega (length-zip_with eqb (take n xs) (take n ys), tx, ty, below))
+    ∙ ap not (
+        get_or-zip_with eqb (take n xs) (take n ys) i 0 0 true (omega (tx, below)) (omega (ty, below))
+        ∙ ap₂ eqb (get_or-take n xs i 0 below) (get_or-take n ys i 0 below))
+
+-- What the count of a mask's clear low bits says of the lanes that it compares.
+pub lanes : (n c d : ℕ) (mask : List Bool) (x y xs ys : List ℕ)
+    → n ≤ length xs
+    → n ≤ length ys
+    → x ≡ take n xs
+    → y ≡ take n ys
+    → d ≡ bitmask mask
+    → mask ≡ map not (zip_with eqb x y)
+    → TrailingZeros n d c
+    → (c ≤ n) × (take c xs ≡ take c ys) × (c < n → take (c + 1) xs ≢ take (c + 1) ys)
+lanes n c d mask x y xs ys lx ly ex ey ed emask tz =
+    let whole : d ≡ bitmask (map not (zip_with eqb (take n xs) (take n ys))) =
+          ed ∙ ap bitmask (emask ∙ ap₂ (λ (p q : List ℕ). map not (zip_with eqb p q)) ex ey) in
+    let bit : (i : ℕ) → i < n → test_bit d i ≡ not (eqb (get_or xs i 0) (get_or ys i 0)) =
+          λ i below. ap (λ (e : ℕ). test_bit e i) whole ∙ lane_bit n i xs ys lx ly below in
+    let le : c ≤ n = tz_le tz in
+    let tc : length (take c xs) ≡ c = length-take_of_le c xs (omega (le, lx)) in
+    let agree : (i : ℕ) → i < length (take c xs) → get_or (take c xs) i 0 ≡ get_or (take c ys) i 0 =
+          λ i inside.
+            let below : i < c = omega (inside, tc) in
+            get_or-take c xs i 0 below
+            ∙ eqb-true _ _ (not_false _ (sym (bit i (omega (below, le))) ∙ bit_clear tz i below))
+            ∙ sym (get_or-take c ys i 0 below) in
+    let same : take c xs ≡ take c ys =
+          ext_get_or 0 (take c xs) (take c ys)
+            (tc ∙ sym (length-take_of_le c ys (omega (le, ly)))) agree in
+    let stops : c < n → take (c + 1) xs ≢ take (c + 1) ys =
+          λ below equal.
+            let set : test_bit d c ≡ true =
+                  test_bit_def d c ∙ ap (λ (y : ℕ). eqb y 1) (tz.below_one (tz_pos tz below)).1 in
+            let differ : eqb (get_or xs c 0) (get_or ys c 0) ≡ false =
+                  not_true _ (sym (bit c below) ∙ set) in
+            eqb-false _ _ differ (
+              sym (get_or-take (c + 1) xs c 0 (omega))
+              ∙ ap (λ (l : List ℕ). get_or l c 0) equal
+              ∙ get_or-take (c + 1) ys c 0 (omega)) in
+    (le, same, stops)
+
+-- The same, for two blocks of `n` bytes of a slice.
+pub compared : (n : ℕ) {c d : ℕ} {mask : List Bool} {x y bx by : List ℕ} (s : List ℕ) (a b : ℕ)
+    → a + n ≤ length s
+    → b + n ≤ length s
+    → x ≡ bx
+    → bx ≡ take n (drop a s)
+    → y ≡ by
+    → by ≡ take n (drop b s)
+    → d ≡ bitmask mask
+    → mask ≡ map not (zip_with eqb x y)
+    → TrailingZeros n d c
+    → (c ≤ n)
+      × (take c (drop a s) ≡ take c (drop b s))
+      × (c < n → take (c + 1) (drop a s) ≢ take (c + 1) (drop b s))
+compared n s a b la lb ex ebx ey eby ed emask tz =
+    lanes n _ _ _ _ _ (drop a s) (drop b s)
+      (omega (length-drop a s, la)) (omega (length-drop b s, lb))
+      (ex ∙ ebx) (ey ∙ eby) ed emask tz
+
+-- ---- matches
+
+-- A match, and a match where it ends, make one match.
+pub joined : (s : List ℕ) (a b n m : ℕ)
+    → take n (drop a s) ≡ take n (drop b s)
+    → take m (drop (a + n) s) ≡ take m (drop (b + n) s)
+    → take (n + m) (drop a s) ≡ take (n + m) (drop b s)
+joined s a b n m first second =
+    take-add n m (drop a s)
+    ∙ ap₂ (λ (p q : List ℕ). p ++ q) first
+        (ap (take m) (drop-drop n a s) ∙ second ∙ sym (ap (take m) (drop-drop n b s)))
+    ∙ sym (take-add n m (drop b s))
+
+-- A match goes on past any part of it.
+pub later : (s : List ℕ) (a b n m : ℕ)
+    → take (n + m) (drop a s) ≡ take (n + m) (drop b s)
+    → take m (drop (a + n) s) ≡ take m (drop (b + n) s)
+later s a b n m h =
+    ap (take m) (sym (drop-drop n a s))
+    ∙ sym (drop-take n m (drop a s))
+    ∙ ap (drop n) h
+    ∙ drop-take n m (drop b s)
+    ∙ ap (take m) (drop-drop n b s)
+
+-- Any start of a match is one.
+pub shorter : (s : List ℕ) (a b n m : ℕ)
+    → m ≤ n
+    → take n (drop a s) ≡ take n (drop b s)
+    → take m (drop a s) ≡ take m (drop b s)
+shorter s a b n m le h =
+    sym (take-take m n (drop a s) le) ∙ ap (take m) h ∙ take-take m n (drop b s) le
+
+-- The byte at a position, as a part of the list.
+pub one_at : (s : List ℕ) (i v : ℕ) → get_elem? s i ≡ some v → take 1 (drop i s) ≡ [ v ]
+one_at s i v e =
+    let r = read_at s i v v e in
+    ap (take 1) (drop_more s i v r.0) ∙ ap (λ (y : ℕ). [ y ]) r.1

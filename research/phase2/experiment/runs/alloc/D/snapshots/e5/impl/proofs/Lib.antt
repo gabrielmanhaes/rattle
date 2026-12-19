@@ -1,0 +1,154 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Scan
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.freemap.crate.needs as needs
+from Rattle.freemap.crate.proofs.Scan use
+    best_few, best_free, best_init, best_keep, best_none, best_some, best_take, fill_all, fill_init, fill_keeps,
+    fill_step, first_found, first_free, first_init, first_missing, first_used, moved, read, unchanged
+from native.List use get_or, get_or-eq_default, length
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Logic use inl, inr
+from std.Path use sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- `release`
+
+pub release-returns-clause-zero {𝓁} : needs.release-returns-clause-zero-goal {𝓁}
+release-returns-clause-zero known none =
+    known.end-free
+    ∙ unchanged known.args.free.old known.borrow-fill.new known.args.at known.args.size known.fill.ensures.keeps none
+
+-- ---- `fill`
+
+pub fill-loop-i-init {𝓁} : needs.fill-loop-i-init-goal {𝓁}
+fill-loop-i-init known =
+    fill_init known.args.free.old known.args.at known.args.size known.end.result known.args.value known.end.is
+
+pub fill-loop-i-preserved {𝓁} : needs.fill-loop-i-preserved-goal {𝓁}
+fill-loop-i-preserved known =
+    fill_step known.args.free.old known.loop-i.free known.args.at known.args.size known.end.result known.loop-i.i
+      known.i.result known.args.value known.loop-i.free-keeps_length known.requires known.loop-i-test.is known.i.is
+      known.loop-i.invariant
+
+pub fill-returns-clause-all {𝓁} : needs.fill-returns-clause-all-goal {𝓁}
+fill-returns-clause-all known =
+    fill_all known.args.free.old known.loop-i.free known.args.free.new known.args.at known.args.size known.end.result
+      known.loop-i.i known.args.value known.end-free known.loop-i-test.is known.loop-i.invariant
+
+pub fill-returns-clause-keeps {𝓁} : needs.fill-returns-clause-keeps-goal {𝓁}
+fill-returns-clause-keeps known =
+    fill_keeps known.args.free.old known.loop-i.free known.args.free.new known.args.at known.args.size
+      known.end.result known.loop-i.i known.args.value known.end-free known.loop-i.free-keeps_length
+      known.loop-i-test.is known.loop-i.invariant
+
+-- ---- `first_fit`
+
+pub first_fit-loop-i-init {𝓁} : needs.first_fit-loop-i-init-goal {𝓁}
+first_fit-loop-i-init known = first_init known.args.free.now known.args.from known.args.size known.requires
+
+pub first_fit-loop-i-preserved {𝓁} : needs.first_fit-loop-i-preserved-goal {𝓁}
+first_fit-loop-i-preserved known =
+    let cells = known.args.free.now in
+    let got = read cells known.loop-i.i known.element-free.value known.element-free.is in
+    elim known.if-free.branch [
+      | inl way ↦
+          first_free cells known.args.from known.args.size known.loop-i.i known.loop-i.run known.i.result
+            known.if-free.run (got ∙ way.if-free.is) (way.run-is ∙ way.run.is)
+            (λ e. way.if-run-size.is (sym way.run-is ∙ e)) known.i.is known.loop-i.invariant
+      | inr way ↦
+          first_used cells known.args.from known.args.size known.loop-i.i known.loop-i.run known.i.result
+            known.if-free.run (got ∙ way.if-free.is) way.run-is known.i.is known.loop-i.invariant
+    ]
+
+pub first_fit-returns-then-run-size-clause-found {𝓁} : needs.first_fit-returns-then-run-size-clause-found-goal {𝓁}
+first_fit-returns-then-run-size-clause-found known at same =
+    let cells = known.args.free.now in
+    first_found cells known.args.from known.args.size known.loop-i.i known.loop-i.run at
+      (omega only (known.loop-i-test.is, known.len-n.ensures.value))
+      (read cells known.loop-i.i known.element-free.value known.element-free.is ∙ known.if-free.is)
+      (sym known.run.is ∙ known.if-run-size.is) (grind only same) known.loop-i.invariant
+
+pub first_fit-returns-clause-missing {𝓁} : needs.first_fit-returns-clause-missing-goal {𝓁}
+first_fit-returns-clause-missing known _ =
+    first_missing known.args.free.now known.args.from known.args.size known.loop-i.i known.loop-i.run
+      (omega only (known.loop-i-test.is, known.len-n.ensures.value)) known.loop-i.invariant
+
+-- ---- `best_fit`
+
+pub best_fit-loop-i-init {𝓁} : needs.best_fit-loop-i-init-goal {𝓁}
+best_fit-loop-i-init known = best_init known.args.free.now known.args.size
+
+pub best_fit-overflow_add-run {𝓁} : needs.best_fit-overflow_add-run-goal {𝓁}
+best_fit-overflow_add-run known =
+    omega only (known.if-i-n.is, known.len-n.ensures.value, known.ranges.free-length,
+      best_few known.args.free.now known.args.size known.loop-i.i known.loop-i.run known.loop-i.best_at
+        known.loop-i.best_len known.loop-i.invariant)
+
+pub best_fit-overflow_sub-best_at {𝓁} : needs.best_fit-overflow_sub-best_at-goal {𝓁}
+best_fit-overflow_sub-best_at known =
+    best_few known.args.free.now known.args.size known.loop-i.i known.loop-i.run known.loop-i.best_at
+      known.loop-i.best_len known.loop-i.invariant
+
+pub best_fit-loop-i-preserved {𝓁} : needs.best_fit-loop-i-preserved-goal {𝓁}
+best_fit-loop-i-preserved known =
+    let cells = known.args.free.now in
+    let size = known.args.size in
+    let i = known.loop-i.i in
+    let run = known.loop-i.run in
+    let at = known.loop-i.best_at in
+    let len = known.loop-i.best_len in
+    let after = known.after-if-i-n in
+    let inv = known.loop-i.invariant in
+    let n_is = known.len-n.ensures.value in
+    elim after.branch [
+      | inl way ↦
+          moved cells size (i + 1) (run + 1) at len known.i.result after.run after.best_at after.best_len known.i.is
+            (way.run-is ∙ way.run.is) way.best_at-is way.best_len-is
+            (best_free cells size i run at len
+              (read cells i way.element-free.value way.element-free.is ∙ way.if-free.is) inv)
+      | inr way ↦
+          let no : get_or cells i false ≡ false =
+              elim way.not-then-i-n.branch [
+                | inl w ↦ get_or-eq_default cells false (omega only (w.if-i-n.is, n_is))
+                | inr w ↦ read cells i w.element-free.value w.element-free.is ∙ w.if-free.is
+              ] in
+          let within : i ≤ length cells = omega only (known.loop-i-test.is, n_is) in
+          elim way.after-if-size-run.branch [
+            | inl w ↦
+                moved cells size (i + 1) 0 (i - run) run known.i.result after.run after.best_at after.best_len
+                  known.i.is way.run-is (way.best_at-is ∙ w.best_at-is ∙ w.best_at.is) (way.best_len-is ∙ w.best_len-is)
+                  (best_take cells size i run at len known.requires no within w.if-size-run.is
+                    (elim w.after-if-best_len-eq0.branch [
+                      | inl v ↦ inl v.if-best_len-eq0.is
+                      | inr v ↦ inr v.if-run-best_len.is
+                    ])
+                    inv)
+            | inr w ↦
+                moved cells size (i + 1) 0 at len known.i.result after.run after.best_at after.best_len
+                  known.i.is way.run-is (way.best_at-is ∙ w.best_at-is) (way.best_len-is ∙ w.best_len-is)
+                  (best_keep cells size i run at len known.requires no within
+                    (elim w.not-then-size-run.branch [
+                      | inl v ↦ inl v.if-size-run.is
+                      | inr v ↦ inr (omega only v.if-best_len-eq0.is, v.if-run-best_len.is)
+                    ])
+                    inv)
+          ]
+    ]
+
+pub best_fit-returns-then-best_len-eq0-clause-missing {𝓁} : needs.best_fit-returns-then-best_len-eq0-clause-missing-goal {𝓁}
+best_fit-returns-then-best_len-eq0-clause-missing known _ =
+    best_none known.args.free.now known.args.size known.loop-i.i known.loop-i.run known.loop-i.best_at
+      known.loop-i.best_len (omega only (known.loop-i-test.is, known.len-n.ensures.value))
+      known.if-best_len-eq0-2.is known.loop-i.invariant
+
+pub best_fit-returns-clause-found {𝓁} : needs.best_fit-returns-clause-found-goal {𝓁}
+best_fit-returns-clause-found known at same =
+    best_some known.args.free.now known.args.size known.loop-i.i known.loop-i.run known.loop-i.best_at
+      known.loop-i.best_len at (grind only same) known.requires
+      (omega only (known.loop-i-test.is, known.len-n.ensures.value)) known.if-best_len-eq0-2.is known.loop-i.invariant

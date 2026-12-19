@@ -1,0 +1,32 @@
+-- What looking up a key in a list of records means.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌+◌
+from RattleGenerated.Prelude use List, Some
+from native.Bool use eqb
+from native.List use get_elem?
+from std.Bool use cond
+from std.List use [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- The key that marks a deleted record's slot. No real record has it, so no lookup reports a slot that holds it.
+abbrev pub deleted : ℕ
+deleted = 4294967295
+
+-- `key` occurs among the items.
+abbrev pub Has : List ℕ → ℕ → Type 0
+Has items key = (i : ℕ) × (get_elem? items i ≡ Some key)
+
+-- `key` occurs among the items at a position from `start` up to but not including `end`. Any `start` and `end` make
+-- sense: no key occurs at a position past the last item, so a window that runs past the end stops there.
+-- A match at `i` with `¬ HasIn items key start i` is the earliest in the window; later ones are retransmissions.
+abbrev pub HasIn : List ℕ → ℕ → ℕ → ℕ → Type 0
+HasIn items key start end = (i : ℕ) × (start ≤ i) × (i < end) × (get_elem? items i ≡ Some key)
+
+-- The items are in ascending order; equal items may sit side by side.
+abbrev pub Sorted : List ℕ → Type 0
+Sorted items = (i j x y : ℕ) → i ≤ j → get_elem? items i ≡ Some x → get_elem? items j ≡ Some y → x ≤ y
+
+-- How many of the items are `key`.
+abbrev pub occurrences : ℕ → List ℕ → ℕ
+occurrences _ [] = 0
+occurrences key (x ∷ rest) = cond (eqb x key) 1 0 + occurrences key rest

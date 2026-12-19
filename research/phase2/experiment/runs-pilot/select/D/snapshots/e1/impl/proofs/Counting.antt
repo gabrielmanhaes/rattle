@@ -1,0 +1,23 @@
+-- Counting the items below, or at most, a value.
+
+from Prim.Native.Nat use suc, ℕ, ◌+◌
+from Rattle.select.specs use AllAtMost, at_most, below
+from RattleGenerated.Prelude use List
+from native.List use length
+from std.List use [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- No item is below 0.
+pub below_zero : (items : List ℕ) → below 0 items ≡ 0
+below_zero [] = refl
+below_zero (_ ∷ rest) = grind only (below_zero rest)
+
+-- The items below `value + 1` are those at most `value`.
+pub below_next : (value : ℕ) (items : List ℕ) → below (value + 1) items ≡ at_most value items
+below_next _ [] = refl
+below_next value (_ ∷ rest) = grind only (below_next value rest)
+
+-- If no item is above `top`, every item is at most `top`.
+pub at_most_all : (items : List ℕ) (top : ℕ) → AllAtMost items top → at_most top items ≡ length items
+at_most_all [] _ _ = refl
+at_most_all (x ∷ rest) top all = grind only (all 0 x refl, at_most_all rest top λ i y found. all (suc i) y found)

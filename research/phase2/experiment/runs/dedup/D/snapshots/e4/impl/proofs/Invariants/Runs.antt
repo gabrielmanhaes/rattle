@@ -1,0 +1,21 @@
+-- What `gather` keeps of a list, and what its loop knows.
+from Prim.Native.Nat use ℕ, ◌≤◌
+from native.Bool use eqb
+from native.List use drop, length, take
+from std.Bool use cond
+from std.List use List, Perm, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- The items of `rest` that differ from the item just before them, where `last` comes just before `rest`.
+abbrev pub uniq_from : ℕ → List ℕ → List ℕ
+uniq_from _ [] = []
+uniq_from last (x ∷ rest) = cond (eqb x last) (uniq_from last rest) (x ∷ uniq_from x rest)
+
+-- The loop has looked at `old[..index]`. What it kept is at the front of `items`, and the rest of
+-- `old` is still where it was.
+abbrev pub Gathering : (old : List ℕ) (start first : ℕ) (items : List ℕ) (kept last index : ℕ) → Type 0
+Gathering old start first items kept last index =
+    (start ≤ kept) × (kept ≤ index) × (index ≤ length old)
+    × (take kept items ++ uniq_from last (drop index old) ≡ take start old ++ uniq_from first (drop start old))
+    × (drop index items ≡ drop index old)
+    × Perm items old

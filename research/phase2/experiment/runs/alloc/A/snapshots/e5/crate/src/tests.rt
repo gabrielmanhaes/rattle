@@ -1,0 +1,117 @@
+use super::*;
+
+#[test]
+#[partial]
+fn allocates_a_free_block() {
+    let mut free = [true, true, true, true];
+    assert!(allocate(&mut free, 3) == Some(0));
+    assert!(!free[0] && !free[1] && !free[2]);
+}
+
+#[test]
+#[partial]
+fn refuses_when_no_block_fits() {
+    let mut free = [true, false, true, true, false, true];
+    assert!(allocate(&mut free, 3).is_none());
+}
+
+#[test]
+#[partial]
+fn releases_a_block() {
+    let mut free = [false, false, false, true];
+    release(&mut free, 1, 2);
+    assert!(free[1] && free[2]);
+    assert!(allocate(&mut free, 3) == Some(1));
+}
+
+#[test]
+#[partial]
+fn refuses_zero_size() {
+    let mut free = [true, false];
+    assert!(allocate(&mut free, 0).is_none());
+    assert!(free[0] && !free[1]);
+    release(&mut free, 1, 0);
+    assert!(free[0] && !free[1]);
+}
+
+#[test]
+#[partial]
+fn next_fit_starts_at_hint() {
+    let mut free = [true, true, true, true, true, true];
+    assert!(allocate_next(&mut free, 2, 3) == Some(3));
+    assert!(free[0] && free[1] && free[2] && !free[3] && !free[4] && free[5]);
+    assert!(allocate_next(&mut free, 1, 5) == Some(5));
+}
+
+#[test]
+#[partial]
+fn next_fit_skips_used_cells_after_hint() {
+    let mut free = [true, true, false, true, false, true, true];
+    assert!(allocate_next(&mut free, 2, 2) == Some(5));
+}
+
+#[test]
+#[partial]
+fn next_fit_wraps_around() {
+    let mut free = [true, true, false, true, false, true];
+    assert!(allocate_next(&mut free, 2, 3) == Some(0));
+    assert!(!free[0] && !free[1]);
+    let mut free = [true, true, true];
+    assert!(allocate_next(&mut free, 2, 7) == Some(0));
+}
+
+#[test]
+#[partial]
+fn next_fit_refuses() {
+    let mut free = [true, false, true, true, false, true];
+    assert!(allocate_next(&mut free, 3, 2).is_none());
+    let mut free = [true, true];
+    assert!(allocate_next(&mut free, 0, 0).is_none());
+    assert!(free[0] && free[1]);
+}
+
+#[test]
+#[partial]
+fn skips_runs_just_too_short() {
+    let mut free = [true, true, false, true, true, false, true, true, true, false, true, true, true];
+    assert!(allocate(&mut free, 3) == Some(6));
+    assert!(!free[6] && !free[7] && !free[8] && free[10]);
+    assert!(allocate_next(&mut free, 3, 7) == Some(10));
+    assert!(allocate_next(&mut free, 2, 7) == Some(0));
+}
+
+#[test]
+#[partial]
+fn other_cells_never_change() {
+    let mut free = [false, true, true, false, true, true, true, false];
+    assert!(allocate(&mut free, 2) == Some(1));
+    assert!(!free[0] && !free[1] && !free[2] && !free[3] && free[4] && free[5] && free[6] && !free[7]);
+    assert!(allocate_next(&mut free, 2, 5) == Some(5));
+    assert!(!free[0] && !free[3] && free[4] && !free[5] && !free[6] && !free[7]);
+    assert!(allocate_next(&mut free, 2, 0).is_none());
+    assert!(allocate(&mut free, 2).is_none());
+    assert!(!free[0] && !free[1] && !free[2] && !free[3] && free[4] && !free[5] && !free[6] && !free[7]);
+    release(&mut free, 1, 2);
+    assert!(!free[0] && free[1] && free[2] && !free[3] && free[4] && !free[5] && !free[6] && !free[7]);
+}
+
+#[test]
+#[partial]
+fn best_fit_takes_the_shortest_long_enough_run() {
+    let mut free = [true, true, true, true, false, true, false, true, true, false, true, true, true];
+    assert!(allocate(&mut free, 2) == Some(7));
+    assert!(!free[7] && !free[8] && free[0] && free[10]);
+    assert!(allocate(&mut free, 3) == Some(10));
+    assert!(allocate(&mut free, 1) == Some(5));
+    assert!(allocate(&mut free, 4) == Some(0));
+    assert!(allocate(&mut free, 1).is_none());
+}
+
+#[test]
+#[partial]
+fn best_fit_takes_the_first_of_equally_short_runs() {
+    let mut free = [true, true, true, false, true, true, false, true, true];
+    assert!(allocate(&mut free, 2) == Some(4));
+    assert!(allocate(&mut free, 2) == Some(7));
+    assert!(allocate(&mut free, 2) == Some(0));
+}

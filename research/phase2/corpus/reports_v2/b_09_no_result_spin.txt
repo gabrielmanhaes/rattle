@@ -1,0 +1,20 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: //build/adequacy_corpus/b/09_no_result_spin/crate:subject
+
+spin(seed: u32) -> u32  (src/lib.rt:8)
+    ensures seed < result
+    ensures result < seed
+  NO RESULT: no implementation can return under the contract, so any that never returns meets it (proved)
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 0 of 5 inputs tried: those that the requires was proved to admit
+  Observed: this implementation did not return in 10 seconds at (0)
+  Observed: this implementation did not return in 10 seconds at (1)
+  Observed: this implementation did not return in 10 seconds at (2)
+  Observed: this implementation did not return in 10 seconds at (3)
+  Observed: this implementation did not return in 10 seconds at (4294967295)
+  Panics and ending: nothing rules out a panic or never returning (partial)
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 87

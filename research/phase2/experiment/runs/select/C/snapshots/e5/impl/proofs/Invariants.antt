@@ -1,0 +1,49 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.select.crate.given use best_fit-given, count_at_most-given, kth_smallest-given, max_index-given
+from Rattle.select.specs use at_most, below
+from native.List use get_elem?, length
+from std.Option use some
+from std.Path use ◌≡◌
+
+-- `best` holds `top`, which no item before `index` exceeds, and every item before `best` is below it.
+abbrev pub max_index {𝓁} : max_index-given {𝓁, _}
+max_index = record {
+  loop-index = λ now.
+      (now.len ≡ length now.items.now)
+      × (now.best < now.index)
+      × (now.index ≤ now.len)
+      × (get_elem? now.items.now now.best ≡ some now.top)
+      × ((i x : ℕ) → i < now.index → get_elem? now.items.now i ≡ some x → x ≤ now.top)
+      × ((i x : ℕ) → i < now.best → get_elem? now.items.now i ≡ some x → x < now.top);
+  loop-index-measure = λ now. now.len - now.index;
+}
+
+-- The item just before `low` fits, and the one at `high` doesn't.
+abbrev pub best_fit {𝓁} : best_fit-given {𝓁, _}
+best_fit = record {
+  loop-low = λ now.
+      (now.low ≤ now.high)
+      × (now.high ≤ length now.items.now)
+      × ((x : ℕ) → 0 < now.low → get_elem? now.items.now (now.low - 1) ≡ some x → x ≤ now.limit)
+      × ((x : ℕ) → get_elem? now.items.now now.high ≡ some x → now.limit < x);
+  loop-low-measure = λ now. now.high - now.low;
+}
+
+-- The answer is in `low ..= high`: at most `k` items are below `low`, and more than `k` are at most `high`.
+abbrev pub kth_smallest {𝓁} : kth_smallest-given {𝓁, _}
+kth_smallest = record {
+  loop-low = λ now.
+      (now.low ≤ now.high)
+      × (below now.low now.items.now ≤ now.k)
+      × (now.k < at_most now.high now.items.now);
+  loop-low-measure = λ now. now.high - now.low;
+}
+
+abbrev pub count_at_most {𝓁} : count_at_most-given {𝓁, _}
+count_at_most = record {
+  loop-x = λ now.
+      (now.count + at_most now.value now.x-iterator ≡ at_most now.value now.items.now)
+      × (now.count + length now.x-iterator ≤ length now.items.now);
+}

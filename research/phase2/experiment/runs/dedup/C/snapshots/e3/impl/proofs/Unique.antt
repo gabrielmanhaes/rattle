@@ -1,0 +1,20 @@
+-- Sorting, then keeping one item of each run of nonzero items, keeps each nonzero value once.
+from RattleGenerated.Prelude use ThisTarget
+mod Unique ⦃this_target : ThisTarget⦄ where
+
+from Rattle.dedup.crate.needs use dedup-returns-clause-distinct-goal
+from Rattle.dedup.crate.proofs.Sets use kept-perm, le-of-cmp
+from Rattle.dedup.specs use firsts, nonzero, runs
+from native.List use take
+from std.List use Perm
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+pub dedup-returns-clause-distinct {𝓁} : dedup-returns-clause-distinct-goal {𝓁}
+dedup-returns-clause-distinct known =
+    let sorted = known.borrow-sort_unstable.new in
+    let count = known.keep_nonzero_runs.result in
+    let kept : take count known.args.items.new ≡ runs (nonzero sorted) =
+        ap (take count) known.end-items ∙ known.keep_nonzero_runs.ensures.runs in
+    subst (λ l. Perm l (firsts (nonzero known.args.items.old))) (sym kept)
+      (kept-perm known.args.items.old sorted known.sort_unstable.ensures.permutes
+        (λ i j x y lt at_i at_j. le-of-cmp x y (known.sort_unstable.ensures.sorts i j x y lt at_i at_j)))

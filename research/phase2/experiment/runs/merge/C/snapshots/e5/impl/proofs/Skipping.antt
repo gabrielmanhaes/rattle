@@ -1,0 +1,50 @@
+-- `skip_below`.
+from RattleGenerated.Prelude use ThisTarget
+mod Skipping ⦃this_target : ThisTarget⦄ where
+
+from Rattle.merge.crate.needs use
+    skip_below-ahead-init-goal, skip_below-ahead-preserved-goal, skip_below-halves-preserved-goal,
+    skip_below-returns-clause-below-goal
+from Rattle.merge.crate.proofs.Facts use at_is, run_above
+from std.Logic use inl, inr
+
+pub skip_below-ahead-init {𝓁} : skip_below-ahead-init-goal {𝓁}
+skip_below-ahead-init known =
+    let here = at_is known.args.xs.now known.args.lo known.element-xs.value known.element-xs.is in
+    (omega, omega, omega, omega, omega only (here.1, known.if-xs-target.is))
+
+pub skip_below-ahead-preserved {𝓁} : skip_below-ahead-preserved-goal {𝓁}
+skip_below-ahead-preserved known =
+    let h = known.ahead in
+    let inv = h.invariant in
+    elim known.if-xs-target-2.branch [
+    | inl way ↦ rw (way.hi-is, way.base-is, way.step-is) (
+        let here = at_is known.args.xs.now known.p.result known.element-xs-2.value known.element-xs-2.is in
+        (omega, omega, omega,
+          elim way.if-step-hi.branch [
+          | inl w ↦ rw w.step-is (omega)
+          | inr w ↦ rw w.step-is (omega)
+          ],
+          omega only (here.1, way.if-xs-target-2.is)))
+    | inr way ↦ rw (way.hi-is, way.base-is, way.step-is) (
+        let here = at_is known.args.xs.now known.p.result known.element-xs-2.value known.element-xs-2.is in
+        (omega, omega, omega only (here.0), omega, inv.4))
+    ]
+
+pub skip_below-halves-preserved {𝓁} : skip_below-halves-preserved-goal {𝓁}
+skip_below-halves-preserved known =
+    let h = known.halves in
+    let inv = h.invariant in
+    elim known.if-xs-target-3.branch [
+    | inl way ↦ rw (way.hi-is, way.base-is) (
+        let here = at_is known.args.xs.now known.mid.result known.element-xs-2.value known.element-xs-2.is in
+        (omega, omega, omega, omega only (here.1, way.if-xs-target-3.is)))
+    | inr way ↦ rw (way.hi-is, way.base-is) (omega, omega, omega, inv.3)
+    ]
+
+pub skip_below-returns-clause-below {𝓁} : skip_below-returns-clause-below-goal {𝓁}
+skip_below-returns-clause-below known =
+    let h = known.halves in
+    let inv = h.invariant in
+    run_above known.args.xs.now known.args.lo h.base h.hi known.args.target known.requires.sorted inv.0
+      (omega only (known.halves-test.is)) (omega only (inv.1, inv.2)) inv.3

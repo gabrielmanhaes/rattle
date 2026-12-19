@@ -1,0 +1,213 @@
+-- Facts about the spaces around a field and the digits in it, by position in the text.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_take, drop_at, drop_next, take_at
+from Rattle.parse.specs use
+    AreDigits, StartsWithDigit, all_spaces, drop_leading, drop_trailing, is_space, lead_count,
+    lead_value_after, value_after
+from native.List use drop, drop-append_of_le, drop_of_length-le, get_elem?, length, length-take, set, take
+from native.Nat use pow-le-pow_right, pow-suc
+from std.Bool use false, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- The spaces before the field
+
+pub leading_space : (text : List ℕ) (i v : ℕ)
+    → get_elem? text i ≡ some v
+    → v ≡ 32
+    → drop_leading (drop i text) ≡ drop_leading (drop (i + 1) text)
+leading_space text i v found space =
+    let rest = drop (i + 1) text in
+    let at : drop i text ≡ v ∷ rest = drop_next text i found in
+    let skipped : drop_leading (v ∷ rest) ≡ drop_leading rest = grind only space in
+    ap drop_leading at ∙ skipped
+
+pub leading_kept : (text : List ℕ) (i v : ℕ)
+    → get_elem? text i ≡ some v
+    → v ≢ 32
+    → drop_leading (drop i text) ≡ drop i text
+leading_kept text i v found other =
+    let rest = drop (suc i) text in
+    let at : drop i text ≡ v ∷ rest = drop_at text i found in
+    let kept : drop_leading (v ∷ rest) ≡ v ∷ rest = grind only other in
+    ap drop_leading at ∙ kept ∙ sym at
+
+pub leading_end : (text : List ℕ) (i : ℕ) → length text ≤ i → drop_leading (drop i text) ≡ drop i text
+leading_end text i long =
+    let gone : drop i text ≡ [] = drop_of_length-le text long in
+    ap drop_leading gone ∙ sym gone
+
+-- ---- The spaces after the field
+
+all_spaces_space : (l : List ℕ) → all_spaces (l ++ [ 32 ]) ≡ all_spaces l
+all_spaces_space [] = refl
+all_spaces_space (byte ∷ rest) = ap (λ it. is_space byte && it) (all_spaces_space rest)
+
+drop_trailing_space : (l : List ℕ) → drop_trailing (l ++ [ 32 ]) ≡ drop_trailing l
+drop_trailing_space [] = refl
+drop_trailing_space (byte ∷ rest) = cc only (all_spaces_space rest, drop_trailing_space rest)
+
+all_spaces_kept : (l : List ℕ) (x : ℕ) → x ≢ 32 → all_spaces (l ++ [ x ]) ≡ false
+all_spaces_kept [] _ other = grind only other
+all_spaces_kept (_ ∷ rest) x other = grind only (all_spaces_kept rest x other)
+
+drop_trailing_kept : (l : List ℕ) (x : ℕ) → x ≢ 32 → drop_trailing (l ++ [ x ]) ≡ l ++ [ x ]
+drop_trailing_kept [] _ other = grind only other
+drop_trailing_kept (_ ∷ rest) x other = grind only (all_spaces_kept rest x other, drop_trailing_kept rest x other)
+
+-- One more byte at the end of a slice `drop s (take a text)`.
+pub slice_next : (text : List ℕ) (s a v : ℕ)
+    → s ≤ a
+    → get_elem? text a ≡ some v
+    → drop s (take (a + 1) text) ≡ drop s (take a text) ++ [ v ]
+slice_next text s a v low found =
+    let fits : s ≤ length (take a text) = omega only (low, length-take a text, at_bound text a found) in
+    let next : a + 1 ≡ suc a = omega in
+    ap (λ n. drop s (take n text)) next
+      ∙ ap (drop s) (take_at text a found)
+      ∙ drop-append_of_le s (take a text) [ v ] fits
+
+pub slice_last : (text : List ℕ) (s e v : ℕ)
+    → s < e
+    → get_elem? text (e - 1) ≡ some v
+    → drop s (take e text) ≡ drop s (take (e - 1) text) ++ [ v ]
+slice_last text s e v below found =
+    let back : e ≡ e - 1 + 1 = omega in
+    ap (λ n. drop s (take n text)) back ∙ slice_next text s (e - 1) v (omega only below) found
+
+pub trailing_space : (text : List ℕ) (s e v : ℕ)
+    → s < e
+    → get_elem? text (e - 1) ≡ some v
+    → v ≡ 32
+    → drop_trailing (drop s (take e text)) ≡ drop_trailing (drop s (take (e - 1) text))
+trailing_space text s e v below found space =
+    let front = drop s (take (e - 1) text) in
+    cc only (slice_last text s e v below found, space, drop_trailing_space front)
+
+pub trailing_kept : (text : List ℕ) (s e v : ℕ)
+    → s < e
+    → get_elem? text (e - 1) ≡ some v
+    → v ≢ 32
+    → drop_trailing (drop s (take e text)) ≡ drop s (take e text)
+trailing_kept text s e v below found other =
+    let front = drop s (take (e - 1) text) in
+    cc only (slice_last text s e v below found, drop_trailing_kept front v other)
+
+pub slice_empty : (text : List ℕ) (s e : ℕ) → e ≤ s → drop s (take e text) ≡ []
+slice_empty text s e small = drop_of_length-le (take e text) (omega only (small, length-take e text))
+
+pub trailing_empty : (text : List ℕ) (s e : ℕ)
+    → e ≤ s
+    → drop_trailing (drop s (take e text)) ≡ drop s (take e text)
+trailing_empty text s e small =
+    let gone = slice_empty text s e small in
+    ap drop_trailing gone ∙ sym gone
+
+-- ---- The digits of the field
+
+pub value_one : (earlier : ℕ) (l : List ℕ) (b : ℕ)
+    → value_after earlier (l ++ [ b ]) ≡ value_after earlier l * 10 + (b - 48)
+value_one _ [] _ = refl
+value_one earlier (byte ∷ rest) b = value_one (earlier * 10 + (byte - 48)) rest b
+
+pub digits_one : (l : List ℕ) (b : ℕ) → AreDigits l → 48 ≤ b → b ≤ 57 → AreDigits (l ++ [ b ])
+digits_one [] _ _ low high = ((low, high), tt)
+digits_one (_ ∷ rest) b are low high = (are.0, digits_one rest b are.1 low high)
+
+digit_at : (l : List ℕ) (k b : ℕ) → AreDigits l → get_elem? l k ≡ some b → (48 ≤ b) × (b ≤ 57)
+digit_at [] _ _ _ found = absurd (grind only found)
+digit_at (_ ∷ _) zero _ are found = grind only (are.0, found)
+digit_at (_ ∷ rest) (suc k) b are found = digit_at rest k b are.1 found
+
+at_dropped : (l : List ℕ) (s k : ℕ) → get_elem? (drop s l) k ≡ get_elem? l (s + k)
+at_dropped l zero k =
+    let same : k ≡ zero + k = omega in
+    ap (get_elem? l) same
+at_dropped [] (suc _) _ = refl
+at_dropped (x ∷ rest) (suc s) k =
+    let shifted : suc (s + k) ≡ suc s + k = omega in
+    at_dropped rest s k ∙ ap (get_elem? (x ∷ rest)) shifted
+
+pub digit_in_slice : (text : List ℕ) (s a e b : ℕ)
+    → s ≤ a
+    → a < e
+    → AreDigits (drop s (take e text))
+    → get_elem? text a ≡ some b
+    → (48 ≤ b) × (b ≤ 57)
+digit_in_slice text s a e b low high are found =
+    let shifted : s + (a - s) ≡ a = omega in
+    let inside : get_elem? (drop s (take e text)) (a - s) ≡ some b =
+        at_dropped (take e text) s (a - s) ∙ ap (get_elem? (take e text)) shifted ∙ at_take text e a high ∙ found in
+    digit_at (drop s (take e text)) (a - s) b are inside
+
+pub small_power : (k : ℕ) → k ≤ 9 → 10 ^ k ≤ 1000000000
+small_power k small = pow-le-pow_right {n = 10} (omega) small
+
+pub power_next : (a s : ℕ) → s ≤ a → 10 ^ (a + 1 - s) ≡ 10 ^ (a - s) * 10
+power_next a s low =
+    let shifted : a + 1 - s ≡ suc (a - s) = omega in
+    ap (λ n. 10 ^ n) shifted ∙ pow-suc 10 (a - s)
+
+-- ---- The digits at the start of a text
+
+pub lead_next : (text : List ℕ) (i v x : ℕ)
+    → get_elem? text i ≡ some v
+    → 48 ≤ v
+    → v ≤ 57
+    → (lead_value_after x (drop i text) ≡ lead_value_after (x * 10 + (v - 48)) (drop (i + 1) text))
+      × (lead_count (drop i text) ≡ suc (lead_count (drop (i + 1) text)))
+lead_next text i v x found low high =
+    let rest = drop (i + 1) text in
+    let at : drop i text ≡ v ∷ rest = drop_next text i found in
+    let value_step : lead_value_after x (v ∷ rest) ≡ lead_value_after (x * 10 + (v - 48)) rest =
+        grind only (low, high) in
+    let count_step : lead_count (v ∷ rest) ≡ suc (lead_count rest) = grind only (low, high) in
+    (ap (lead_value_after x) at ∙ value_step, ap lead_count at ∙ count_step)
+
+pub lead_grows : (x : ℕ) (l : List ℕ) → x ≤ lead_value_after x l
+lead_grows _ [] = omega
+lead_grows x (byte ∷ rest) = grind only (lead_grows (x * 10 + (byte - 48)) rest)
+
+pub lead_end : (text : List ℕ) (i x : ℕ)
+    → length text ≤ i
+    → (lead_value_after x (drop i text) ≡ x) × (lead_count (drop i text) ≡ 0)
+lead_end text i x long =
+    let gone : drop i text ≡ [] = drop_of_length-le text long in
+    (ap (lead_value_after x) gone, ap lead_count gone)
+
+pub lead_other : (text : List ℕ) (i v x : ℕ)
+    → get_elem? text i ≡ some v
+    → (v < 48) ⊎ (57 < v)
+    → (lead_value_after x (drop i text) ≡ x) × (lead_count (drop i text) ≡ 0)
+lead_other text i v x found out =
+    let rest = drop (suc i) text in
+    let at : drop i text ≡ v ∷ rest = drop_at text i found in
+    let value_stop : lead_value_after x (v ∷ rest) ≡ x = grind only out in
+    let count_stop : lead_count (v ∷ rest) ≡ 0 = grind only out in
+    (ap (lead_value_after x) at ∙ value_stop, ap lead_count at ∙ count_stop)
+
+pub starts_with : (text : List ℕ) (v : ℕ) → get_elem? text 0 ≡ some v → 48 ≤ v → v ≤ 57 → StartsWithDigit text
+starts_with [] _ found _ _ = absurd (grind only found)
+starts_with (_ ∷ _) _ found low high = grind only (found, low, high)
+
+pub empty_no_start : (text : List ℕ) → length text ≤ 0 → StartsWithDigit text → ⊥
+empty_no_start [] _ starts = starts
+empty_no_start (_ ∷ _) long _ = absurd (omega only long)
+
+pub other_no_start : (text : List ℕ) (v : ℕ)
+    → get_elem? text 0 ≡ some v
+    → (v < 48) ⊎ (57 < v)
+    → StartsWithDigit text
+    → ⊥
+other_no_start [] _ found _ _ = absurd (grind only found)
+other_no_start (_ ∷ _) _ found out starts = grind only (found, out, starts.0, starts.1)
+
+-- ---- Where `parse_prefix` writes its count
+
+pub set_single : (l : List ℕ) (x : ℕ) → length l ≡ 1 → set l 0 x ≡ [ x ]
+set_single [] _ one = absurd (omega only one)
+set_single (_ ∷ []) _ _ = refl
+set_single (_ ∷ _ ∷ _) _ one = absurd (omega only one)

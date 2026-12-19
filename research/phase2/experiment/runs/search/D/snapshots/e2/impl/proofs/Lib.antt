@@ -1,0 +1,41 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.search.crate.needs use find-returns-clause-miss-goal, find_in-returns-clause-miss-goal
+from RattleGenerated.Prelude use List, Some
+from native.List use get_elem?, get_elem?-eq-none, length
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- Past the end of the list no position holds the key.
+past_end : (items : List ℕ) (key j : ℕ) → length items ≤ j → ¬ (get_elem? items j ≡ Some key)
+past_end items key j far at = cc only (get_elem?-eq-none items far, at)
+
+-- The loop has passed every position before `index`, and the key is at none of them; it is at none past the end.
+pub find-returns-clause-miss {𝓁} : find-returns-clause-miss-goal {𝓁}
+find-returns-clause-miss known = λ _ has.
+    let index = known.loop-index.index in
+    let split : (has.0 < index) ⊎ (index ≤ has.0) = omega in
+    elim split [
+      inl before ↦ known.loop-index.invariant has.0 omega before has.1
+    | inr after ↦
+        past_end known.args.items.now known.args.key has.0
+          (omega only (after, known.loop-index-test.is, known.len.ensures.value)) has.1
+    ]
+
+-- The same, in the window: a position at or past where the loop stopped is either past `end` or past the end of `items`.
+pub find_in-returns-clause-miss {𝓁} : find_in-returns-clause-miss-goal {𝓁}
+find_in-returns-clause-miss known = λ _ has.
+    let index = known.loop-index.index in
+    let inv = known.loop-index.invariant in
+    let split : (has.0 < index) ⊎ (index ≤ has.0) = omega in
+    elim split [
+      inl before ↦ inv.4 has.0 has.1 before has.3
+    | inr after ↦
+        past_end known.args.items.now known.args.key has.0
+          (omega only (after, known.loop-index-test.is, has.2, inv.3)) has.3
+    ]

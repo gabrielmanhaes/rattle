@@ -1,0 +1,25 @@
+-- What the stock table's contracts mean.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use List
+from native.List use get_or, length
+
+-- The units of `item` on hand, or 0 for an item that the table doesn't have.
+abbrev pub count : List ℕ → ℕ → ℕ
+count stock item = get_or stock item 0
+
+-- The largest count that a slot can hold.
+abbrev pub MAX : ℕ
+MAX = 4294967295
+
+-- A request for at least one unit: a request for zero units is a client's bug, and never succeeds.
+abbrev pub NonZero : ℕ → Type 0
+NonZero amount = 0 < amount
+
+-- `amount` is not zero, and `item` is in the table and has at least `amount` units on hand.
+abbrev pub CanTake : List ℕ → ℕ → ℕ → Type 0
+CanTake stock item amount = NonZero amount × (item < length stock) × (amount ≤ count stock item)
+
+-- `amount` is not zero, and `item` is in the table and has room for `amount` more units.
+abbrev pub CanPut : List ℕ → ℕ → ℕ → Type 0
+CanPut stock item amount = NonZero amount × (item < length stock) × (count stock item + amount ≤ MAX)

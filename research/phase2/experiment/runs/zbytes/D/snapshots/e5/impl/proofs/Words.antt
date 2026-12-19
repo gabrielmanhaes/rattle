@@ -1,0 +1,209 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Numbers as little-endian bytes, and how far two lists of bytes agree.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.bytes.specs use Loaded
+from Rattle.core.specs.Numbers.Bits use TrailingZeros, little_endian as machine_little_endian
+from Rattle.format.specs.Bits use bits, from_lsb
+from Rattle.format.specs.Bytes use little_endian
+from Rattle.lemmas.specs.Base use cases_lt, drop-take, field_of, mod-mod-pow, take-take
+from Rattle.lemmas.specs.BitLaws use Bytes, from_lsb-lsb
+from Rattle.lemmas.specs.LittleEndian use bits-little_endian, little_endian-Bytes, take-little_endian
+from native.Bits use bit_xor-eq-zero_iff, bit_xor-mod-two-pow, bit_xor_self
+from native.List use drop, drop-drop, get_elem?, take, take-add
+from native.Nat use mod-eq_of_lt, zero-div, zero-mod
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌
+from std.Option use some
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- loads
+
+-- The library's bytes of a number are the format's.
+same_little_endian : (n v : ℕ) → machine_little_endian n v ≡ little_endian n v
+same_little_endian zero v = refl
+same_little_endian (suc n) v = ap (λ (rest : List ℕ). v % 256 ∷ rest) (same_little_endian n (v / 256))
+
+pub loaded : (n v : ℕ) (xs bytes : List ℕ)
+    → v < 2 ^ (n * 8)
+    → machine_little_endian n v ≡ bytes
+    → bytes ≡ take n xs
+    → Loaded n v xs
+loaded n v xs bytes small read chunk =
+    let value : little_endian n v ≡ take n xs = sym (same_little_endian n v) ∙ read ∙ chunk in
+    record {
+      value = value;
+      number =
+          sym (from_lsb-lsb (n * 8) v ∙ mod-eq_of_lt small)
+          ∙ ap from_lsb (sym (bits-little_endian n v) ∙ ap bits value);
+      bytes = subst Bytes value (little_endian-Bytes n v);
+    }
+
+-- ---- the count of trailing zeros of a ^ b
+
+pub zeros-le : (z tz : ℕ) → TrailingZeros 64 z tz → tz ≤ 64
+zeros-le z tz t = elim (cases_lt 0 z) [
+  | inl p ↦ omega ((t.below_one p).0)
+  | inr q ↦ omega (t.of_zero (omega q))
+]
+
+pub zeros-differ : (a b tz : ℕ) → TrailingZeros 64 (bit_xor a b) tz → a ≢ b → tz < 64
+zeros-differ a b tz t ne = elim (cases_lt 0 (bit_xor a b)) [
+  | inl p ↦ (t.below_one p).0
+  | inr q ↦ absurd (ne ((bit_xor-eq-zero_iff a b).0 (omega q)))
+]
+
+pub zeros-same : (a b tz : ℕ) → TrailingZeros 64 (bit_xor a b) tz → a ≡ b → tz ≡ 64
+zeros-same a b tz t e = t.of_zero ((bit_xor-eq-zero_iff a b).1 e)
+
+low_part : (n v : ℕ) → little_endian n (v % 2 ^ (n * 8)) ≡ little_endian n v
+low_part zero v = refl
+low_part (suc n) v =
+    let width : suc n * 8 ≡ n * 8 + 8 = omega in
+    rw width (
+      ap₂ ◌∷◌ (mod-mod-pow v 8 (n * 8 + 8) omega)
+        (ap (little_endian n) (field_of v (n * 8) 8) ∙ low_part n (v / 256)))
+
+low_bytes : (k n v : ℕ) → k ≤ n → take k (little_endian n v) ≡ little_endian k (v % 2 ^ (k * 8))
+low_bytes k n v h = take-little_endian k n v h ∙ sym (low_part k v)
+
+-- The bytes below the lowest bit that differs are equal.
+pub equal_low_bytes : (a b zeros : ℕ)
+    → zeros ≤ 64
+    → bit_xor a b % 2 ^ zeros ≡ 0
+    → take (zeros / 8) (little_endian 8 a) ≡ take (zeros / 8) (little_endian 8 b)
+equal_low_bytes a b zeros few e =
+    let k = zeros / 8 in
+    let none : bit_xor (a % 2 ^ (k * 8)) (b % 2 ^ (k * 8)) ≡ 0 =
+      sym (bit_xor-mod-two-pow (k * 8) a b)
+      ∙ sym (mod-mod-pow (bit_xor a b) (k * 8) zeros omega)
+      ∙ rw e (zero-mod (2 ^ (k * 8))) in
+    low_bytes k 8 a omega
+    ∙ ap (little_endian k) ((bit_xor-eq-zero_iff _ _).0 none)
+    ∙ sym (low_bytes k 8 b omega)
+
+-- Two numbers whose k low bytes are equal have no bit below k * 8 that differs.
+same_low : (k a b : ℕ)
+    → k ≤ 8
+    → take k (little_endian 8 a) ≡ take k (little_endian 8 b)
+    → bit_xor a b % 2 ^ (k * 8) ≡ 0
+same_low k a b h e =
+    let m = k * 8 in
+    let low : (v : ℕ) → from_lsb (bits (take k (little_endian 8 v))) ≡ v % 2 ^ m =
+      λ v. ap (λ (l : List ℕ). from_lsb (bits l)) (take-little_endian k 8 v h)
+        ∙ ap from_lsb (bits-little_endian k v)
+        ∙ from_lsb-lsb m v in
+    let same : a % 2 ^ m ≡ b % 2 ^ m = sym (low a) ∙ ap (λ (l : List ℕ). from_lsb (bits l)) e ∙ low b in
+    bit_xor-mod-two-pow m a b ∙ ap (λ (x : ℕ). bit_xor x (b % 2 ^ m)) same ∙ bit_xor_self (b % 2 ^ m)
+
+-- A number with no set bit below m has none at t < m.
+bit_below : (z t m : ℕ) → t < m → z % 2 ^ m ≡ 0 → z / 2 ^ t % 2 ≡ 0
+bit_below z t m h e =
+    sym (field_of z 1 t)
+    ∙ ap (λ (x : ℕ). x / 2 ^ t)
+        (sym (mod-mod-pow z (1 + t) m omega) ∙ ap (λ (x : ℕ). x % 2 ^ (1 + t)) e ∙ zero-mod _)
+    ∙ zero-div _
+
+-- The byte that holds the lowest bit that differs differs.
+pub first_difference : (a b tz : ℕ)
+    → TrailingZeros 64 (bit_xor a b) tz
+    → tz / 8 < 8
+    → take (tz / 8 + 1) (little_endian 8 a) ≢ take (tz / 8 + 1) (little_endian 8 b)
+first_difference a b tz t lt e =
+    let z = bit_xor a b in
+    let pos : 0 < z = elim (cases_lt 0 z) [
+      | inl p ↦ p
+      | inr q ↦ absurd (omega (t.of_zero (omega q)))
+    ] in
+    let one : z / 2 ^ tz % 2 ≡ 1 = (t.below_one pos).1 in
+    let none : z / 2 ^ tz % 2 ≡ 0 =
+      bit_below z tz ((tz / 8 + 1) * 8) omega (same_low (tz / 8 + 1) a b omega e) in
+    omega (one, none)
+
+-- ---- prefixes
+
+pub one_byte : (xs : List ℕ) (i x : ℕ) → get_elem? xs i ≡ some x → take 1 (drop i xs) ≡ x ∷ []
+one_byte [] i x found = absurd grind
+one_byte (y ∷ xs) zero x found = grind
+one_byte (y ∷ xs) (suc i) x found = one_byte xs i x found
+
+abbrev first : List ℕ → ℕ
+first [] = 0
+first (x ∷ _) = x
+
+pub one_byte_differs : (xs : List ℕ) (i j x y : ℕ)
+    → get_elem? xs i ≡ some x
+    → get_elem? xs j ≡ some y
+    → x ≢ y
+    → take 1 (drop i xs) ≢ take 1 (drop j xs)
+one_byte_differs xs i j x y fx fy ne e = ne (ap first (sym (one_byte xs i x fx) ∙ e ∙ one_byte xs j y fy))
+
+pub shorter : (r m : ℕ) (xs ys : List ℕ) → r ≤ m → take m xs ≡ take m ys → take r xs ≡ take r ys
+shorter r m xs ys h e = sym (take-take r m xs h) ∙ ap (take r) e ∙ take-take r m ys h
+
+-- What a word's bytes say of the list that it was loaded from.
+pub in_word : (k x y : ℕ) (xs ys : List ℕ)
+    → k ≤ 8
+    → little_endian 8 x ≡ take 8 xs
+    → little_endian 8 y ≡ take 8 ys
+    → take k (little_endian 8 x) ≡ take k (little_endian 8 y)
+    → take k xs ≡ take k ys
+in_word k x y xs ys h ex ey e =
+    sym (take-take k 8 xs h) ∙ ap (take k) (sym ex) ∙ e ∙ ap (take k) ey ∙ take-take k 8 ys h
+
+pub not_in_word : (k x y : ℕ) (xs ys : List ℕ)
+    → k ≤ 8
+    → little_endian 8 x ≡ take 8 xs
+    → little_endian 8 y ≡ take 8 ys
+    → take k (little_endian 8 x) ≢ take k (little_endian 8 y)
+    → take k xs ≢ take k ys
+not_in_word k x y xs ys h ex ey ne e =
+    ne (ap (take k) ex ∙ take-take k 8 xs h ∙ e ∙ sym (take-take k 8 ys h) ∙ sym (ap (take k) ey))
+
+-- A match of len bytes, and k more after it.
+pub extend : (len k r a b : ℕ) (s : List ℕ)
+    → r ≡ len + k
+    → take len (drop a s) ≡ take len (drop b s)
+    → take k (drop (a + len) s) ≡ take k (drop (b + len) s)
+    → take r (drop a s) ≡ take r (drop b s)
+extend len k r a b s is before after =
+    subst (λ (n : ℕ). take n (drop a s) ≡ take n (drop b s)) (sym is) (
+      take-add len k (drop a s)
+      ∙ ap₂ ◌++◌ before (ap (take k) (drop-drop len a s) ∙ after ∙ sym (ap (take k) (drop-drop len b s)))
+      ∙ sym (take-add len k (drop b s)))
+
+-- A difference within the k bytes after len.
+pub differ_after : (len k r a b : ℕ) (s : List ℕ)
+    → r ≡ len + k
+    → take k (drop (a + len) s) ≢ take k (drop (b + len) s)
+    → take r (drop a s) ≢ take r (drop b s)
+differ_after len k r a b s is ne e =
+    let whole : take (len + k) (drop a s) ≡ take (len + k) (drop b s) =
+      subst (λ (n : ℕ). take n (drop a s) ≡ take n (drop b s)) is e in
+    ne (
+      sym (ap (take k) (drop-drop len a s))
+      ∙ sym (drop-take len k (drop a s))
+      ∙ ap (drop len) whole
+      ∙ drop-take len k (drop b s)
+      ∙ ap (take k) (drop-drop len b s))
+
+-- A word loaded at `at`, within a match of len bytes that it reaches past, matches at least up to len.
+pub reaches : (len at e a b x y : ℕ) (s : List ℕ)
+    → at ≤ len
+    → len ≤ at + 8
+    → e ≤ 8
+    → take len (drop a s) ≡ take len (drop b s)
+    → little_endian 8 x ≡ take 8 (drop (a + at) s)
+    → little_endian 8 y ≡ take 8 (drop (b + at) s)
+    → (e < 8 → take (e + 1) (little_endian 8 x) ≢ take (e + 1) (little_endian 8 y))
+    → len ≤ at + e
+reaches len at e a b x y s lo hi few same ex ey longest = elim (cases_lt (at + e) len) [
+  | inl p ↦
+      absurd (
+        differ_after at (e + 1) (at + e + 1) a b s omega
+          (not_in_word (e + 1) x y _ _ omega ex ey (longest omega))
+          (shorter (at + e + 1) len _ _ omega same))
+  | inr q ↦ q
+]

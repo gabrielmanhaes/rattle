@@ -1,0 +1,38 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.stock.crate.needs as needs
+from native.List use elements, ext_get_or, get_elem?-eq-get_or
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto, elements, get_elem?-eq-get_or)
+
+lt_or_ge : (i n : ℕ) → (i < n) ⊎ (n ≤ i)
+lt_or_ge _ _ = omega
+
+-- A failed order: `put_back` gave back each line before `index`, and the table from `index` on was never touched, so
+-- the table is again what it was.
+pub reserve_order-returns-then-index-len-clause-keeps {𝓁} :
+    needs.reserve_order-returns-then-index-len-clause-keeps-goal {𝓁}
+reserve_order-returns-then-index-len-clause-keeps known _ =
+    let (_, taken, _, untouched) = known.loop-index.invariant in
+    known.end-stock ∙ ext_get_or 0 _ _
+      (known.borrow-put_back.length ∙ known.loop-index.stock-keeps_length)
+      (λ i _. elim (lt_or_ge i known.loop-index.index) [
+        | inl before ↦ known.put_back.ensures.restores i before ∙ taken i before
+        | inr after ↦ known.put_back.ensures.leaves i after ∙ untouched i after
+      ])
+
+pub reserve_order-returns-then-have-amount-clause-keeps {𝓁} :
+    needs.reserve_order-returns-then-have-amount-clause-keeps-goal {𝓁}
+reserve_order-returns-then-have-amount-clause-keeps known _ =
+    let (_, taken, _, untouched) = known.loop-index.invariant in
+    known.end-stock ∙ ext_get_or 0 _ _
+      (known.borrow-put_back-then-have-amount.length ∙ known.loop-index.stock-keeps_length)
+      (λ i _. elim (lt_or_ge i known.loop-index.index) [
+        | inl before ↦ known.put_back-then-have-amount.ensures.restores i before ∙ taken i before
+        | inr after ↦ known.put_back-then-have-amount.ensures.leaves i after ∙ untouched i after
+      ])

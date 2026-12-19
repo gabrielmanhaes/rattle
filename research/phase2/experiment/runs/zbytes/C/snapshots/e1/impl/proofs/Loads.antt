@@ -1,0 +1,38 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod Loads {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.bytes.crate.needs {𝓁} as needs
+from Rattle.bytes.crate.proofs.Lemmas use loaded, nonzero_xor, same_low_bytes, zeros-le
+from native.Bits use bit_xor-eq-zero_iff
+from native.List use drop
+from std.Path use ◌∙◌
+
+pub load16-returns : needs.load16-returns-goal
+load16-returns known =
+    loaded 2 known.from_le_bytes.result (drop known.args.at known.args.s.now)
+      (known.from_le_bytes.ensures.value.1 ∙ known.copy_chunk_at.ensures.value) known.from_le_bytes.range
+
+pub load32-returns : needs.load32-returns-goal
+load32-returns known =
+    loaded 4 known.from_le_bytes.result (drop known.args.at known.args.s.now)
+      (known.from_le_bytes.ensures.value.1 ∙ known.copy_chunk_at.ensures.value) known.from_le_bytes.range
+
+pub load64-returns : needs.load64-returns-goal
+load64-returns known =
+    loaded 8 known.from_le_bytes.result (drop known.args.at known.args.s.now)
+      (known.from_le_bytes.ensures.value.1 ∙ known.copy_chunk_at.ensures.value) known.from_le_bytes.range
+
+pub equal_bytes-returns-clause-few : needs.equal_bytes-returns-clause-few-goal
+equal_bytes-returns-clause-few known differ =
+    omega (known.trailing_zeros.ensures.value.below_one (nonzero_xor known.args.a known.args.b differ)).0
+
+pub equal_bytes-returns-clause-all : needs.equal_bytes-returns-clause-all-goal
+equal_bytes-returns-clause-all known same =
+    omega (known.trailing_zeros.ensures.value.of_zero ((bit_xor-eq-zero_iff known.args.a known.args.b).1 same))
+
+pub equal_bytes-returns-clause-equal : needs.equal_bytes-returns-clause-equal-goal
+equal_bytes-returns-clause-equal known =
+    same_low_bytes known.args.a known.args.b known.trailing_zeros.result
+      known.trailing_zeros.ensures.value.zeros (zeros-le known.trailing_zeros.ensures.value)

@@ -1,0 +1,61 @@
+-- Facts about positions in a list, and about the counts of `specs`.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.select.specs use at_most, below
+from RattleGenerated.Prelude use Some
+from native.List use drop, get_elem?, length
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none-ne-some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- An item stands before the end.
+pub within : (l : List ℕ) (i y : ℕ) → get_elem? l i ≡ Some y → i < length l
+within [] _ y found = absurd (none-ne-some y found)
+within (_ ∷ _) zero _ _ = omega
+within (_ ∷ rest) (suc i) y found = omega only (within rest i y found)
+
+-- What holds of each item before `index`, and of the item at `index`, holds of each item before `end`.
+pub extend : (l : List ℕ) (index end x : ℕ) (P : ℕ → Type 0)
+    → end ≡ index + 1
+    → get_elem? l index ≡ Some x
+    → ((i y : ℕ) → i < index → get_elem? l i ≡ Some y → P y)
+    → P x
+    → (i y : ℕ) → i < end → get_elem? l i ≡ Some y → P y
+extend l index _ x P more here before last i y below at =
+    let split : (i < index) ⊎ (i ≡ index) = omega only (more, below) in
+    elim split [
+      inl earlier ↦ before i y earlier at
+    | inr same ↦ subst P (some-injective x y (sym here ∙ ap (get_elem? l) (sym same) ∙ at)) last
+    ]
+
+-- What is left from position `i` starts with the item there.
+pub drop_at : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ Some x → drop i l ≡ x ∷ drop (suc i) l
+drop_at [] _ x found = absurd (none-ne-some x found)
+drop_at (y ∷ rest) zero x found = ap (λ it. it ∷ rest) (some-injective y x found)
+drop_at (_ ∷ rest) (suc i) x found = drop_at rest i x found
+
+-- No number is below 0.
+pub none_below_zero : (l : List ℕ) → below 0 l ≡ 0
+none_below_zero [] = refl
+none_below_zero (_ ∷ rest) = grind only (none_below_zero rest)
+
+-- If every item is at most `value`, each counts.
+pub all_at_most : (l : List ℕ) (value : ℕ)
+    → ((i y : ℕ) → get_elem? l i ≡ Some y → y ≤ value)
+    → at_most value l ≡ length l
+all_at_most [] _ _ = refl
+all_at_most (x ∷ rest) value each =
+    let here = each 0 x refl in
+    let later = all_at_most rest value (λ i y. each (suc i) y) in
+    grind only (here, later)
+
+-- With no item between `value` and `next`, the items below `next` are those at most `value`.
+pub none_between : (l : List ℕ) (value next : ℕ)
+    → value < next
+    → ((i y : ℕ) → get_elem? l i ≡ Some y → (y ≤ value) ⊎ (next ≤ y))
+    → below next l ≡ at_most value l
+none_between [] _ _ _ _ = refl
+none_between (x ∷ rest) value next less each =
+    let here = each 0 x refl in
+    let later = none_between rest value next less (λ i y. each (suc i) y) in
+    grind only (less, here, later)

@@ -1,0 +1,60 @@
+//! A block allocator over a free map. Cell `i` of the map is free when `free[i]` is `true`, and a block is a
+//! run of consecutive cells. See `README.md` for what the contracts don't say.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// Finds the first block of `size` consecutive free cells (the one that starts at the lowest index), marks its
+/// cells used, leaves every other cell alone, and returns the index of its first cell. The contract fixes both the
+/// result and the map after the call, so every implementation gives the same answer to the same request.
+///
+/// Returns `None`, and leaves the map alone, when `size` is 0 (a request for no cells is always a caller's
+/// mistake, and is reported rather than satisfied) or when the map has no such block.
+pub fn allocate(free: &mut [bool], size: usize) -> Option<usize>
+    ensures fits { (at : ℕ) → result ≡ Some at → specs.Fits free.old at size }
+    ensures marks { (at : ℕ) → result ≡ Some at → specs.AllAre free.new at size false }
+    ensures first { (at : ℕ) → result ≡ Some at → specs.NoFitBefore free.old at size }
+    ensures keeps { (at : ℕ) → result ≡ Some at → specs.SameOutside free.old free.new at size }
+    ensures none { result ≡ None → (size ≡ 0) ⊎ specs.NoFit free.old size }
+    ensures zero { size ≡ 0 → result ≡ None }
+    ensures unchanged { result ≡ None → free.new ≡ free.old }
+{
+    unimplemented!()
+}
+
+/// Next fit: like `allocate`, but the search starts at `hint` (a caller passes the end of the block that it got
+/// last time), so that allocations spread across the whole map. Returns the first block of `size` consecutive free
+/// cells that starts at or after `hint`; if there is none, it wraps around and returns the first block of the map
+/// (which then starts before `hint`). A block never wraps past the end of the map. `hint` may be any number: from
+/// a `hint` at or past the end of the map, the search simply wraps to the start. Marks the block's cells used,
+/// leaves every other cell alone, and returns the index of its first cell. The contract fixes both the result and
+/// the map after the call.
+///
+/// Returns `None`, and leaves the map alone, when `size` is 0 (a caller's mistake, as for `allocate`) or when the
+/// map has no such block.
+pub fn allocate_next(free: &mut [bool], size: usize, hint: usize) -> Option<usize>
+    ensures fits { (at : ℕ) → result ≡ Some at → specs.Fits free.old at size }
+    ensures marks { (at : ℕ) → result ≡ Some at → specs.AllAre free.new at size false }
+    ensures onward { (at : ℕ) → result ≡ Some at → hint ≤ at → specs.NoFitBetween free.old hint at size }
+    ensures wraps {
+        (at : ℕ) → result ≡ Some at → at < hint → specs.NoFitFrom free.old hint size × specs.NoFitBefore free.old at size
+    }
+    ensures keeps { (at : ℕ) → result ≡ Some at → specs.SameOutside free.old free.new at size }
+    ensures none { result ≡ None → (size ≡ 0) ⊎ specs.NoFit free.old size }
+    ensures zero { size ≡ 0 → result ≡ None }
+    ensures unchanged { result ≡ None → free.new ≡ free.old }
+{
+    unimplemented!()
+}
+
+/// Marks the `size` cells from `at` on free again, and leaves every other cell alone. With `size` 0 it does
+/// nothing.
+pub fn release(free: &mut [bool], at: usize, size: usize)
+    requires { at + size ≤ length free.old }
+    ensures frees { specs.AllAre free.new at size true }
+    ensures keeps { specs.SameOutside free.old free.new at size }
+    ensures zero { size ≡ 0 → free.new ≡ free.old }
+{
+    unimplemented!()
+}

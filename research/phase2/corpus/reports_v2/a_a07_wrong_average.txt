@@ -1,0 +1,23 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: asking which requirements each contract implies
+adequacy: //build/adequacy_corpus/a/a07_wrong_average/crate:subject, requirements //build/adequacy_corpus/a/a07_wrong_average/reqs:reqs
+
+average(a: u32, b: u32) -> u32  (src/lib.rt:7)
+    ensures result ≡ a / 2 + b / 2
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 25 of 25 inputs tried: those that the requires was proved to admit
+  Other verified implementations: none of the 68 tried proved
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+  Requirement not_required::is_the_rounded_down_average: NOT SHOWN: the contracts that it calls didn't prove it, and no other implementation tried was shown to break it
+
+Requirements:
+  not_required::is_the_rounded_down_average: NOT SHOWN: the contracts that it calls didn't prove it, and no other implementation tried was shown to break it
+  prohibited::average_of_one_and_one: PROHIBITED: the contracts that it calls imply that it never holds (proved)
+  required::at_most_larger: REQUIRED by the contracts that it calls (proved)
+  required::average_of_two_and_four: REQUIRED by the contracts that it calls (proved)
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 108

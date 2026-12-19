@@ -249,8 +249,8 @@ def prompt_spec_owner(cell, k, request, first, reports=''):
                      f"verified alternative implementations) and from follows.sh --behavior (where a new implementation "
                      f"behaves differently from the previous one within the spec). Read tools/follows/README.md. Use them "
                      f"to find missing requirements: refine the spec, add a requirement, accept a freedom, or ask the "
-                     f"stakeholder. Run `tools/follows/adequacy.sh --requirements //{cell.pkg}/requirements:reqs "
-                     f"//{cell.pkg}/impl:{cell.crate}` yourself when useful.")
+                     f"stakeholder. Run `FOLLOWS_RUN=exp-{cell.fam}-{cell.wf}-owner tools/follows/adequacy.sh --requirements "
+                     f"//{cell.pkg}/requirements:reqs //{cell.pkg}/impl:{cell.crate}` yourself when useful.")
         intro = (f"{COMMON.format(folder=folder)}\n\nYou own the SPECIFICATION of crate `{cell.crate}`: the spec skeleton "
                  f"at {cell.pkg}/spec (public function headers with their contracts, specs/, doc comments, and "
                  f"{cell.pkg}/spec/README.md for anything a contract can't say, such as performance). Implementations are "
@@ -273,8 +273,8 @@ def prompt_implementer(cell, attempt_pkg, feedback=''):
             f"that `bazel build //{attempt_pkg}:{cell.crate}` proves. You must NOT change any public function's header "
             f"(attributes, signature, requires/ensures), specs/, or add public functions. Read {attempt_pkg}/README.md "
             f"if present for requirements a contract can't state. There is no previous implementation for you to read: "
-            f"do not look for one. Before finishing, run `tools/follows/follows.sh --one-way //{cell.pkg}/spec:{cell.crate} "
-            f"//{attempt_pkg}:{cell.crate}` and make sure it exits 0." + (f"\n\nA previous attempt failed:\n{feedback}" if feedback else ''))
+            f"do not look for one. Before finishing, run `FOLLOWS_RUN=exp-{cell.fam}-{cell.wf}-impl tools/follows/follows.sh "
+            f"--one-way //{cell.pkg}/spec:{cell.crate} //{attempt_pkg}:{cell.crate}` and make sure it exits 0." + (f"\n\nA previous attempt failed:\n{feedback}" if feedback else ''))
 
 
 def prompt_reviewer(cell, k, package_dir):
@@ -330,10 +330,26 @@ def ask_agent(cell, handle, role, message, k):
     return result
 
 
+EFFORT = 'high'
+
+
 def start_agent(prompt, label, schema=RESULT_SCHEMA):
+    """Starts an agent and pins its reasoning effort, so that every role runs at the same level."""
     if schema is RESULT_SCHEMA:
         prompt += "\n\n(Reply with turn = 1.)"
-    return agent(prompt, label=label, schema=schema)
+    handle = agent(prompt, label=label, schema=schema)
+    for _ in range(20):
+        try:
+            write(f"agent://{handle.id}/effort", EFFORT)
+            break
+        except Exception:
+            time.sleep(1)
+    return handle
+
+
+def tool_hash():
+    status, out, _ = run('cat tools/follows/*.sh tools/follows/src/*.rt tools/follows/interface.bzl | sha256sum | cut -c1-12')
+    return out.strip()
 
 
 # ---- Checks and evaluation
@@ -469,7 +485,7 @@ def implement(cell, k, attempt):
     h = start_agent(prompt_implementer(cell, pkg, feedback), label)
     result = ask_agent(cell, h, 'implementer', None, k)
     ok, out, secs = build(f'{pkg}:{cell.crate}')
-    status, report, fsecs = run(f'tools/follows/follows.sh --one-way //{cell.pkg}/spec:{cell.crate} //{pkg}:{cell.crate} 2>&1')
+    status, report, fsecs = run(f'FOLLOWS_RUN=exp-{cell.fam}-{cell.wf} tools/follows/follows.sh --one-way //{cell.pkg}/spec:{cell.crate} //{pkg}:{cell.crate} 2>&1')
     accepted = ok and status == 0
     cell.log(kind='implementation', event=k, attempt=attempt, agent=h.id, label=label, build_ok=ok, follows_status=status,
              follows_report=report[-4000:], seconds=secs + fsecs, result=result)
@@ -500,11 +516,11 @@ def event_cd(cell, k):
         if not accepted:
             continue
         if cell.wf == 'D':
-            _, adequacy, _ = run(f'tools/follows/adequacy.sh --requirements //{cell.pkg}/requirements:reqs //{pkg}:{cell.crate} 2>&1')
-            _, behavior, _ = run(f'tools/follows/follows.sh --one-way --behavior --requirements //{cell.pkg}/requirements:reqs '
+            _, adequacy, _ = run(f'FOLLOWS_RUN=exp-{cell.fam}-{cell.wf} tools/follows/adequacy.sh --requirements //{cell.pkg}/requirements:reqs //{pkg}:{cell.crate} 2>&1')
+            _, behavior, _ = run(f'FOLLOWS_RUN=exp-{cell.fam}-{cell.wf} tools/follows/follows.sh --one-way --behavior --requirements //{cell.pkg}/requirements:reqs '
                                  f'//{cell.pkg}/impl:{cell.crate} //{pkg}:{cell.crate} 2>&1')
             reports = [('adequacy.txt', adequacy), ('behavior.txt', behavior)]
-            cell.log(kind='tools', event=k, attempt=attempt, adequacy=adequacy[-6000:], behavior=behavior[-6000:])
+            cell.log(kind='tools', event=k, attempt=attempt, tool=tool_hash(), adequacy=adequacy[-6000:], behavior=behavior[-6000:])
             if refinements < 1:
                 decision = ask_agent(cell, cell.persistent, 'spec-owner',
                     "A new implementation was accepted against your spec. Tool reports follow. Decide: if the spec "
@@ -522,6 +538,9 @@ def event_cd(cell, k):
         shutil.rmtree(f'{cell.dir}/impl', ignore_errors=True)
         shutil.copytree(f'{ROOT}/{accepted_pkg}', f'{cell.dir}/impl', ignore=shutil.ignore_patterns('bazel-*'))
     cell.log(kind='event-implementation', event=k, needed=needed, attempts=attempt, accepted=accepted_pkg, refinements=refinements)
+    # Disk is tight: the attempts' and the tools' Bazel outputs go; the accepted one is rebuilt from impl.
+    run(f'chmod -R u+w bazel-bin/{cell.pkg}/attempts bazel-bin/build/follows/exp-{cell.fam}-{cell.wf}* 2>/dev/null; '
+        f'rm -rf bazel-bin/{cell.pkg}/attempts bazel-bin/build/follows/exp-{cell.fam}-{cell.wf}*')
     snapshot(cell, f'e{k}')
     parts = [('spec_diff.txt', diff(f'{before}/spec', f'{cell.out}/snapshots/e{k}/spec')),
              ('follows_report.txt', last_report if needed else 'no new implementation was needed'),
@@ -538,7 +557,7 @@ def run_cell(fam, wf, events=(1, 2, 3, 4, 5)):
     cell = Cell(fam, wf)
     if events[0] == 1:
         setup(cell)
-    cell.log(kind='start', events=list(events))
+    cell.log(kind='start', events=list(events), effort=EFFORT, tool=tool_hash())
     for k in events:
         try:
             if wf in 'AB':
@@ -553,11 +572,17 @@ def run_cell(fam, wf, events=(1, 2, 3, 4, 5)):
 
 
 threads = {}
+slots = threading.Semaphore(18)
+
+
+def run_cell_in_slot(fam, wf, events):
+    with slots:
+        run_cell(fam, wf, events)
 
 
 def start_cells(pairs, events=(1, 2, 3, 4, 5)):
     for fam, wf in pairs:
-        t = threading.Thread(target=run_cell, args=(fam, wf, events), name=f'{fam}-{wf}', daemon=True)
+        t = threading.Thread(target=run_cell_in_slot, args=(fam, wf, events), name=f'{fam}-{wf}', daemon=True)
         threads[(fam, wf)] = t
         t.start()
 

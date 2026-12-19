@@ -1,0 +1,22 @@
+-- What counting the items below a value, or at most a value, gives.
+from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
+from Rattle.select.specs use at_most, below
+from RattleGenerated.Prelude use List, Some
+from native.List use get_elem?
+from std.List use [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- No item is below 0.
+pub below_zero : (items : List ℕ) → below 0 items ≡ 0
+below_zero [] = refl
+below_zero (_ ∷ rest) = grind_qf (below_zero rest)
+
+-- If each item below `w` is at most `u`, there are at most as many below `w` as at most `u`.
+pub below_at_most : (items : List ℕ) (w u : ℕ)
+    → ((i y : ℕ) → get_elem? items i ≡ Some y → y < w → y ≤ u)
+    → below w items ≤ at_most u items
+below_at_most [] _ _ _ = omega
+below_at_most (x ∷ rest) w u each =
+    let later = below_at_most rest w u (λ i y at less. each (suc i) y at less) in
+    let here = each 0 x refl in
+    grind_qf (later, here)

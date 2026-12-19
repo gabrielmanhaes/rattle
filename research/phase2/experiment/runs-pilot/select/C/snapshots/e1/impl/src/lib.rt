@@ -1,0 +1,87 @@
+//! Picking items out of a list of numbers: a largest one, the best fit within a limit, and the k-th smallest.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// The position of a largest item, or `None` if there are no items.
+pub fn max_index(items: &[u32]) -> Option<usize>
+    ensures empty { result ≡ None → length items.now ≡ 0 }
+    ensures largest { (at : ℕ) → result ≡ Some at → specs.IsMaxAt items.now at }
+{
+    let mut best: usize = 0;
+    let mut best_value: u32 = 0;
+    let mut found = false;
+    let mut i: usize = 0;
+    while i < items.len() {
+        let x = items[i];
+        if !found || best_value < x {
+            best = i;
+            best_value = x;
+            found = true;
+        }
+        i += 1;
+    }
+    if found { Some(best) } else { None }
+}
+
+/// The position of the largest item that fits within `limit`, or `None` if no item fits. An item fits when it is
+/// at most `limit`, so an item equal to `limit` (an exact fit) fits and is the best fit.
+pub fn best_fit(items: &[u32], limit: u32) -> Option<usize>
+    ensures none_fit { result ≡ None → specs.NoneFits items.now limit }
+    ensures best { (at : ℕ) → result ≡ Some at → specs.IsBestFitAt items.now limit at }
+{
+    let mut best: usize = 0;
+    let mut best_value: u32 = 0;
+    let mut found = false;
+    let mut i: usize = 0;
+    while i < items.len() {
+        let x = items[i];
+        if x <= limit && (!found || best_value < x) {
+            best = i;
+            best_value = x;
+            found = true;
+        }
+        i += 1;
+    }
+    if found { Some(best) } else { None }
+}
+
+/// The k-th smallest item, counting from 0 and counting repeated values: the item that sorting would put at
+/// position `k`. `None` if there are `k` items or fewer.
+pub fn kth_smallest(items: &[u32], k: usize) -> Option<u32>
+    ensures past_end { result ≡ None → length items.now ≤ k }
+    ensures kth { (value : ℕ) → result ≡ Some value → specs.IsKth items.now k value }
+{
+    // Every item is at most `u32::MAX`, so this counts them all.
+    if count_at_most(items, u32::MAX) <= k {
+        return None;
+    }
+    // The answer is the least `lo` with more than `k` items at most it.
+    let mut lo: u32 = 0;
+    let mut hi: u32 = u32::MAX;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if k < count_at_most(items, mid) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    Some(lo)
+}
+
+
+/// How many items are at most `value`; all of them when `value` is the largest `u32`.
+fn count_at_most(items: &[u32], value: u32) -> usize
+    ensures counts { result ≡ specs.at_most value items.now }
+    ensures all { value ≡ 4294967295 → result ≡ length items.now }
+{
+    let mut count: usize = 0;
+    for &x in items {
+        if x <= value {
+            count += 1;
+        }
+    }
+    count
+}

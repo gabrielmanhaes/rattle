@@ -1,0 +1,290 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Laws
+
+from Rattle.bytes.crate.needs use
+    equal_bytes-returns-clause-differ-goal, equal_bytes-returns-clause-equal-goal,
+    equal_bytes-returns-clause-longest-goal, equal_bytes-returns-clause-same-goal,
+    extend_match-returns-then-more-lt32-clause-equal-goal,
+    extend_match-returns-then-more-lt32-clause-longest-goal,
+    extend_match-returns-then-more-lt8-clause-equal-goal,
+    extend_match-returns-then-more-lt8-clause-longest-goal,
+    extend_match-returns-then-most-ge32-clause-equal-goal,
+    extend_match-returns-then-most-ge32-clause-longest-goal,
+    extend_match-returns-then-most-ge32-clause-within-goal,
+    extend_match-returns-then-most-ge8-clause-equal-goal,
+    extend_match-returns-then-most-ge8-clause-longest-goal,
+    extend_match-returns-then-most-ge8-clause-within-goal,
+    extend_match-returns-then-s-s-clause-longest-goal, extend_match-tail-preserved-goal,
+    extend_match-wide-preserved-goal, extend_match-words-preserved-goal, load16-returns-goal,
+    load32-returns-goal, load64-returns-goal, match16-returns-clause-equal-goal,
+    match16-returns-clause-longest-goal, match32-returns-clause-equal-goal,
+    match32-returns-clause-longest-goal, match64-returns-clause-equal-goal,
+    match64-returns-clause-longest-goal, match_about-blocks-preserved-goal,
+    match_about-returns-then-len-most-clause-equal-goal,
+    match_about-returns-then-len-most-clause-longest-goal
+from Rattle.bytes.crate.proofs.Laws use
+    differs_later, glue, last_byte, loaded, machine_order, matched, one_more, prefix, reaches,
+    word_differ, word_equal, word_longest, word_same
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Numbers.Simd use bitmask
+from Rattle.lemmas.specs.Base use ap, inl, inr, sym, take, ◌+◌, ◌<◌, ◌∙◌, ◌≤◌
+from Rattle.lemmas.specs.Ops use read
+
+pub ruleset default_tactic = (auto)
+
+-- ---- loads
+
+pub load16-returns {𝓁} : load16-returns-goal {𝓁}
+load16-returns known =
+    loaded 2 _ _
+      (sym (machine_order 2 _) ∙ known.from_le_bytes.ensures.value.1 ∙ known.bytes_at.ensures.value)
+      known.from_le_bytes.range
+
+pub load32-returns {𝓁} : load32-returns-goal {𝓁}
+load32-returns known =
+    loaded 4 _ _
+      (sym (machine_order 4 _) ∙ known.from_le_bytes.ensures.value.1 ∙ known.bytes_at.ensures.value)
+      known.from_le_bytes.range
+
+pub load64-returns {𝓁} : load64-returns-goal {𝓁}
+load64-returns known =
+    loaded 8 _ _
+      (sym (machine_order 8 _) ∙ known.from_le_bytes.ensures.value.1 ∙ known.bytes_at.ensures.value)
+      known.from_le_bytes.range
+
+-- ---- equal_bytes
+
+pub equal_bytes-returns-clause-differ {𝓁} : equal_bytes-returns-clause-differ-goal {𝓁}
+equal_bytes-returns-clause-differ known = word_differ known.trailing_zeros.ensures.value
+
+pub equal_bytes-returns-clause-same {𝓁} : equal_bytes-returns-clause-same-goal {𝓁}
+equal_bytes-returns-clause-same known = word_same known.trailing_zeros.ensures.value
+
+pub equal_bytes-returns-clause-equal {𝓁} : equal_bytes-returns-clause-equal-goal {𝓁}
+equal_bytes-returns-clause-equal known = word_equal known.trailing_zeros.ensures.value
+
+pub equal_bytes-returns-clause-longest {𝓁} : equal_bytes-returns-clause-longest-goal {𝓁}
+equal_bytes-returns-clause-longest known = word_longest known.trailing_zeros.ensures.value
+
+-- ---- match16, match32 and match64
+
+pub match16-returns-clause-equal {𝓁} : match16-returns-clause-equal-goal {𝓁}
+match16-returns-clause-equal known =
+    (matched 16 _ _ _ _ _ _ _ known.trailing_zeros.ensures.value
+      (known.to_bitmask.ensures.bits ∙ ap bitmask known.simd_ne.ensures.value)
+      (known.from_slice-x.ensures.value
+        ∙ ap (take 16) (known.split_at-2.ensures.front ∙ ap (take 16) known.split_at.ensures.rest))
+      (known.from_slice-y.ensures.value
+        ∙ ap (take 16) (known.split_at-4.ensures.front ∙ ap (take 16) known.split_at-3.ensures.rest))
+      known.from_slice-x.range-length known.from_slice-y.range-length known.requires.a
+      known.requires.b).0
+
+pub match16-returns-clause-longest {𝓁} : match16-returns-clause-longest-goal {𝓁}
+match16-returns-clause-longest known =
+    (matched 16 _ _ _ _ _ _ _ known.trailing_zeros.ensures.value
+      (known.to_bitmask.ensures.bits ∙ ap bitmask known.simd_ne.ensures.value)
+      (known.from_slice-x.ensures.value
+        ∙ ap (take 16) (known.split_at-2.ensures.front ∙ ap (take 16) known.split_at.ensures.rest))
+      (known.from_slice-y.ensures.value
+        ∙ ap (take 16) (known.split_at-4.ensures.front ∙ ap (take 16) known.split_at-3.ensures.rest))
+      known.from_slice-x.range-length known.from_slice-y.range-length known.requires.a
+      known.requires.b).1
+
+pub match32-returns-clause-equal {𝓁} : match32-returns-clause-equal-goal {𝓁}
+match32-returns-clause-equal known =
+    (matched 32 _ _ _ _ _ _ _ known.trailing_zeros.ensures.value
+      (known.to_bitmask.ensures.bits ∙ ap bitmask known.simd_ne.ensures.value)
+      (known.from_slice-x.ensures.value
+        ∙ ap (take 32) (known.split_at-2.ensures.front ∙ ap (take 32) known.split_at.ensures.rest))
+      (known.from_slice-y.ensures.value
+        ∙ ap (take 32) (known.split_at-4.ensures.front ∙ ap (take 32) known.split_at-3.ensures.rest))
+      known.from_slice-x.range-length known.from_slice-y.range-length known.requires.a
+      known.requires.b).0
+
+pub match32-returns-clause-longest {𝓁} : match32-returns-clause-longest-goal {𝓁}
+match32-returns-clause-longest known =
+    (matched 32 _ _ _ _ _ _ _ known.trailing_zeros.ensures.value
+      (known.to_bitmask.ensures.bits ∙ ap bitmask known.simd_ne.ensures.value)
+      (known.from_slice-x.ensures.value
+        ∙ ap (take 32) (known.split_at-2.ensures.front ∙ ap (take 32) known.split_at.ensures.rest))
+      (known.from_slice-y.ensures.value
+        ∙ ap (take 32) (known.split_at-4.ensures.front ∙ ap (take 32) known.split_at-3.ensures.rest))
+      known.from_slice-x.range-length known.from_slice-y.range-length known.requires.a
+      known.requires.b).1
+
+pub match64-returns-clause-equal {𝓁} : match64-returns-clause-equal-goal {𝓁}
+match64-returns-clause-equal known =
+    (matched 64 _ _ _ _ _ _ _ known.trailing_zeros.ensures.value
+      (known.to_bitmask.ensures.bits ∙ ap bitmask known.simd_ne.ensures.value)
+      (known.from_slice-x.ensures.value
+        ∙ ap (take 64) (known.split_at-2.ensures.front ∙ ap (take 64) known.split_at.ensures.rest))
+      (known.from_slice-y.ensures.value
+        ∙ ap (take 64) (known.split_at-4.ensures.front ∙ ap (take 64) known.split_at-3.ensures.rest))
+      known.from_slice-x.range-length known.from_slice-y.range-length known.requires.a
+      known.requires.b).0
+
+pub match64-returns-clause-longest {𝓁} : match64-returns-clause-longest-goal {𝓁}
+match64-returns-clause-longest known =
+    (matched 64 _ _ _ _ _ _ _ known.trailing_zeros.ensures.value
+      (known.to_bitmask.ensures.bits ∙ ap bitmask known.simd_ne.ensures.value)
+      (known.from_slice-x.ensures.value
+        ∙ ap (take 64) (known.split_at-2.ensures.front ∙ ap (take 64) known.split_at.ensures.rest))
+      (known.from_slice-y.ensures.value
+        ∙ ap (take 64) (known.split_at-4.ensures.front ∙ ap (take 64) known.split_at-3.ensures.rest))
+      known.from_slice-x.range-length known.from_slice-y.range-length known.requires.a
+      known.requires.b).1
+
+-- ---- match_about
+
+pub match_about-returns-then-len-most-clause-equal {𝓁} :
+    match_about-returns-then-len-most-clause-equal-goal {𝓁}
+match_about-returns-then-len-most-clause-equal known =
+    rw known.len.is
+      (glue known.args.s.now known.args.a known.args.b known.blocks.len known.match32-more.result
+        known.blocks.invariant.1 known.match32-more.ensures.equal)
+
+pub match_about-returns-then-len-most-clause-longest {𝓁} :
+    match_about-returns-then-len-most-clause-longest-goal {𝓁}
+match_about-returns-then-len-most-clause-longest known short =
+    elim known.after-if-more-lt32-2.branch [
+      | inl way ↦
+          rw known.len.is
+            (differs_later known.args.s.now known.args.a known.args.b known.blocks.len
+              known.match32-more.result (known.match32-more.ensures.longest way.if-more-lt32.is))
+      | inr way ↦ absurd (omega (way.if-len-most.is, short))
+    ]
+
+pub match_about-blocks-preserved {𝓁} : match_about-blocks-preserved-goal {𝓁}
+match_about-blocks-preserved known =
+    (omega (known.if-len-most.is),
+      rw known.len.is
+        (glue known.args.s.now known.args.a known.args.b known.blocks.len known.match32-more.result
+          known.blocks.invariant.1 known.match32-more.ensures.equal))
+
+-- ---- extend_match
+
+pub extend_match-returns-then-more-lt32-clause-equal {𝓁} :
+    extend_match-returns-then-more-lt32-clause-equal-goal {𝓁}
+extend_match-returns-then-more-lt32-clause-equal known =
+    rw known.len.is
+      (glue known.args.s.now known.args.a known.args.b known.wide.len known.match32-more.result
+        known.wide.invariant.2 known.match32-more.ensures.equal)
+
+pub extend_match-returns-then-more-lt32-clause-longest {𝓁} :
+    extend_match-returns-then-more-lt32-clause-longest-goal {𝓁}
+extend_match-returns-then-more-lt32-clause-longest known short =
+    rw known.len.is
+      (differs_later known.args.s.now known.args.a known.args.b known.wide.len
+        known.match32-more.result (known.match32-more.ensures.longest known.if-more-lt32.is))
+
+pub extend_match-wide-preserved {𝓁} : extend_match-wide-preserved-goal {𝓁}
+extend_match-wide-preserved known =
+    (omega (known.wide.invariant.0, known.len.is),
+      omega (known.len.is, known.match32-more.ensures.few, known.wide-test.is),
+      rw known.len.is
+        (glue known.args.s.now known.args.a known.args.b known.wide.len known.match32-more.result
+          known.wide.invariant.2 known.match32-more.ensures.equal))
+
+-- The last block of 32 ends at `most`, and starts where the bytes are known to agree.
+pub extend_match-returns-then-most-ge32-clause-within {𝓁} :
+    extend_match-returns-then-most-ge32-clause-within-goal {𝓁}
+extend_match-returns-then-most-ge32-clause-within known =
+    let low : known.from.result ≤ known.wide.len =
+      omega (known.from.is, known.wide-test.is, known.if-most-ge32.is) in
+    let high : known.wide.len ≤ known.from.result + 32 =
+      omega (known.from.is, known.wide.invariant.1, known.if-most-ge32.is) in
+    let far =
+      reaches known.args.s.now known.args.a known.args.b known.wide.len known.from.result
+        known.match32.result 32 low high known.wide.invariant.2 known.match32.ensures.longest in
+    (omega (known.wide.invariant.0, far),
+      omega (known.from.is, known.match32.ensures.few, known.if-most-ge32.is))
+
+pub extend_match-returns-then-most-ge32-clause-equal {𝓁} :
+    extend_match-returns-then-most-ge32-clause-equal-goal {𝓁}
+extend_match-returns-then-most-ge32-clause-equal known =
+    let low : known.from.result ≤ known.wide.len =
+      omega (known.from.is, known.wide-test.is, known.if-most-ge32.is) in
+    glue known.args.s.now known.args.a known.args.b known.from.result known.match32.result
+      (prefix known.args.s.now known.args.a known.args.b known.from.result known.wide.len low
+        known.wide.invariant.2)
+      known.match32.ensures.equal
+
+pub extend_match-returns-then-most-ge32-clause-longest {𝓁} :
+    extend_match-returns-then-most-ge32-clause-longest-goal {𝓁}
+extend_match-returns-then-most-ge32-clause-longest known short =
+    let partial : known.match32.result < 32 = omega (known.from.is, known.if-most-ge32.is, short) in
+    differs_later known.args.s.now known.args.a known.args.b known.from.result known.match32.result
+      (known.match32.ensures.longest partial)
+
+-- The last block of 8 ends at `most`, and starts where the bytes are known to agree.
+pub extend_match-returns-then-most-ge8-clause-within {𝓁} :
+    extend_match-returns-then-most-ge8-clause-within-goal {𝓁}
+extend_match-returns-then-most-ge8-clause-within known =
+    let low : known.from.result ≤ known.words.len =
+      omega (known.from.is, known.words-test.is, known.if-most-ge8.is) in
+    let high : known.words.len ≤ known.from.result + 8 =
+      omega (known.from.is, known.words.invariant.1, known.if-most-ge8.is) in
+    let far =
+      reaches known.args.s.now known.args.a known.args.b known.words.len known.from.result
+        known.match8.result 8 low high known.words.invariant.2 known.match8.ensures.longest in
+    (omega (known.words.invariant.0, far),
+      omega (known.from.is, known.match8.ensures.few, known.if-most-ge8.is))
+
+pub extend_match-returns-then-most-ge8-clause-equal {𝓁} :
+    extend_match-returns-then-most-ge8-clause-equal-goal {𝓁}
+extend_match-returns-then-most-ge8-clause-equal known =
+    let low : known.from.result ≤ known.words.len =
+      omega (known.from.is, known.words-test.is, known.if-most-ge8.is) in
+    glue known.args.s.now known.args.a known.args.b known.from.result known.match8.result
+      (prefix known.args.s.now known.args.a known.args.b known.from.result known.words.len low
+        known.words.invariant.2)
+      known.match8.ensures.equal
+
+pub extend_match-returns-then-most-ge8-clause-longest {𝓁} :
+    extend_match-returns-then-most-ge8-clause-longest-goal {𝓁}
+extend_match-returns-then-most-ge8-clause-longest known short =
+    let partial : known.match8.result < 8 = omega (known.from.is, known.if-most-ge8.is, short) in
+    differs_later known.args.s.now known.args.a known.args.b known.from.result known.match8.result
+      (known.match8.ensures.longest partial)
+
+pub extend_match-returns-then-more-lt8-clause-equal {𝓁} :
+    extend_match-returns-then-more-lt8-clause-equal-goal {𝓁}
+extend_match-returns-then-more-lt8-clause-equal known =
+    rw known.len.is
+      (glue known.args.s.now known.args.a known.args.b known.words.len known.match8-more.result
+        known.words.invariant.2 known.match8-more.ensures.equal)
+
+pub extend_match-returns-then-more-lt8-clause-longest {𝓁} :
+    extend_match-returns-then-more-lt8-clause-longest-goal {𝓁}
+extend_match-returns-then-more-lt8-clause-longest known short =
+    rw known.len.is
+      (differs_later known.args.s.now known.args.a known.args.b known.words.len
+        known.match8-more.result (known.match8-more.ensures.longest known.if-more-lt8.is))
+
+pub extend_match-words-preserved {𝓁} : extend_match-words-preserved-goal {𝓁}
+extend_match-words-preserved known =
+    (omega (known.words.invariant.0, known.len.is),
+      omega (known.len.is, known.match8-more.ensures.few, known.words-test.is),
+      rw known.len.is
+        (glue known.args.s.now known.args.a known.args.b known.words.len known.match8-more.result
+          known.words.invariant.2 known.match8-more.ensures.equal))
+
+pub extend_match-returns-then-s-s-clause-longest {𝓁} :
+    extend_match-returns-then-s-s-clause-longest-goal {𝓁}
+extend_match-returns-then-s-s-clause-longest known short same =
+    known.if-s-s.is
+      (sym (read known.args.s.now (known.args.a + known.tail.len) _ known.element-s.is).1
+        ∙ last_byte known.args.s.now known.args.a known.args.b known.tail.len same
+        ∙ (read known.args.s.now (known.args.b + known.tail.len) _ known.element-s-2.is).1)
+
+pub extend_match-tail-preserved {𝓁} : extend_match-tail-preserved-goal {𝓁}
+extend_match-tail-preserved known =
+    let at_a = read known.args.s.now (known.args.a + known.tail.len) _ known.element-s.is in
+    let at_b = read known.args.s.now (known.args.b + known.tail.len) _ known.element-s-2.is in
+    (omega (known.tail.invariant.0, known.len.is),
+      omega (known.len.is, known.tail-test.is),
+      rw known.len.is
+        (glue known.args.s.now known.args.a known.args.b known.tail.len 1 known.tail.invariant.2
+          (one_more known.args.s.now known.args.a known.args.b known.tail.len at_a.0 at_b.0
+            (at_a.1 ∙ known.if-s-s.is ∙ sym at_b.1))))

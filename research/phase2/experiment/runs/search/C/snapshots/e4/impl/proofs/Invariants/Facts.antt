@@ -1,0 +1,15 @@
+-- What a loop has learned about the keys that it has passed.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from native.List use get_elem?
+from std.List use List
+from std.Option use some
+from std.Path use ◌≡◌
+
+-- Every key before `low` is less than `key`.
+abbrev pub AllBelow : List ℕ → ℕ → ℕ → Type 0
+AllBelow items key low = (j y : ℕ) → j < low → get_elem? items j ≡ some y → y < key
+
+-- No key from `high` on is less than `key`.
+abbrev pub NoneBelow : List ℕ → ℕ → ℕ → Type 0
+NoneBelow items key high = (j y : ℕ) → high ≤ j → get_elem? items j ≡ some y → key ≤ y

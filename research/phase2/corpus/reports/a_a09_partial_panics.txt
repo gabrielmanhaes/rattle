@@ -1,0 +1,39 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: //build/adequacy_corpus/a/a09_partial_panics/crate:subject
+
+halve_partial(x: u32) -> u32  (src/lib.rt:6)
+    ensures result ≡ x / 2
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 5 of 5 inputs tried: those that the requires was proved to admit
+  Result: OPEN: other verified implementations differ from this one; 10 of 20 tried were proved against this contract:
+    at (0): this one gives 0; another gives panics (by its body)
+    at (0): this one gives 0; another gives never returns (by its body)
+    at (1): this one gives 0; another gives panics (by its body)
+    at (1): this one gives 0; another gives never returns (by its body)
+    and 6 more (--json lists all)
+  Panics and ending: nothing rules out a panic or never returning (partial)
+
+halve_quiet(x: u32) -> u32  (src/lib.rt:14)
+    ensures result ≡ x / 2
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 5 of 5 inputs tried: those that the requires was proved to admit
+  Result: OPEN: other verified implementations differ from this one; 5 of 15 tried were proved against this contract:
+    at (0): this one gives 0; another gives never returns (by its body)
+    at (1): this one gives 0; another gives never returns (by its body)
+    at (2): this one gives 1; another gives never returns (by its body)
+    at (3): this one gives 1; another gives never returns (by its body)
+    and 1 more (--json lists all)
+  Panics and ending: the mark rules out panics, but not never returning
+
+halve_total(x: u32) -> u32  (src/lib.rt:22)
+    ensures result ≡ x / 2
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 5 of 5 inputs tried: those that the requires was proved to admit
+  Other verified implementations: none of the 10 tried proved
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 33

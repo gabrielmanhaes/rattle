@@ -1,0 +1,112 @@
+use super::*;
+
+#[test]
+fn encodes_runs() {
+    let input = [7u8, 7, 7, 1, 2, 2];
+    let mut out = [0u8; 12];
+    assert!(encode(&input, &mut out) == Some(6));
+    assert!(out[0] == 3 && out[1] == 7 && out[2] == 1 && out[3] == 1 && out[4] == 2 && out[5] == 2);
+}
+
+#[test]
+fn decodes_pairs() {
+    let input = [3u8, 7, 1, 1, 2, 2];
+    let mut out = [0u8; 8];
+    assert!(decode(&input, &mut out) == Some(6));
+    assert!(out[0] == 7 && out[1] == 7 && out[2] == 7 && out[3] == 1 && out[4] == 2 && out[5] == 2);
+}
+
+#[test]
+fn reports_short_output() {
+    let mut out = [0u8; 2];
+    assert!(decode(&[3u8, 7], &mut out) == None);
+    assert!(encode(&[1u8, 2], &mut out) == None);
+}
+
+#[test]
+fn rejects_odd_length() {
+    let mut out = [0u8; 8];
+    assert!(decode(&[3u8, 7, 1], &mut out) == None);
+    assert!(decode(&[3u8], &mut out) == None);
+}
+
+#[test]
+fn zero_count_stands_for_nothing() {
+    let mut out = [0u8; 8];
+    assert!(decode(&[0u8, 7], &mut out) == Some(0));
+    assert!(decode(&[3u8, 7, 0, 1, 2, 2], &mut out) == Some(5));
+    assert!(out[0] == 7 && out[1] == 7 && out[2] == 7 && out[3] == 2 && out[4] == 2);
+    assert!(decode(&[0u8, 0, 3u8, 7, 0, 9, 0, 9], &mut out) == Some(3));
+    assert!(out[0] == 7 && out[1] == 7 && out[2] == 7);
+    let mut small = [0u8; 2];
+    assert!(decode(&[2u8, 7, 0, 1, 0, 1], &mut small) == Some(2));
+    assert!(decode(&[2u8, 7, 0, 1, 1], &mut small) == None);
+}
+
+#[test]
+fn decodes_empty() {
+    let mut out = [0u8; 1];
+    assert!(decode(&[], &mut out) == Some(0));
+    assert!(encode(&[], &mut out) == Some(0));
+}
+
+#[test]
+fn encodes_long_runs_with_full_pairs_first() {
+    let input = [9u8; 300];
+    let mut out = [0u8; 8];
+    assert!(encode(&input, &mut out) == Some(4));
+    assert!(out[0] == 255 && out[1] == 9 && out[2] == 45 && out[3] == 9);
+
+    let input = [4u8; 510];
+    assert!(encode(&input, &mut out) == Some(4));
+    assert!(out[0] == 255 && out[1] == 4 && out[2] == 255 && out[3] == 4);
+
+    let input = [5u8; 256];
+    assert!(encode(&input, &mut out) == Some(4));
+    assert!(out[0] == 255 && out[1] == 5 && out[2] == 1 && out[3] == 5);
+}
+
+#[test]
+fn encodes_run_of_255_in_one_pair() {
+    let mut input = [6u8; 256];
+    input[255] = 7;
+    let mut out = [0u8; 8];
+    assert!(encode(&input, &mut out) == Some(4));
+    assert!(out[0] == 255 && out[1] == 6 && out[2] == 1 && out[3] == 7);
+}
+
+#[test]
+fn failing_decode_leaves_out_alone() {
+    let mut out = [9u8; 4];
+    assert!(decode(&[2u8, 7, 255, 1, 255, 2], &mut out) == None);
+    assert!(out[0] == 9 && out[1] == 9 && out[2] == 9 && out[3] == 9);
+    assert!(decode(&[2u8, 7, 1], &mut out) == None);
+    assert!(out[0] == 9 && out[1] == 9 && out[2] == 9 && out[3] == 9);
+}
+
+#[test]
+fn decodes_exactly_full_output() {
+    let mut out = [0u8; 4];
+    assert!(decode(&[3u8, 7, 1, 8], &mut out) == Some(4));
+    assert!(out[0] == 7 && out[1] == 7 && out[2] == 7 && out[3] == 8);
+    assert!(decode(&[3u8, 7, 2, 8], &mut out) == None);
+}
+
+#[test]
+fn reports_decoded_len() {
+    assert!(decoded_len(&[]) == Some(0));
+    assert!(decoded_len(&[3u8, 7, 1, 1, 2, 2]) == Some(6));
+    assert!(decoded_len(&[0u8, 7, 255, 1, 0, 0]) == Some(255));
+    assert!(decoded_len(&[3u8, 7, 1]) == None);
+    assert!(decoded_len(&[3u8]) == None);
+}
+
+#[test]
+fn decoded_len_sizes_decode_exactly() {
+    let input = [3u8, 7, 0, 9, 2, 8];
+    let mut out = [0u8; 5];
+    assert!(decoded_len(&input) == Some(5));
+    assert!(decode(&input, &mut out) == Some(5));
+    let mut short = [0u8; 4];
+    assert!(decode(&input, &mut short) == None);
+}

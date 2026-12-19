@@ -1,0 +1,50 @@
+-- Facts about positions in a list, and about how many of its items are below a value or at most one.
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.select.specs use AllAtMost, at_most, below
+from RattleGenerated.Prelude use Some
+from native.Bool use leb, leb-eq-false_iff, leb-eq-true_iff, ltb, ltb-eq-false_iff, ltb-eq-true_iff
+from native.List use get_elem?, get_elem?-eq-none, length
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+-- A position that holds an item is within the list.
+pub held_within : (items : List ℕ) (i x : ℕ) → get_elem? items i ≡ Some x → i < length items
+held_within items i x held =
+    let side : i < length items ⊎ length items ≤ i = omega in
+    elim side [
+      | inl inside ↦ inside
+      | inr past ↦ absurd (cc only (held, get_elem?-eq-none items {n = i} past))
+    ]
+
+-- No item is below 0.
+pub none_below_zero : (items : List ℕ) → below 0 items ≡ 0
+none_below_zero [] = refl
+none_below_zero (x ∷ rest) =
+    let test : ltb x 0 ≡ false = (ltb-eq-false_iff x 0).1 omega in
+    rw (test, none_below_zero rest)
+
+-- The items below `value + 1` are those at most `value`.
+pub below_next : (value : ℕ) (items : List ℕ) → below (value + 1) items ≡ at_most value items
+below_next _ [] = refl
+below_next value (x ∷ rest) =
+    let side : x ≤ value ⊎ value < x = omega in
+    elim side [
+      | inl small ↦
+          let less : ltb x (value + 1) ≡ true = (ltb-eq-true_iff x (value + 1)).1 omega in
+          let most : leb x value ≡ true = (leb-eq-true_iff x value).1 small in
+          rw (less, most, below_next value rest)
+      | inr large ↦
+          let less : ltb x (value + 1) ≡ false = (ltb-eq-false_iff x (value + 1)).1 omega in
+          let most : leb x value ≡ false = (leb-eq-false_iff x value).1 large in
+          rw (less, most, below_next value rest)
+    ]
+
+-- If no item is above `top`, every item is at most `top`.
+pub all_at_most : (top : ℕ) (items : List ℕ) → AllAtMost items top → at_most top items ≡ length items
+all_at_most _ [] _ = refl
+all_at_most top (x ∷ rest) all =
+    let most : leb x top ≡ true = (leb-eq-true_iff x top).1 (all 0 x refl) in
+    let others = all_at_most top rest λ i y held. all (suc i) y held in
+    rw (most, others) omega

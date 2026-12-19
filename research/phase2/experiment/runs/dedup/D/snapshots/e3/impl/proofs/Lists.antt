@@ -1,0 +1,304 @@
+-- Facts about the specs' lists: what they hold, and when they hold each value once.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.dedup.specs use drop_zeros, ends_with, firsts, firsts_after, has, runs, runs_after
+from native.Bool use eqb, eqb-eq-true_iff, leb
+from native.List use drop, drop-set_of_lt, drop_of_length-le, get_elem?, length, set, take
+from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌, ◌||◌
+from std.HLevel use ⊥_prop
+from std.List use List, Mem, Nodup, Nodup-cons, Pairwise, Perm, [], eq-or-mem_of_mem-cons, mem-cons_of_mem,
+    mem-cons_self, not-mem-nil, perm_ext_iff_of_Nodup, ◌++◌, ◌∷◌
+use std.List.Perm
+from std.Logic use ◌↔◌
+use std.Logic.Or
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Booleans
+
+pub cases_bool : {P : Type 0} (b : Bool) → (b ≡ true → P) → (b ≡ false → P) → P
+cases_bool true t f = t refl
+cases_bool false t f = f refl
+
+pub bool_eq : (b c : Bool) → (b ≡ true → c ≡ true) → (c ≡ true → b ≡ true) → b ≡ c
+bool_eq true true f g = refl
+bool_eq true false f g = sym (f refl)
+bool_eq false true f g = g refl
+bool_eq false false f g = refl
+
+-- ---- What a list holds
+
+pub has_head : (x : ℕ) (r : List ℕ) → has x (x ∷ r) ≡ true
+has_head x r = grind_qf
+
+pub has_tail : (z x : ℕ) (r : List ℕ) → has z r ≡ true → has z (x ∷ r) ≡ true
+has_tail z x r h = grind_qf
+
+pub has_snoc : (y x : ℕ) (k : List ℕ) → has y (k ++ [ x ]) ≡ (has y k || eqb y x)
+has_snoc y x [] = grind_qf
+has_snoc y x (a ∷ k) = let ih = has_snoc y x k in grind_qf
+
+pub ends_snoc : (y x : ℕ) (k : List ℕ) → ends_with y (k ++ [ x ]) ≡ eqb y x
+ends_snoc y x [] = refl
+ends_snoc y x (a ∷ []) = refl
+ends_snoc y x (a ∷ b ∷ k) = ends_snoc y x (b ∷ k)
+
+pub ends_has : (x : ℕ) (k : List ℕ) → ends_with x k ≡ true → has x k ≡ true
+ends_has x [] e = grind_qf
+ends_has x (a ∷ []) e = grind_qf
+ends_has x (a ∷ b ∷ k) e = let ih = ends_has x (b ∷ k) e in grind_qf
+
+pub has_runs : (a : ℕ) (k r : List ℕ) → has a (runs_after k r) ≡ (has a k || has a r)
+has_runs a k [] = grind_qf
+has_runs a k (x ∷ r) =
+    cases_bool (ends_with x k)
+      (λ t. let ih = has_runs a k r in let hx = ends_has x k t in rw t (grind_qf))
+      (λ f. let ih = has_runs a (k ++ [ x ]) r in let s = has_snoc a x k in rw f (grind_qf))
+
+pub has_firsts : (a : ℕ) (k r : List ℕ) → has a (firsts_after k r) ≡ (has a k || has a r)
+has_firsts a k [] = grind_qf
+has_firsts a k (x ∷ r) =
+    cases_bool (has x k)
+      (λ t. let ih = has_firsts a k r in rw t (grind_qf))
+      (λ f. let ih = has_firsts a (k ++ [ x ]) r in let s = has_snoc a x k in rw f (grind_qf))
+
+pub has_drop_zeros : (a : ℕ) (l : List ℕ) → has a (drop_zeros l) ≡ (not (eqb a 0) && has a l)
+has_drop_zeros a [] = grind_qf
+has_drop_zeros a (x ∷ l) = let ih = has_drop_zeros a l in grind_qf
+
+-- ---- `has` and `Mem`
+
+pub has_mem : (a : ℕ) (l : List ℕ) → has a l ≡ true → Mem a l
+has_mem a [] h = absurd (false≢true h)
+has_mem a (y ∷ l) h =
+    cases_bool (eqb a y)
+      (λ e. subst (λ v. Mem v (y ∷ l)) (sym ((eqb-eq-true_iff a y).0 e)) mem-cons_self)
+      (λ e. mem-cons_of_mem y (has_mem a l (grind_qf)))
+
+pub not_mem : (a : ℕ) (l : List ℕ) → has a l ≡ false → Mem a l → ⊥
+not_mem a [] h m = not-mem-nil m
+not_mem a (y ∷ l) h m =
+    Or.elim ⊥_prop (eq-or-mem_of_mem-cons m) (λ e. grind_qf) (λ m'. not_mem a l (grind_qf) m')
+
+pub mem_has : (a : ℕ) (l : List ℕ) → Mem a l → has a l ≡ true
+mem_has a l m = cases_bool (has a l) (λ e. e) (λ e. absurd (not_mem a l e m))
+
+pub mem_iff_of_has : (a : ℕ) (s t : List ℕ) → has a s ≡ has a t → Mem a s ↔ Mem a t
+mem_iff_of_has a s t e =
+    (λ m. has_mem a t (sym e ∙ mem_has a s m), λ m. has_mem a s (e ∙ mem_has a t m))
+
+pub has_perm : (a : ℕ) (s t : List ℕ) → Perm s t → has a s ≡ has a t
+has_perm a s t p =
+    bool_eq (has a s) (has a t)
+      (λ h. mem_has a t ((Perm.mem_iff p).0 (has_mem a s h)))
+      (λ h. mem_has a s ((Perm.mem_iff p).1 (has_mem a t h)))
+
+-- ---- Each value once
+
+abbrev pub nd : List ℕ → Bool
+nd [] = true
+nd (x ∷ r) = not (has x r) && nd r
+
+pub nd_nodup : (l : List ℕ) → nd l ≡ true → Nodup l
+nd_nodup [] d = Pairwise.nil
+nd_nodup (x ∷ l) d = Nodup-cons.1 (not_mem x l (grind_qf), nd_nodup l (grind_qf))
+
+pub nd_snoc : (k : List ℕ) (x : ℕ) → nd k ≡ true → has x k ≡ false → nd (k ++ [ x ]) ≡ true
+nd_snoc [] x d h = refl
+nd_snoc (y ∷ k) x d h =
+    let ih = nd_snoc k x (grind_qf) (grind_qf) in let s = has_snoc y x k in grind_qf
+
+pub nd_firsts : (k r : List ℕ) → nd k ≡ true → nd (firsts_after k r) ≡ true
+nd_firsts k [] d = d
+nd_firsts k (x ∷ r) d =
+    cases_bool (has x k)
+      (λ t. rw t (nd_firsts k r d))
+      (λ f. rw f (nd_firsts (k ++ [ x ]) r (nd_snoc k x d f)))
+
+-- ---- Sorted lists
+
+-- `x` is at most each item.
+abbrev pub lower : ℕ → List ℕ → Bool
+lower x [] = true
+lower x (z ∷ r) = leb x z && lower x r
+
+abbrev pub srt : List ℕ → Bool
+srt [] = true
+srt (x ∷ r) = lower x r && srt r
+
+pub lower_has : (x z : ℕ) (r : List ℕ) → lower x r ≡ true → has z r ≡ true → x ≤ z
+lower_has x z [] l h = absurd (false≢true h)
+lower_has x z (y ∷ r) l h =
+    cases_bool (eqb z y) (λ e. grind_qf) (λ e. lower_has x z r (grind_qf) (grind_qf))
+
+pub lower_drop_zeros : (x : ℕ) (l : List ℕ) → lower x l ≡ true → lower x (drop_zeros l) ≡ true
+lower_drop_zeros x [] h = refl
+lower_drop_zeros x (z ∷ l) h = let ih = lower_drop_zeros x l (grind_qf) in grind_qf
+
+pub srt_drop_zeros : (l : List ℕ) → srt l ≡ true → srt (drop_zeros l) ≡ true
+srt_drop_zeros [] h = refl
+srt_drop_zeros (x ∷ l) h =
+    let ih = srt_drop_zeros l (grind_qf) in let lw = lower_drop_zeros x l (grind_qf) in grind_qf
+
+pub lower_of : (x : ℕ) (r : List ℕ) → ((j y : ℕ) → get_elem? r j ≡ some y → x ≤ y) → lower x r ≡ true
+lower_of x [] h = refl
+lower_of x (z ∷ r) h =
+    let a = h zero z refl in let b = lower_of x r (λ j y e. h (suc j) y e) in grind_qf
+
+pub srt_of :
+    (s : List ℕ) → ((i j x y : ℕ) → i < j → get_elem? s i ≡ some x → get_elem? s j ≡ some y → x ≤ y)
+    → srt s ≡ true
+srt_of [] h = refl
+srt_of (x ∷ r) h =
+    let a = lower_of x r (λ j y e. h zero (suc j) x y (omega) refl e) in
+    let b = srt_of r (λ i j u v lt eu ev. h (suc i) (suc j) u v (omega) eu ev) in
+    grind_qf
+
+-- The runs of a sorted list hold each value once.
+pub nd_runs : (k r : List ℕ)
+    → nd k ≡ true
+    → srt r ≡ true
+    → ((y z : ℕ) → has y k ≡ true → has z r ≡ true → y ≤ z)
+    → ((y : ℕ) → has y k ≡ true → has y r ≡ true → ends_with y k ≡ true)
+    → nd (runs_after k r) ≡ true
+nd_runs k [] d s c e = d
+nd_runs k (x ∷ r) d s c e =
+    cases_bool (ends_with x k)
+      (λ t. rw t (nd_runs k r d (grind_qf)
+          (λ y z hy hz. c y z hy (has_tail z x r hz))
+          (λ y hy hr. e y hy (has_tail y x r hr))))
+      (λ f. rw f (nd_runs (k ++ [ x ]) r (nd_snoc k x d (fresh f)) (grind_qf) (later f) (ends f)))
+  where
+    lw : lower x r ≡ true
+    lw = grind_qf
+    fresh : ends_with x k ≡ false → has x k ≡ false
+    fresh f = cases_bool (has x k) (λ hk. absurd (false≢true (sym f ∙ e x hk (has_head x r)))) (λ hk. hk)
+    later : ends_with x k ≡ false → (y z : ℕ) → has y (k ++ [ x ]) ≡ true → has z r ≡ true → y ≤ z
+    later f y z hy hz =
+        cases_bool (has y k)
+          (λ hk. c y z hk (has_tail z x r hz))
+          (λ hk. let s = has_snoc y x k in let xz = lower_has x z r lw hz in grind_qf)
+    ends : ends_with x k ≡ false → (y : ℕ) → has y (k ++ [ x ]) ≡ true → has y r ≡ true
+        → ends_with y (k ++ [ x ]) ≡ true
+    ends f y hy hr =
+        rw (ends_snoc y x k)
+          (cases_bool (has y k)
+            (λ hk. let yx = c y x hk (has_head x r) in let xy = lower_has x y r lw hr in grind_qf)
+            (λ hk. let s = has_snoc y x k in grind_qf))
+
+-- ---- What `dedup` returns
+
+pub dedup_result : (old s : List ℕ) → Perm old s → srt s ≡ true
+    → Perm (runs (drop_zeros s)) (firsts (drop_zeros old))
+dedup_result old s p o =
+    (perm_ext_iff_of_Nodup d₁ d₂).1 (λ a. mem_iff_of_has a _ _ (same a))
+  where
+    d₁ : Nodup (runs (drop_zeros s))
+    d₁ = nd_nodup _
+        (nd_runs [] (drop_zeros s) refl (srt_drop_zeros s o)
+          (λ y z hy hz. absurd (false≢true hy)) (λ y hy hr. absurd (false≢true hy)))
+    d₂ : Nodup (firsts (drop_zeros old))
+    d₂ = nd_nodup _ (nd_firsts [] (drop_zeros old) refl)
+    same : (a : ℕ) → has a (runs (drop_zeros s)) ≡ has a (firsts (drop_zeros old))
+    same a =
+        let r = has_runs a [] (drop_zeros s) in
+        let f = has_firsts a [] (drop_zeros old) in
+        let z = has_drop_zeros a s in
+        let z' = has_drop_zeros a old in
+        let p' = has_perm a old s p in
+        grind_qf
+
+pub no_zero : (s : List ℕ) → has 0 (runs (drop_zeros s)) ≡ false
+no_zero s = let r = has_runs 0 [] (drop_zeros s) in let z = has_drop_zeros 0 s in grind_qf
+
+-- ---- Indices
+
+pub drop_at : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → drop i l ≡ x ∷ drop (suc i) l
+drop_at [] i x e = grind_qf
+drop_at (y ∷ l) zero x e = grind_qf
+drop_at (y ∷ l) (suc i) x e = drop_at l i x e
+
+pub take_snoc : (l : List ℕ) (j z : ℕ) → get_elem? l j ≡ some z → take (suc j) l ≡ take j l ++ [ z ]
+take_snoc [] j z e = grind_qf
+take_snoc (y ∷ l) zero z e = grind_qf
+take_snoc (y ∷ l) (suc j) z e = ap (λ t. y ∷ t) (take_snoc l j z e)
+
+pub take_set : (l : List ℕ) (k x : ℕ) → k < length l → take (suc k) (set l k x) ≡ take k l ++ [ x ]
+take_set [] k x h = absurd omega
+take_set (y ∷ l) zero x h = refl
+take_set (y ∷ l) (suc k) x h = ap (λ t. y ∷ t) (take_set l k x (omega))
+
+-- What was kept last, read at index `k - 1`.
+pub ends_at : (l : List ℕ) (k x z : ℕ) → ¬ (k ≡ 0) → get_elem? l (k - 1) ≡ some z
+    → ends_with x (take k l) ≡ eqb x z
+ends_at l k x z n e =
+    let p : k ≡ suc (k - 1) = omega in
+    rw p (rw (take_snoc l (k - 1) z e) (ends_snoc x z (take (k - 1) l)))
+
+pub ends_none : (l : List ℕ) (k x : ℕ) → k ≡ 0 → ends_with x (take k l) ≡ false
+ends_none l k x e = rw e refl
+
+-- ---- One step of each loop
+
+pub runs_keep : (l l₂ old : List ℕ) (k k₂ i i₂ x : ℕ)
+    → runs_after (take k l) (drop i l) ≡ runs old
+    → get_elem? l i ≡ some x
+    → ends_with x (take k l) ≡ true
+    → l₂ ≡ l → k₂ ≡ k → i₂ ≡ i + 1
+    → runs_after (take k₂ l₂) (drop i₂ l₂) ≡ runs old
+runs_keep l l₂ old k k₂ i i₂ x inv g t el ek ei =
+    let pi : i₂ ≡ suc i = omega in
+    rw (el, ek, pi) (step ∙ inv)
+  where
+    step : runs_after (take k l) (drop (suc i) l) ≡ runs_after (take k l) (drop i l)
+    step = rw (drop_at l i x g) (rw t refl)
+
+pub runs_write : (l l₂ old : List ℕ) (k k₂ i i₂ x : ℕ)
+    → runs_after (take k l) (drop i l) ≡ runs old
+    → k ≤ i → i < length l
+    → get_elem? l i ≡ some x
+    → ends_with x (take k l) ≡ false
+    → l₂ ≡ set l k x → k₂ ≡ k + 1 → i₂ ≡ i + 1
+    → runs_after (take k₂ l₂) (drop i₂ l₂) ≡ runs old
+runs_write l l₂ old k k₂ i i₂ x inv ki il g f el ek ei =
+    let pk : k₂ ≡ suc k = omega in
+    let pi : i₂ ≡ suc i = omega in
+    rw (el, pk, pi) (step ∙ inv)
+  where
+    step : runs_after (take (suc k) (set l k x)) (drop (suc i) (set l k x)) ≡ runs_after (take k l) (drop i l)
+    step = rw (take_set l k x (omega), drop-set_of_lt (suc i) l k x (omega), drop_at l i x g) (rw f refl)
+
+pub zeros_keep : (l l₂ s : List ℕ) (k k₂ i i₂ x : ℕ)
+    → runs_after (take k l) (drop_zeros (drop i l)) ≡ runs (drop_zeros s)
+    → get_elem? l i ≡ some x
+    → (eqb x 0 || ends_with x (take k l)) ≡ true
+    → l₂ ≡ l → k₂ ≡ k → i₂ ≡ i + 1
+    → runs_after (take k₂ l₂) (drop_zeros (drop i₂ l₂)) ≡ runs (drop_zeros s)
+zeros_keep l l₂ s k k₂ i i₂ x inv g t el ek ei =
+    let pi : i₂ ≡ suc i = omega in
+    rw (el, ek, pi) (step ∙ inv)
+  where
+    step : runs_after (take k l) (drop_zeros (drop (suc i) l)) ≡ runs_after (take k l) (drop_zeros (drop i l))
+    step = rw (drop_at l i x g) (grind_qf)
+
+pub zeros_write : (l l₂ s : List ℕ) (k k₂ i i₂ x : ℕ)
+    → runs_after (take k l) (drop_zeros (drop i l)) ≡ runs (drop_zeros s)
+    → k ≤ i → i < length l
+    → get_elem? l i ≡ some x
+    → ¬ (x ≡ 0)
+    → ends_with x (take k l) ≡ false
+    → l₂ ≡ set l k x → k₂ ≡ k + 1 → i₂ ≡ i + 1
+    → runs_after (take k₂ l₂) (drop_zeros (drop i₂ l₂)) ≡ runs (drop_zeros s)
+zeros_write l l₂ s k k₂ i i₂ x inv ki il g nz f el ek ei =
+    let pk : k₂ ≡ suc k = omega in
+    let pi : i₂ ≡ suc i = omega in
+    rw (el, pk, pi) (step ∙ inv)
+  where
+    step : runs_after (take (suc k) (set l k x)) (drop_zeros (drop (suc i) (set l k x)))
+        ≡ runs_after (take k l) (drop_zeros (drop i l))
+    step = rw (take_set l k x (omega), drop-set_of_lt (suc i) l k x (omega), drop_at l i x g) (grind_qf)
+
+-- The loop has read the whole slice.
+pub zeros_done : (l s : List ℕ) (k i : ℕ) → length l ≤ i
+    → runs_after (take k l) (drop_zeros (drop i l)) ≡ runs (drop_zeros s)
+    → take k l ≡ runs (drop_zeros s)
+zeros_done l s k i h e = rw (drop_of_length-le l h) at e

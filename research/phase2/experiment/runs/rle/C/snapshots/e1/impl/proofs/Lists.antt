@@ -1,0 +1,215 @@
+-- Facts about lists of bytes, encodings and the writes that `encode` and `decode` make.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.rle.specs use Expand, IsValid
+from native.Bool use ltb
+from native.List use
+    drop, drop_of_length-le, get_elem?, length, length-append, length-replicate, length-take_of_le,
+    replicate, replicate-append-replicate, set, take, take-add
+from std.Bool use Bool, false, true, ◌&&◌
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Option use some, some-injective
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- Reading a list
+
+-- What a list holds at `i` heads what is left after `i`.
+drop-at-suc : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → drop i l ≡ x ∷ drop (suc i) l
+drop-at-suc [] _ _ found = absurd (grind only found)
+drop-at-suc (y ∷ ys) zero x found = ap (λ it. it ∷ ys) (some-injective y x found)
+drop-at-suc (_ ∷ ys) (suc i) x found = drop-at-suc ys i x found
+
+pub drop-at : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → drop i l ≡ x ∷ drop (i + 1) l
+drop-at l i x found =
+    let one : suc i ≡ i + 1 = omega in
+    drop-at-suc l i x found ∙ ap (λ k. x ∷ drop k l) one
+
+-- The two numbers at `i` head what is left after them.
+pub drop-pair : (l : List ℕ) (i c b : ℕ)
+    → get_elem? l i ≡ some c → get_elem? l (i + 1) ≡ some b → drop i l ≡ c ∷ b ∷ drop (i + 2) l
+drop-pair l i c b first second =
+    let two : i + 1 + 1 ≡ i + 2 = omega in
+    drop-at l i c first ∙ ap (λ rest. c ∷ rest) (drop-at l (i + 1) b second ∙ ap (λ k. b ∷ drop k l) two)
+
+get_elem?-drop : (l : List ℕ) (i k : ℕ) → get_elem? (drop i l) k ≡ get_elem? l (i + k)
+get_elem?-drop l zero k =
+    let start : k ≡ zero + k = omega in
+    ap (get_elem? l) start
+get_elem?-drop [] (suc _) _ = refl
+get_elem?-drop (y ∷ ys) (suc i) k =
+    let shift : suc (i + k) ≡ suc i + k = omega in
+    get_elem?-drop ys i k ∙ ap (get_elem? (y ∷ ys)) shift
+
+take-snoc-suc : (l : List ℕ) (k x : ℕ) → get_elem? l k ≡ some x → take (suc k) l ≡ take k l ++ [ x ]
+take-snoc-suc [] _ _ found = absurd (grind only found)
+take-snoc-suc (y ∷ _) zero x found = ap (λ it. it ∷ []) (some-injective y x found)
+take-snoc-suc (y ∷ ys) (suc k) x found = ap (λ rest. y ∷ rest) (take-snoc-suc ys k x found)
+
+take-snoc : (l : List ℕ) (k x : ℕ) → get_elem? l k ≡ some x → take (k + 1) l ≡ take k l ++ [ x ]
+take-snoc l k x found =
+    let one : k + 1 ≡ suc k = omega in
+    ap (λ m. take m l) one ∙ take-snoc-suc l k x found
+
+-- ---- What `encode` reads
+
+-- The first byte of a run.
+pub run-starts : (input : List ℕ) (i byte : ℕ)
+    → get_elem? input i ≡ some byte → take 1 (drop i input) ≡ replicate 1 byte
+unfolding replicate
+run-starts input i byte found = ap (take 1) (drop-at input i byte found)
+
+-- One more byte of a run.
+pub run-grows : (input : List ℕ) (i k x : ℕ)
+    → get_elem? input (i + k) ≡ some x
+    → take k (drop i input) ≡ replicate k x
+    → take (k + 1) (drop i input) ≡ replicate (k + 1) x
+unfolding replicate
+run-grows input i k x found before =
+    take-snoc (drop i input) k x (get_elem?-drop input i k ∙ found)
+    ∙ ap (λ l. l ++ [ x ]) before
+    ∙ replicate-append-replicate k 1 x
+
+-- ---- Encodings, a pair at a time
+
+pub expand-append : (xs ys : List ℕ) → length xs % 2 ≡ 0 → Expand (xs ++ ys) ≡ Expand xs ++ Expand ys
+expand-append [] _ _ = refl
+expand-append (_ ∷ []) _ odd = absurd (omega only odd)
+expand-append (c ∷ b ∷ rest) ys even =
+    ap (λ it. replicate c b ++ it) (expand-append rest ys (omega only even))
+    ∙ sym (append_assoc (replicate c b) (Expand rest) (Expand ys))
+
+pub valid-append : (xs ys : List ℕ) → length xs % 2 ≡ 0 → IsValid (xs ++ ys) ≡ (IsValid xs && IsValid ys)
+valid-append [] _ _ = refl
+valid-append (_ ∷ []) _ odd = absurd (omega only odd)
+valid-append (c ∷ _ ∷ rest) ys even =
+    let after = valid-append rest ys (omega only even) in
+    grind_qf only after
+
+-- ---- What `encode` writes
+
+pair-written-suc : (l : List ℕ) (n c b : ℕ)
+    → suc (suc n) ≤ length l → take (suc (suc n)) (set (set l n c) (suc n) b) ≡ take n l ++ [ c, b ]
+pair-written-suc [] _ _ _ fits = absurd (omega only fits)
+pair-written-suc (x ∷ rest) (suc n) c b fits =
+    ap (λ it. x ∷ it) (pair-written-suc rest n c b (omega only fits))
+pair-written-suc (_ ∷ []) zero _ _ fits = absurd (omega only fits)
+pair-written-suc (_ ∷ _ ∷ _) zero _ _ _ = refl
+
+pub pair-written : (l : List ℕ) (n c b : ℕ)
+    → n + 2 ≤ length l → take (n + 2) (set (set l n c) (n + 1) b) ≡ take n l ++ [ c, b ]
+pair-written l n c b fits =
+    let two : n + 2 ≡ suc (suc n) = omega in
+    let one : n + 1 ≡ suc n = omega in
+    rw (two, one) (pair-written-suc l n c b (omega only fits))
+
+pub encoded-pair : (out input : List ℕ) (n i count byte : ℕ)
+    → n + 2 ≤ length out
+    → n % 2 ≡ 0
+    → Expand (take n out) ≡ take i input
+    → take count (drop i input) ≡ replicate count byte
+    → Expand (take (n + 2) (set (set out n count) (n + 1) byte)) ≡ take (i + count) input
+encoded-pair out input n i count byte fits even before run =
+    let front : length (take n out) % 2 ≡ 0 = omega (length-take_of_le n out (omega only fits)) in
+    ap Expand (pair-written out n count byte fits)
+    ∙ expand-append (take n out) [ count, byte ] front
+    ∙ ap₂ ◌++◌ before (append-nil (replicate count byte) ∙ sym run)
+    ∙ sym (take-add i count input)
+
+pub valid-pair : (out : List ℕ) (n count byte : ℕ)
+    → n + 2 ≤ length out
+    → n % 2 ≡ 0
+    → 1 ≤ count
+    → IsValid (take n out) ≡ true
+    → IsValid (take (n + 2) (set (set out n count) (n + 1) byte)) ≡ true
+valid-pair out n count byte fits even positive before =
+    let front : length (take n out) % 2 ≡ 0 = omega (length-take_of_le n out (omega only fits)) in
+    let whole = ap IsValid (pair-written out n count byte fits) ∙ valid-append (take n out) [ count, byte ] front in
+    grind_qf only (whole, before, positive)
+
+-- ---- What `decode` writes
+
+take-set-next : (l : List ℕ) (n x : ℕ) → n < length l → take (suc n) (set l n x) ≡ take n l ++ [ x ]
+take-set-next [] _ _ short = absurd (omega only short)
+take-set-next (_ ∷ _) zero _ _ = refl
+take-set-next (y ∷ ys) (suc n) x short = ap (λ rest. y ∷ rest) (take-set-next ys n x (omega only short))
+
+-- Before the copies of a pair's byte.
+pub decode-starts : (out input : List ℕ) (n i c byte end : ℕ)
+    → get_elem? input i ≡ some c
+    → get_elem? input (i + 1) ≡ some byte
+    → end - n ≡ c
+    → take n out ++ Expand (drop i input) ≡ Expand input
+    → take n out ++ (replicate (end - n) byte ++ Expand (drop (i + 2) input)) ≡ Expand input
+decode-starts out input n i c byte end first second same before =
+    rw same (rw (drop-pair input i c byte first second) at before)
+
+-- One more copy of a pair's byte.
+pub decode-writes : (out rest : List ℕ) (n end byte : ℕ)
+    → n < end
+    → n < length out
+    → take (n + 1) (set out n byte) ++ (replicate (end - (n + 1)) byte ++ rest)
+        ≡ take n out ++ (replicate (end - n) byte ++ rest)
+unfolding replicate
+decode-writes out rest n end byte below fits =
+    let one : n + 1 ≡ suc n = omega in
+    let more : end - n ≡ suc (end - suc n) = omega in
+    rw (one, more, take-set-next out n byte fits) (append_assoc (take n out) [ byte ] (replicate (end - suc n) byte ++ rest))
+
+-- After the copies of a pair's byte.
+pub decode-done : (out rest e : List ℕ) (n end byte : ℕ)
+    → end ≤ n
+    → take n out ++ (replicate (end - n) byte ++ rest) ≡ e
+    → take n out ++ rest ≡ e
+unfolding replicate
+decode-done out rest e n end byte past before =
+    let spent : end - n ≡ 0 = omega in
+    rw spent at before
+
+-- A pair whose count isn't 0 leaves the rest as valid as the whole.
+pub decode-valid : (input : List ℕ) (i c b : ℕ)
+    → get_elem? input i ≡ some c
+    → get_elem? input (i + 1) ≡ some b
+    → 0 < c
+    → IsValid (drop i input) ≡ IsValid input
+    → IsValid (drop (i + 2) input) ≡ IsValid input
+decode-valid input i c b first second positive before =
+    let shape = ap IsValid (drop-pair input i c b first second) in
+    grind_qf only (shape, before, positive)
+
+-- A pair whose count is 0 is invalid.
+pub zero-count : (input : List ℕ) (i c b : ℕ)
+    → get_elem? input i ≡ some c
+    → get_elem? input (i + 1) ≡ some b
+    → c ≡ 0
+    → IsValid (drop i input) ≡ false
+zero-count input i c b first second empty =
+    let shape = ap IsValid (drop-pair input i c b first second) in
+    grind_qf only (shape, empty)
+
+-- What is left to decode is at least as long as a pair's copies.
+pub too-long : (out input : List ℕ) (n i c b : ℕ)
+    → n ≤ length out
+    → get_elem? input i ≡ some c
+    → get_elem? input (i + 1) ≡ some b
+    → take n out ++ Expand (drop i input) ≡ Expand input
+    → n + c ≤ length (Expand input)
+too-long out input n i c b fits first second before =
+    let rest = Expand (drop (i + 2) input) in
+    let whole : take n out ++ (replicate c b ++ rest) ≡ Expand input =
+      rw (drop-pair input i c b first second) at before in
+    omega (ap length whole, length-append (take n out) (replicate c b ++ rest),
+      length-append (replicate c b) rest, length-replicate c b, length-take_of_le n out fits)
+
+-- Once all is read, what was written is all of it.
+pub decode-finished : (out input : List ℕ) (n i : ℕ)
+    → length input ≤ i
+    → take n out ++ Expand (drop i input) ≡ Expand input
+    → take n out ≡ Expand input
+decode-finished out input n i past before =
+    sym (append-nil (take n out)) ∙ rw (drop_of_length-le input past) at before
+
+pub valid-finished : (input : List ℕ) (i : ℕ)
+    → length input ≤ i
+    → IsValid (drop i input) ≡ IsValid input
+    → IsValid input ≡ true
+valid-finished input i past before = sym (rw (drop_of_length-le input past) at before)

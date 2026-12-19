@@ -1,0 +1,38 @@
+-- What removing repeated numbers from a list means.
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use List
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true
+pub from std.List use Perm
+from std.List use [], ◌++◌, ◌∷◌
+
+-- Whether `x` is among the items.
+abbrev pub has : ℕ → List ℕ → Bool
+has _ [] = false
+has x (y ∷ rest) = cond (eqb x y) true (has x rest)
+
+-- Whether the last item is `x`.
+abbrev pub ends_with : ℕ → List ℕ → Bool
+ends_with _ [] = false
+ends_with x (y ∷ []) = eqb x y
+ends_with x (_ ∷ y ∷ rest) = ends_with x (y ∷ rest)
+
+-- `kept`, followed by each item of `rest` that isn't in what comes before it.
+abbrev pub firsts_after : List ℕ → List ℕ → List ℕ
+firsts_after kept [] = kept
+firsts_after kept (x ∷ rest) = firsts_after (cond (has x kept) kept (kept ++ [ x ])) rest
+
+-- Each value of the items once, where it first occurs.
+abbrev pub firsts : List ℕ → List ℕ
+firsts items = firsts_after [] items
+
+-- `kept`, followed by each item of `rest` that differs from the last item before it.
+abbrev pub runs_after : List ℕ → List ℕ → List ℕ
+runs_after kept [] = kept
+runs_after kept (x ∷ rest) = runs_after (cond (ends_with x kept) kept (kept ++ [ x ])) rest
+
+-- One item for each run of equal adjacent items, in order (like Unix `uniq`). Defined on any list;
+-- on a sorted list it is each distinct value once, in increasing order.
+abbrev pub runs : List ℕ → List ℕ
+runs items = runs_after [] items

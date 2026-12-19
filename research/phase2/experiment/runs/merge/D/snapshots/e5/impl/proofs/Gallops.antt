@@ -1,0 +1,94 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Gallops ⦃this_target : ThisTarget⦄ where
+
+-- `gallop`'s goals.
+
+from Prim.Native.Nat use ◌+◌, ◌<◌, ◌≤◌
+from Rattle.merge.crate.needs use
+    gallop-halves-init-goal, gallop-halves-preserved-goal, gallop-leaps-init-goal,
+    gallop-leaps-preserved-goal, gallop-returns-clause-above-goal, gallop-returns-clause-below-goal,
+    gallop-returns-then-long-x-clause-above-goal
+from Rattle.merge.crate.proofs.Lists use of_elem, of_take_one
+from Rattle.merge.crate.proofs.Steps use
+    halved_above, halved_below, halving_start, halving_step, leaping_start, leaping_step
+from native.List use get_or
+from std.Logic use inl, inr
+from std.Path use ◌∙◌, ◌≡◌
+
+pub gallop-returns-then-long-x-clause-above {𝓁} : gallop-returns-then-long-x-clause-above-goal {𝓁}
+gallop-returns-then-long-x-clause-above known = λ y e.
+    let long = known.args.long.now in
+    let found = of_take_one long known.args.from y e in
+    elim known.after-if-from-n-2.branch [
+      inl way ↦ absurd omega
+    | inr way ↦
+        let here = of_elem long known.args.from way.element-long.value way.element-long.is in
+        omega
+    ]
+
+pub gallop-leaps-init {𝓁} : gallop-leaps-init-goal {𝓁}
+gallop-leaps-init known =
+    let long = known.args.long.now in
+    let here = of_elem long known.args.from known.element-long.value known.element-long.is in
+    let below : get_or long known.args.from 0 < known.args.x = omega in
+    leaping_start long known.args.from known.args.x known.len-n.result known.len-n.ensures.value omega below
+
+pub gallop-leaps-preserved {𝓁} : gallop-leaps-preserved-goal {𝓁}
+gallop-leaps-preserved known =
+    let long = known.args.long.now in
+    let lo = known.leaps.lo in
+    let step = known.leaps.step in
+    let here = of_elem long (lo + step) known.element-long-2.value known.element-long-2.is in
+    let below : get_or long (lo + step) 0 < known.args.x = omega in
+    leaping_step long known.args.from known.args.x known.len-n.result lo step known.lo.result known.step.result
+      known.requires.sorted known.leaps.invariant known.lo.is known.step.is omega below
+
+pub gallop-halves-init {𝓁} : gallop-halves-init-goal {𝓁}
+gallop-halves-init known =
+    let long = known.args.long.now in
+    let lo = known.leaps.lo in
+    let step = known.leaps.step in
+    let x = known.args.x in
+    let chosen = known.if-step-n-2 in
+    halving_start long known.args.from x known.len-n.result lo step chosen.hi known.leaps.invariant
+      (elim chosen.branch [
+        inl way ↦
+          let at : chosen.hi ≡ lo + step = way.hi-is ∙ way.hi.is in
+          let least : x ≤ get_or long (lo + step) 0 =
+            elim known.not-then-step-n.branch [
+              inl ended ↦ absurd omega
+            | inr stopped ↦
+                let here = of_elem long (lo + step) stopped.element-long-2.value stopped.element-long-2.is in
+                omega
+            ] in
+          inl (at, way.if-step-n-2.is, rw at least)
+      | inr way ↦ inr (way.hi-is, way.if-step-n-2.is)
+      ])
+
+pub gallop-halves-preserved {𝓁} : gallop-halves-preserved-goal {𝓁}
+gallop-halves-preserved known =
+    let long = known.args.long.now in
+    let mid = known.mid.result in
+    let x = known.args.x in
+    let here = of_elem long mid known.element-long-2.value known.element-long-2.is in
+    let chosen = known.if-long-x-2 in
+    halving_step long known.args.from x known.len-n.result known.halves.lo known.halves.hi mid chosen.lo
+      chosen.hi known.requires.sorted known.halves.invariant known.halves-test.is known.mid.is
+      (elim chosen.branch [
+        inl way ↦
+          let below : get_or long mid 0 < x = omega in
+          inl (below, way.lo-is, way.hi-is)
+      | inr way ↦
+          let above : x ≤ get_or long mid 0 = omega in
+          inr (above, way.lo-is, way.hi-is)
+      ])
+
+pub gallop-returns-clause-below {𝓁} : gallop-returns-clause-below-goal {𝓁}
+gallop-returns-clause-below known =
+    halved_below known.args.long.now known.args.from known.args.x known.len-n.result known.halves.lo
+      known.halves.hi known.halves.invariant known.halves-test.is
+
+pub gallop-returns-clause-above {𝓁} : gallop-returns-clause-above-goal {𝓁}
+gallop-returns-clause-above known =
+    halved_above known.args.long.now known.args.from known.args.x known.len-n.result known.halves.lo
+      known.halves.hi known.halves.invariant

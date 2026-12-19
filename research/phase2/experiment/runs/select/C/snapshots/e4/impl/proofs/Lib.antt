@@ -1,0 +1,75 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+mod Counts
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.select.crate.proofs.Counts use all_at_most, below_next, held_within, none_below_zero
+use Rattle.select.crate.needs as needs
+from Rattle.select.specs use AllAtMost
+from native.List use length
+from Prim.Native.Nat use ◌<◌
+from std.Logic use inl, inr
+from std.Path use ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- Every item is before `index`, which has passed the end, so none is above the largest so far.
+pub max_index-returns-clause-largest {𝓁} : needs.max_index-returns-clause-largest-goal {𝓁}
+max_index-returns-clause-largest known at is =
+    let items = known.args.items.now in
+    let (before, within, found, most, _) = known.loop-index.invariant in
+    let same : known.loop-index.best ≡ at = cc only is in
+    let ended = known.loop-index-test.is in
+    let long = known.len-len.ensures.value in
+    ( omega only (same, before, within)
+    , λ x there i y held.
+        let largest : x ≡ known.loop-index.largest = cc only (same, there, found) in
+        let early : i < known.loop-index.index = omega only (held_within items i y held, ended, long) in
+        omega only (largest, most i y early held))
+
+-- No position is before 0, and none from the length on holds an item.
+pub best_fit-loop-low-init {𝓁} : needs.best_fit-loop-low-init-goal {𝓁}
+best_fit-loop-low-init known =
+    let items = known.args.items.now in
+    let long = known.len-high.ensures.value in
+    ( omega
+    , omega only long
+    , λ _.
+        ( λ i x early _. absurd (omega only early)
+        , λ i x late held. absurd (omega only (late, long, held_within items i x held))))
+
+-- No item is below 0, and every item is at most the largest one, so more than `target` are.
+pub kth_smallest-loop-low-init {𝓁} : needs.kth_smallest-loop-low-init-goal {𝓁}
+kth_smallest-loop-low-init known =
+    let items = known.args.items.now in
+    let high = known.element-items.value in
+    let top : AllAtMost items high =
+        (known.max_index.ensures.largest known.in-Some.field-0 known.in-Some.is).1 high known.element-items.is in
+    let long = known.len-len.ensures.value in
+    let some = known.if-len-eq0.is in
+    let short : known.if-k-len.target < length items = elim known.if-k-len.branch [
+      | inl way ↦ omega only (way.if-k-len.is, way.target-is, long)
+      | inr way ↦ omega only (way.if-k-len.is, way.target-2.is, way.target-is, long, some)
+    ] in
+    (omega, omega only (none_below_zero items), omega only (short, all_at_most high items top))
+
+-- Testing `middle` moves one end of the range of values past it, or onto it.
+pub kth_smallest-loop-low-preserved {𝓁} : needs.kth_smallest-loop-low-preserved-goal {𝓁}
+kth_smallest-loop-low-preserved known =
+    let items = known.args.items.now in
+    let (_, fewer, more) = known.loop-low.invariant in
+    let counted = known.count_at_most.ensures.value in
+    let middle = known.middle.is in
+    let inside = known.loop-low-test.is in
+    elim known.if-count_at_most-target.branch [
+      | inl way ↦
+          ( omega only (way.low-is, way.high-is, middle, inside)
+          , rw way.low-is fewer
+          , rw way.high-is (omega only (counted, way.if-count_at_most-target.is)))
+      | inr way ↦
+          ( omega only (way.low-is, way.low.is, way.high-is, middle, inside)
+          , rw (way.low-is, way.low.is)
+              (omega only (below_next known.middle.result items, counted, way.if-count_at_most-target.is))
+          , rw way.high-is more)
+    ]

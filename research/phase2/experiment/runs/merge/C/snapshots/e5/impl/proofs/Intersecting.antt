@@ -1,0 +1,62 @@
+-- `intersect`.
+from RattleGenerated.Prelude use ThisTarget
+mod Intersecting ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌+◌, ◌<◌, ◌≤◌
+from Rattle.merge.crate.needs use
+    intersect-returns-clause-common-goal, intersect-returns-clause-sorted-goal, intersect-scan-preserved-goal
+from Rattle.merge.crate.proofs.Facts use
+    at_is, common_done, common_skips_a, common_skips_b, common_takes, run_below
+from native.List use get_or, length
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, ◌≡◌
+
+pub intersect-scan-preserved {𝓁} : intersect-scan-preserved-goal {𝓁}
+intersect-scan-preserved known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let s = known.scan in
+    let kl : s.k < length s.out = omega only (known.if-k-len.is, known.len.ensures.value) in
+    let ia = at_is a s.i known.element-a.value known.element-a.is in
+    let jb = at_is b s.j known.element-b.value known.element-b.is in
+    elim known.if-x-y.branch [
+    | inl way ↦ rw (way.out-is, way.j-is, way.k-is, way.i-is) (
+        let r = way.skip_below-i.ensures in
+        common_skips_a a b s.out s.i s.j s.k way.skip_below-i.result known.requires.sorted_a s.invariant jb.0
+          (omega only (r.range.0)) r.range.1
+          (λ m im mi.
+            let split : (m ≡ s.i) ⊎ (s.i + 1 ≤ m) = omega in
+            elim split [
+            | inl e ↦ omega only (ap (λ n. get_or a n 0) e, ia.1, jb.1, way.if-x-y.is)
+            | inr later ↦
+                omega only (run_below a (s.i + 1) way.skip_below-i.result known.element-b.value r.range.1 r.below m later mi,
+                  jb.1)
+            ]))
+    | inr way ↦ rw (way.out-is, way.j-is, way.k-is, way.i-is) (elim way.if-y-x.branch [
+        | inl w ↦ rw (w.out-is, w.j-is, w.k-is, w.i-is) (
+            let r = w.skip_below-j.ensures in
+            common_skips_b a b s.out s.i s.j s.k w.skip_below-j.result s.invariant ia.0
+              (omega only (r.range.0)) r.range.1
+              (λ m jm mj.
+                let split : (m ≡ s.j) ⊎ (s.j + 1 ≤ m) = omega in
+                elim split [
+                | inl e ↦ omega only (ap (λ n. get_or b n 0) e, ia.1, jb.1, w.if-y-x.is)
+                | inr later ↦
+                    omega only (run_below b (s.j + 1) w.skip_below-j.result known.element-a.value r.range.1 r.below m later mj,
+                      ia.1)
+                ]))
+        | inr w ↦ rw (w.out-is, w.j-is, w.k-is, w.i-is, w.k.is, w.i.is, w.j.is) (
+            common_takes a b s.out s.i s.j s.k known.element-a.value known.requires.sorted_a s.invariant kl ia.0 jb.0 ia.1
+              (omega only (jb.1, way.if-x-y.is, w.if-y-x.is)))
+        ])
+    ]
+
+pub intersect-returns-clause-common {𝓁} : intersect-returns-clause-common-goal {𝓁}
+intersect-returns-clause-common known =
+    let s = known.scan in
+    (common_done known.args.a.now known.args.b.now s.out known.args.out.new s.i s.j s.k s.invariant known.end-out).0
+
+pub intersect-returns-clause-sorted {𝓁} : intersect-returns-clause-sorted-goal {𝓁}
+intersect-returns-clause-sorted known =
+    let s = known.scan in
+    (common_done known.args.a.now known.args.b.now s.out known.args.out.new s.i s.j s.k s.invariant known.end-out).1

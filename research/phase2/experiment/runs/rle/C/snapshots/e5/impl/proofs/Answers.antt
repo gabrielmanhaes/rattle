@@ -1,0 +1,151 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Answers {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_copies
+use Rattle.rle.crate.needs {𝓁} as needs
+from Rattle.rle.crate.proofs.Runs use
+    decoded, expand_drop-length, expand_encode, finished, flushed, get_or_found, grown,
+    not_pairs_of_odd, pairs_of_even, run_fits, run_skipped, run_written, valid_encode
+from Rattle.rle.specs use Encode, Expand, IsValid
+from native.List use get_or, length, lengths, replicate, take
+from std.Logic use inl, inr
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+-- ---- total_within
+
+pub total_within-returns-then-count-limit-clause-over : needs.total_within-returns-then-count-limit-clause-over-goal
+total_within-returns-then-count-limit-clause-over known _ =
+    let input = known.args.input.now in
+    let i = known.loop-i.i in
+    let inside : i + 1 < length input = omega in
+    omega (expand_drop-length input i inside, get_or_found input i known.element-input.value known.element-input.is)
+
+pub total_within-loop-i-preserved : needs.total_within-loop-i-preserved-goal
+total_within-loop-i-preserved known =
+    let input = known.args.input.now in
+    let i = known.loop-i.i in
+    let inside : i + 1 < length input = omega in
+    rw known.i.is
+      (omega (expand_drop-length input i inside, get_or_found input i known.element-input.value known.element-input.is))
+
+-- ---- decoded_len
+
+pub decoded_len-returns-then-len-ne0-clause-known : needs.decoded_len-returns-then-len-ne0-clause-known-goal
+decoded_len-returns-then-len-ne0-clause-known known pairs _ _ =
+    let odd : ¬ (length known.args.input.now % 2 ≡ 0) = omega in
+    grind only (pairs, not_pairs_of_odd known.args.input.now odd)
+
+pub decoded_len-returns-clause-exact : needs.decoded_len-returns-clause-exact-goal
+decoded_len-returns-clause-exact known n found =
+    (pairs_of_even known.args.input.now omega, (known.total_within.ensures.sums n found).0)
+
+-- ---- decode
+
+pub decode-returns-then-len-ne0-clause-fits : needs.decode-returns-then-len-ne0-clause-fits-goal
+decode-returns-then-len-ne0-clause-fits known pairs _ _ =
+    let odd : ¬ (length known.args.input.now % 2 ≡ 0) = omega in
+    grind only (pairs, not_pairs_of_odd known.args.input.now odd)
+
+pub decode-index-requires : needs.decode-index-requires-goal
+decode-index-requires known =
+    let inv = known.loop-i.invariant in
+    let room = run_fits known.loop-i.out known.args.input.now known.loop-i.at known.loop-i.i omega inv.3 inv.5 inv.6 in
+    let count_is : get_or known.args.input.now known.loop-i.i 0 ≡ known.count.result =
+        get_or_found known.args.input.now known.loop-i.i known.element-input.value known.element-input.is
+        ∙ sym known.count.is in
+    (omega, omega only (room, count_is))
+
+pub decode-loop-i-preserved : needs.decode-loop-i-preserved-goal
+decode-loop-i-preserved known =
+    let input = known.args.input.now in
+    let i = known.loop-i.i in
+    let at = known.loop-i.at in
+    let out = known.loop-i.out in
+    let inv = known.loop-i.invariant in
+    let inside : i + 1 < length input = omega in
+    let count_is : get_or input i 0 ≡ known.count.result =
+        get_or_found input i known.element-input.value known.element-input.is ∙ sym known.count.is in
+    let room = run_fits out input at i inside inv.3 inv.5 inv.6 in
+    elim known.if-count-ne0.branch [
+      inl way ↦
+        let count = known.count.result in
+        let byte = way.element-input-2.value in
+        let fits : at + count ≤ length out = omega only (room, count_is) in
+        let part = way.index.result in
+        let part_length : length part.old ≡ count = ap length way.index.ensures.value.0 ∙ omega (lengths, fits) in
+        let filled : part.new ≡ replicate count byte =
+            equal_copies _ _ way.fill.ensures.value ∙ ap (λ (k : ℕ). replicate k byte) part_length in
+        ( omega, omega, inv.2, omega, inv.4, omega
+        , rw (way.out-is, way.at-is, way.at.is, known.i.is)
+            (run_written out way.borrow-index.new part.new input at count i byte inside count_is
+              (get_or_found input (i + 1) byte way.element-input-2.is) fits way.index.ensures.value.1 filled inv.6) )
+    | inr way ↦
+        ( omega, omega, inv.2, omega, inv.4, omega
+        , rw (way.out-is, way.at-is, known.i.is)
+            (run_skipped out input at i inside (count_is ∙ way.if-count-ne0.is) inv.6) )
+    ]
+
+pub decode-returns-clause-decodes : needs.decode-returns-clause-decodes-goal
+decode-returns-clause-decodes known n found =
+    let inv = known.loop-i.invariant in
+    let total = known.in_ok-total.field-0 in
+    let n_is : total ≡ n = grind only found in
+    let done : take total known.loop-i.out ≡ Expand known.args.input.now =
+        decoded known.loop-i.out known.args.input.now known.loop-i.at known.loop-i.i total omega inv.3 inv.4 inv.6 in
+    rw (← n_is, known.end-out) (omega, done)
+
+pub decode-returns-clause-rejects : needs.decode-returns-clause-rejects-goal
+decode-returns-clause-rejects known not_pairs =
+    let even : length known.args.input.now % 2 ≡ 0 = omega in
+    absurd (grind only (not_pairs, pairs_of_even known.args.input.now even))
+
+-- ---- encode
+
+pub encode-loop-i-preserved : needs.encode-loop-i-preserved-goal
+encode-loop-i-preserved known =
+    let input = known.args.input.now in
+    let i = known.loop-i.i in
+    let at = known.loop-i.at in
+    let out = known.loop-i.out in
+    let byte = known.loop-i.byte in
+    let count = known.loop-i.count in
+    let inv = known.loop-i.invariant in
+    let next = known.element-input-2.value in
+    elim known.after-if-next-byte.branch [
+      inl way ↦
+        ( omega, omega, omega, omega, omega, omega
+        , rw (way.out-is, way.at-is, way.byte-is, way.count-is, way.count.is, known.i.is)
+            (grown out input at byte count i next known.element-input-2.is way.if-next-byte.is way.if-count-lt255.is
+              inv.6) )
+    | inr way ↦
+        let full : next ≡ byte → 255 ≤ count = elim way.not-then-next-byte.branch [
+              inl w ↦ λ same. absurd (w.if-next-byte.is same)
+            | inr w ↦ λ _. w.if-count-lt255.is
+            ] in
+        let fits : at + 1 < length out = omega in
+        ( omega, omega, omega, omega, omega, omega
+        , rw (way.out-is, way.at-is, way.at.is, way.byte-is, way.count-is, known.i.is)
+            (flushed out input at byte count i next known.element-input-2.is full fits inv.6) )
+    ]
+
+encoded : (known : needs.encode-at-returns-clause-decodes)
+    → take (known.loop-i.at + 2) known.args.out.new ≡ Encode known.args.input.now
+encoded known =
+    rw known.end-out
+      (finished known.loop-i.out known.args.input.now known.loop-i.at known.loop-i.byte known.loop-i.count
+        known.loop-i.i omega omega known.loop-i.invariant.6)
+
+pub encode-returns-clause-decodes : needs.encode-returns-clause-decodes-goal
+encode-returns-clause-decodes known n found =
+    let n_is : known.loop-i.at + 2 ≡ n = grind only found in
+    rw (← n_is) (omega, ap Expand (encoded known) ∙ expand_encode known.args.input.now)
+
+pub encode-returns-clause-canonical : needs.encode-returns-clause-canonical-goal
+encode-returns-clause-canonical known n found =
+    let n_is : known.loop-i.at + 2 ≡ n = grind only found in
+    rw (← n_is) (encoded known)
+
+pub encode-returns-clause-valid : needs.encode-returns-clause-valid-goal
+encode-returns-clause-valid known n found =
+    let n_is : known.loop-i.at + 2 ≡ n = grind only found in
+    rw (← n_is) (ap IsValid (encoded known) ∙ valid_encode known.args.input.now)

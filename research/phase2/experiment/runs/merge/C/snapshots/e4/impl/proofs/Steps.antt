@@ -1,0 +1,218 @@
+-- How each step of the loops of `merge` and `intersect` keeps their states.
+
+from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.merge.crate.invariants.States use Meeting, Merging, SortedBelow
+from Rattle.merge.crate.proofs.Lists use
+    at_set, common_nil, common_skip_a, common_skip_b, common_take, in_drop, in_take, lt_or_eq,
+    merged_take_a, merged_take_b, prefix_of, take_set_next
+from Rattle.merge.specs use Common, In, Merged, Sorted
+from native.List use drop, drop_of_length-le, get_or, length, length-append, length-set, length-take, set, take
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- `is_sorted`
+
+pub sorted_below_next : (xs : List ℕ) (i : ℕ) → 1 ≤ i → i < length xs
+    → get_or xs (i - 1) 0 < get_or xs i 0
+    → SortedBelow xs i
+    → SortedBelow xs (i + 1)
+sorted_below_next xs i h1 hi step s p q hpq hq hql = elim (lt_or_eq q i hq) [
+    inl lt ↦ s p q hpq lt hql
+  | inr e ↦ rw e (elim (lt_or_eq p (i - 1) omega) [
+        inl lt ↦ omega (s p (i - 1) lt omega omega)
+      | inr e2 ↦ rw e2 step ]) ]
+
+-- ---- `merge`
+
+pub merging_eq : {a b out out' : List ℕ} {i i' j j' k k' : ℕ}
+    → out' ≡ out → i' ≡ i → j' ≡ j → k' ≡ k → Merging a b out i j k → Merging a b out' i' j' k'
+merging_eq eo ei ej ek s = rw (eo, ei, ej, ek) s
+
+-- It writes the item of `a` at `i`, which is at most that of `b` at `j`.
+pub merge_step_a : (a b out : List ℕ) (i j k v : ℕ)
+    → Sorted a
+    → Merging a b out i j k
+    → i < length a
+    → k < length out
+    → get_or a i 0 ≡ v
+    → (j < length b → v ≤ get_or b j 0)
+    → Merging a b (set out k v) (i + 1) j (k + 1)
+merge_step_a a b out i j k v sa s hi hk hv hb = record {
+  count = omega s.count;
+  in_a = omega;
+  in_b = s.in_b;
+  fits = omega (length-set out k v);
+  merged =
+    rw (take_set_next out k v hk, append_assoc (take k out) [ v ] (Merged (drop (i + 1) a) (drop j b)))
+      (s.merged ∙ ap (λ rest. take k out ++ rest) (rw hv at (merged_take_a a b i j hi (λ hj. rw hv (hb hj)))));
+  ordered = λ p q hpq hq. elim (at_set out k v q hk hq) [
+      inl cq ↦ elim (at_set out k v p hk omega) [
+          inl cp ↦ omega (s.ordered p q hpq cq.0)
+        | inr cp ↦ absurd omega ]
+    | inr cq ↦ elim (at_set out k v p hk omega) [
+          inl cp ↦ omega (s.below_a p cp.0 hi)
+        | inr cp ↦ omega ] ];
+  below_a = λ p hp hi1.
+    let up = sa i (i + 1) omega hi1 in
+    elim (at_set out k v p hk hp) [
+        inl c ↦ omega (s.below_a p c.0 hi)
+      | inr c ↦ omega ];
+  below_b = λ p hp hj. elim (at_set out k v p hk hp) [
+      inl c ↦ omega (s.below_b p c.0 hj)
+    | inr c ↦ omega (hb hj) ];
+  either = λ p hp. elim (at_set out k v p hk hp) [
+      inl c ↦ rw c.1 (s.either p c.0)
+    | inr c ↦ rw c.1 (inl (i, hi, hv)) ];
+}
+
+-- It writes the item of `b` at `j`, which is below that of `a` at `i`.
+pub merge_step_b : (a b out : List ℕ) (i j k v : ℕ)
+    → Sorted b
+    → Merging a b out i j k
+    → j < length b
+    → k < length out
+    → get_or b j 0 ≡ v
+    → (i < length a → v < get_or a i 0)
+    → Merging a b (set out k v) i (j + 1) (k + 1)
+merge_step_b a b out i j k v sb s hj hk hv ha = record {
+  count = omega s.count;
+  in_a = s.in_a;
+  in_b = omega;
+  fits = omega (length-set out k v);
+  merged =
+    rw (take_set_next out k v hk, append_assoc (take k out) [ v ] (Merged (drop i a) (drop (j + 1) b)))
+      (s.merged ∙ ap (λ rest. take k out ++ rest) (rw hv at (merged_take_b a b i j hj (λ hi. rw hv (ha hi)))));
+  ordered = λ p q hpq hq. elim (at_set out k v q hk hq) [
+      inl cq ↦ elim (at_set out k v p hk omega) [
+          inl cp ↦ omega (s.ordered p q hpq cq.0)
+        | inr cp ↦ absurd omega ]
+    | inr cq ↦ elim (at_set out k v p hk omega) [
+          inl cp ↦ omega (s.below_b p cp.0 hj)
+        | inr cp ↦ omega ] ];
+  below_a = λ p hp hi. elim (at_set out k v p hk hp) [
+      inl c ↦ omega (s.below_a p c.0 hi)
+    | inr c ↦ omega (ha hi) ];
+  below_b = λ p hp hj1.
+    let up = sb j (j + 1) omega hj1 in
+    elim (at_set out k v p hk hp) [
+        inl c ↦ omega (s.below_b p c.0 hj)
+      | inr c ↦ omega ];
+  either = λ p hp. elim (at_set out k v p hk hp) [
+      inl c ↦ rw c.1 (s.either p c.0)
+    | inr c ↦ rw c.1 (inr (j, hj, hv)) ];
+}
+
+pub merged_prefix : (a b out : List ℕ) (i j k : ℕ) → Merging a b out i j k → take k out ≡ take k (Merged a b)
+merged_prefix a b out i j k s = sym (rw s.merged (prefix_of out (Merged (drop i a) (drop j b)) k s.fits))
+
+-- ---- `intersect`
+
+pub meeting_eq : {a b out out' : List ℕ} {i i' j j' k k' : ℕ}
+    → out' ≡ out → i' ≡ i → j' ≡ j → k' ≡ k → Meeting a b out i j k → Meeting a b out' i' j' k'
+meeting_eq eo ei ej ek s = rw (eo, ei, ej, ek) s
+
+-- It passes the items of `a` from `i` to `p`, which are below the item of `b` at `j`, and stops at one that isn't.
+pub meet_skip_a : (a b out : List ℕ) (i j k p : ℕ)
+    → Meeting a b out i j k
+    → j < length b
+    → i < p
+    → p ≤ length a
+    → ((x : ℕ) → In x (take p a) → x < get_or b j 0)
+    → ((x : ℕ) → In x (drop p a) → get_or b j 0 ≤ x)
+    → Meeting a b out p j k
+meet_skip_a a b out i j k p s hj hip hp below above = record {
+  in_a = hp;
+  in_b = s.in_b;
+  fits = s.fits;
+  common =
+    s.common ∙ ap (λ rest. take k out ++ rest)
+      (common_skip_a a b i j p omega hj (λ q h1 h2. below (get_or a q 0) (in_take a p q h2 hp)));
+  ordered = s.ordered;
+  below_a = λ q hq hpa. omega (s.below_b q hq hj, above (get_or a p 0) (in_drop a p hpa));
+  below_b = s.below_b;
+  both = s.both;
+}
+
+-- It passes the items of `b` from `j` to `p`, which are below the item of `a` at `i`, and stops at one that isn't.
+pub meet_skip_b : (a b out : List ℕ) (i j k p : ℕ)
+    → Meeting a b out i j k
+    → i < length a
+    → j < p
+    → p ≤ length b
+    → ((x : ℕ) → In x (take p b) → x < get_or a i 0)
+    → ((x : ℕ) → In x (drop p b) → get_or a i 0 ≤ x)
+    → Meeting a b out i p k
+meet_skip_b a b out i j k p s hi hjp hp below above = record {
+  in_a = s.in_a;
+  in_b = hp;
+  fits = s.fits;
+  common =
+    s.common ∙ ap (λ rest. take k out ++ rest)
+      (common_skip_b a b i j p omega hi (λ q h1 h2. below (get_or b q 0) (in_take b p q h2 hp)));
+  ordered = s.ordered;
+  below_a = s.below_a;
+  below_b = λ q hq hpb. omega (s.below_a q hq hi, above (get_or b p 0) (in_drop b p hpb));
+  both = s.both;
+}
+
+-- It writes the item that `a` has at `i` and `b` at `j`.
+pub meet_take : (a b out : List ℕ) (i j k v : ℕ)
+    → Sorted a
+    → Sorted b
+    → Meeting a b out i j k
+    → i < length a
+    → j < length b
+    → k < length out
+    → get_or a i 0 ≡ v
+    → get_or b j 0 ≡ v
+    → Meeting a b (set out k v) (i + 1) (j + 1) (k + 1)
+meet_take a b out i j k v sa sb s hi hj hk hv hw = record {
+  in_a = omega;
+  in_b = omega;
+  fits = omega (length-set out k v);
+  common =
+    rw (take_set_next out k v hk,
+        append_assoc (take k out) [ v ] (Common (drop (i + 1) a) (drop (j + 1) b)))
+      (s.common ∙ ap (λ rest. take k out ++ rest) (rw hv at (common_take a b i j hi hj (hv ∙ sym hw))));
+  ordered = λ p q hpq hq. elim (at_set out k v q hk hq) [
+      inl cq ↦ elim (at_set out k v p hk omega) [
+          inl cp ↦ omega (s.ordered p q hpq cq.0)
+        | inr cp ↦ absurd omega ]
+    | inr cq ↦ elim (at_set out k v p hk omega) [
+          inl cp ↦ omega (s.below_a p cp.0 hi)
+        | inr cp ↦ absurd omega ] ];
+  below_a = λ p hp hi1.
+    let up = sa i (i + 1) omega hi1 in
+    elim (at_set out k v p hk hp) [
+        inl c ↦ omega (s.below_a p c.0 hi)
+      | inr c ↦ omega ];
+  below_b = λ p hp hj1.
+    let up = sb j (j + 1) omega hj1 in
+    elim (at_set out k v p hk hp) [
+        inl c ↦ omega (s.below_b p c.0 hj)
+      | inr c ↦ omega ];
+  both = λ p hp. elim (at_set out k v p hk hp) [
+      inl c ↦ rw c.1 (s.both p c.0)
+    | inr c ↦ rw c.1 ((i, hi, hv), (j, hj, hw)) ];
+}
+
+pub common_prefix : (a b out : List ℕ) (i j k : ℕ) → Meeting a b out i j k → take k out ≡ take k (Common a b)
+common_prefix a b out i j k s = sym (rw s.common (prefix_of out (Common (drop i a) (drop j b)) k s.fits))
+
+-- What it has written is all that fits, or all that there is.
+pub meet_count : (a b out : List ℕ) (i j k : ℕ) → Meeting a b out i j k
+    → (length out ≤ k) ⊎ ((length a ≤ i) ⊎ (length b ≤ j))
+    → k ≡ min (length (Common a b)) (length out)
+meet_count a b out i j k s ends =
+    let rest = Common (drop i a) (drop j b) in
+    let total : length (Common a b) ≡ k + length rest =
+      omega (ap length s.common, length-append (take k out) rest, length-take k out, s.fits) in
+    elim ends [
+        inl full ↦ omega
+      | inr (inl past_a) ↦
+          let none : rest ≡ [] = rw (drop_of_length-le a past_a) refl in
+          omega (ap length none)
+      | inr (inr past_b) ↦
+          let none : rest ≡ [] = rw (drop_of_length-le b past_b) (common_nil (drop i a)) in
+          omega (ap length none) ]

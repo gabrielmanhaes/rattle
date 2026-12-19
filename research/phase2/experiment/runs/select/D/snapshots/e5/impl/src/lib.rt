@@ -1,0 +1,112 @@
+//! Picking items out of a list of numbers: a largest one, the best fit within a limit, and the k-th smallest.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod tests;
+
+/// The position of a largest item, or `None` if there are no items. When several items are largest, the first of
+/// them: the lowest position.
+pub fn max_index(items: &[u32]) -> Option<usize>
+    ensures empty { result ≡ None → length items.now ≡ 0 }
+    ensures largest { (at : ℕ) → result ≡ Some at → specs.IsMaxAt items.now at }
+{
+    if items.len() == 0 {
+        return None;
+    }
+    let mut best: usize = 0;
+    let mut top: u32 = items[0];
+    let mut i: usize = 1;
+    while i < items.len() {
+        let item = items[i];
+        if item > top {
+            best = i;
+            top = item;
+        }
+        i += 1;
+    }
+    Some(best)
+}
+
+/// The position of the largest item that fits within `limit`, or `None` if no item fits. An item fits when it is at
+/// most `limit`, so an item equal to `limit` fits. When several items fit best, the first of them: the lowest
+/// position.
+///
+/// `items` must be sorted by size, smallest first. Its time grows with the logarithm of the length of `items`
+/// (see README.md).
+pub fn best_fit(items: &[u32], limit: u32) -> Option<usize>
+    requires sorted { specs.IsSorted items.now }
+    ensures none_fit { result ≡ None → specs.NoneFits items.now limit }
+    ensures best { (at : ℕ) → result ≡ Some at → specs.IsBestFitAt items.now limit at }
+{
+    // `fits` becomes the first position whose item doesn't fit: each item before it fits, and none from it on.
+    let mut fits: usize = 0;
+    let mut above: usize = items.len();
+    while fits < above {
+        let middle = fits + (above - fits) / 2;
+        if items[middle] <= limit {
+            fits = middle + 1;
+        } else {
+            above = middle;
+        }
+    }
+    if fits == 0 {
+        return None;
+    }
+    // The largest item that fits is the last of them. Find the first position that holds it.
+    let last = fits - 1;
+    let size = items[last];
+    let mut low: usize = 0;
+    let mut high: usize = last;
+    while low < high {
+        let middle = low + (high - low) / 2;
+        if items[middle] < size {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    Some(low)
+}
+
+/// The k-th smallest item, counting from 0 and counting repeated values: the item that sorting would put at
+/// position `k`. `None` if there are `k` items or fewer: a `k` past the end gives no value.
+pub fn kth_smallest(items: &[u32], k: usize) -> Option<u32>
+    ensures past_end { result ≡ None → length items.now ≤ k }
+    ensures kth { (value : ℕ) → result ≡ Some value → specs.IsKth items.now k value }
+{
+    if k >= items.len() {
+        return None;
+    }
+    // `value` starts at 0 and climbs through the distinct items, smallest first. At most `k` items are below it,
+    // so the first `value` with more than `k` items at most it is the answer. Each turn reads every item once.
+    let mut value: u32 = 0;
+    loop {
+        // How many items are at most `value`, and the smallest item above it, if there is one.
+        let mut upto: usize = 0;
+        let mut next: u32 = 0;
+        let mut found: bool = false;
+        let mut j: usize = 0;
+        while j < items.len() {
+            let item = items[j];
+            if item <= value {
+                upto += 1;
+            } else if !found || item < next {
+                next = item;
+                found = true;
+            }
+            j += 1;
+        }
+        if k < upto {
+            return Some(value);
+        }
+        if !found {
+            // Every item is at most `value`, so `upto` counts all of them and `k` would be past the end, which
+            // was ruled out above: this can't happen.
+            return None;
+        }
+        // The items below `next` are those at most `value`, which are at most `k`.
+        value = next;
+    }
+}

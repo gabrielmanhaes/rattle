@@ -1,0 +1,217 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! Wide loads in a slice of bytes, and the match-length helpers that the compressor uses to find
+//! how far two earlier positions of its window agree.
+
+#![total]
+
+use core::slice::copy_chunk_at;
+
+#[inline(always)]
+pub fn load16(s: &[u8], at: usize) -> u16
+    requires { at + 2 ≤ length s.now }
+    ensures { specs.Loaded 2 result (drop at s.now) }
+{
+    u16::from_le_bytes(copy_chunk_at(s, at))
+}
+
+#[inline(always)]
+pub fn load32(s: &[u8], at: usize) -> u32
+    requires { at + 4 ≤ length s.now }
+    ensures { specs.Loaded 4 result (drop at s.now) }
+{
+    u32::from_le_bytes(copy_chunk_at(s, at))
+}
+
+#[inline(always)]
+pub fn load64(s: &[u8], at: usize) -> u64
+    requires { at + 8 ≤ length s.now }
+    ensures { specs.Loaded 8 result (drop at s.now) }
+{
+    u64::from_le_bytes(copy_chunk_at(s, at))
+}
+
+/// `equal_bytes`, which also says that the byte after the equal ones differs, if there is one.
+#[inline(always)]
+fn same_bytes(a: u64, b: u64) -> usize
+    ensures most { result ≤ 8 }
+    ensures few { a ≢ b → result < 8 }
+    ensures all { a ≡ b → result ≡ 8 }
+    ensures equal { take result (specs.little_endian 8 a) ≡ take result (specs.little_endian 8 b) }
+    ensures stops {
+        result < 8 → take (result + 1) (specs.little_endian 8 a) ≢ take (result + 1) (specs.little_endian 8 b)
+    }
+{
+    // The lowest set bit of `a ^ b` is in the first byte that differs. With no such bit, the count is 64.
+    ((a ^ b).trailing_zeros() / 8) as usize
+}
+
+/// How many of the low bytes (the first, in little-endian order) of two words are equal: fewer than 8
+/// when the words differ, and all 8 when they are the same. Any two words may be given.
+#[inline(always)]
+pub fn equal_bytes(a: u64, b: u64) -> usize
+    ensures most { result ≤ 8 }
+    ensures few { a ≢ b → result < 8 }
+    ensures all { a ≡ b → result ≡ 8 }
+    ensures equal { take result (specs.little_endian 8 a) ≡ take result (specs.little_endian 8 b) }
+{
+    same_bytes(a, b)
+}
+
+/// One step of a match: after `done` equal bytes, the words at `a + done` and `b + done`. It gives how far the
+/// match goes, which is `done + 8` if the words are the same, and otherwise where they differ.
+#[inline(always)]
+fn step(s: &[u8], a: usize, b: usize, done: usize) -> usize
+    requires a { a + done + 8 ≤ length s.now }
+    requires b { b + done + 8 ≤ length s.now }
+    requires equal { take done (drop a s.now) ≡ take done (drop b s.now) }
+    ensures within { done ≤ result × result ≤ done + 8 }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+    ensures stops { result < done + 8 → take (result + 1) (drop a s.now) ≢ take (result + 1) (drop b s.now) }
+{
+    done + same_bytes(load64(s, a + done), load64(s, b + done))
+}
+
+/// How many of the next 8 bytes at two positions match.
+#[inline(always)]
+pub fn match8(s: &[u8], a: usize, b: usize) -> usize
+    requires a { a + 8 ≤ length s.now }
+    requires b { b + 8 ≤ length s.now }
+    ensures few { result ≤ 8 }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+{
+    step(s, a, b, 0)
+}
+
+/// The same for 16 bytes.
+#[inline(always)]
+pub fn match16(s: &[u8], a: usize, b: usize) -> usize
+    requires a { a + 16 ≤ length s.now }
+    requires b { b + 16 ≤ length s.now }
+    ensures few { result ≤ 16 }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+{
+    let len = step(s, a, b, 0);
+    if len < 8 {
+        return len;
+    }
+    step(s, a, b, 8)
+}
+
+/// The same for 32 bytes.
+#[inline(always)]
+pub fn match32(s: &[u8], a: usize, b: usize) -> usize
+    requires a { a + 32 ≤ length s.now }
+    requires b { b + 32 ≤ length s.now }
+    ensures few { result ≤ 32 }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+{
+    let len = step(s, a, b, 0);
+    if len < 8 {
+        return len;
+    }
+    let len = step(s, a, b, 8);
+    if len < 16 {
+        return len;
+    }
+    let len = step(s, a, b, 16);
+    if len < 24 {
+        return len;
+    }
+    step(s, a, b, 24)
+}
+
+/// The same for 64 bytes.
+#[inline(always)]
+pub fn match64(s: &[u8], a: usize, b: usize) -> usize
+    requires a { a + 64 ≤ length s.now }
+    requires b { b + 64 ≤ length s.now }
+    ensures few { result ≤ 64 }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+{
+    let len = step(s, a, b, 0);
+    if len < 8 {
+        return len;
+    }
+    let len = step(s, a, b, 8);
+    if len < 16 {
+        return len;
+    }
+    let len = step(s, a, b, 16);
+    if len < 24 {
+        return len;
+    }
+    let len = step(s, a, b, 24);
+    if len < 32 {
+        return len;
+    }
+    let len = step(s, a, b, 32);
+    if len < 40 {
+        return len;
+    }
+    let len = step(s, a, b, 40);
+    if len < 48 {
+        return len;
+    }
+    let len = step(s, a, b, 48);
+    if len < 56 {
+        return len;
+    }
+    step(s, a, b, 56)
+}
+
+/// How many bytes at two positions match, up to `most`: the match length if it is fewer than `most`, and `most`
+/// otherwise. It may read up to 32 bytes past `most` at each position.
+#[inline(always)]
+pub fn match_about(s: &[u8], a: usize, b: usize, most: usize) -> usize
+    requires a { a + most + 32 ≤ length s.now }
+    requires b { b + most + 32 ≤ length s.now }
+    ensures few { result ≤ most }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+    ensures stops { result < most → take (result + 1) (drop a s.now) ≢ take (result + 1) (drop b s.now) }
+{
+    // The first word at each position. Most matches end in it, and then the loop doesn't run.
+    let mut done = 0;
+    let mut len = step(s, a, b, done);
+    // Only a word that matches whole goes on to the next, while the match is below `most`. So a word starts below
+    // `most`, and reads at most 7 bytes past it.
+    while len == done + 8 && len < most {
+        done = len;
+        len = step(s, a, b, done);
+    }
+    len.min(most)
+}
+
+/// Extends a match of `len` bytes between two positions as far as it goes, up to `most` bytes.
+#[inline(always)]
+pub fn extend_match(s: &[u8], a: usize, b: usize, mut len: usize, most: usize) -> usize
+    requires a { a + most ≤ length s.now }
+    requires b { b + most ≤ length s.now }
+    requires len { len ≤ most }
+    requires equal { take len (drop a s.now) ≡ take len (drop b s.now) }
+    ensures within { len ≤ result × result ≤ most }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+{
+    // Whole words, while they end at or below `most`.
+    while most - len >= 8 {
+        let next = step(s, a, b, len);
+        if next < len + 8 {
+            return next;
+        }
+        len = next;
+    }
+    if len == most {
+        return len;
+    }
+    if most >= 8 {
+        // The last word before `most`. It starts among the bytes that already match, so the match goes on from
+        // `len` to where it ends.
+        return step(s, a, b, most - 8);
+    }
+    // All of the match's room is shorter than a word, so no word fits in it.
+    while len < most && s[a + len] == s[b + len] {
+        len += 1;
+    }
+    len
+}

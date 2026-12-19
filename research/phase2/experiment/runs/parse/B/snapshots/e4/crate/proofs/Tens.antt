@@ -1,0 +1,13 @@
+-- Powers of ten bound the numbers that a few digits can spell.
+mod Tens where
+
+from Prim.Native.Nat use suc, ℕ, ◌-◌, ◌*◌, ◌+◌, ◌^◌, ◌≤◌
+from native.Nat use pow-le-pow_right, pow-suc
+from std.Path use ap, ◌∙◌, ◌≡◌
+
+pub tens_up : (later earlier : ℕ) → earlier ≤ later → 10 ^ (later + 1 - earlier) ≡ 10 ^ (later - earlier) * 10
+tens_up later earlier ordered =
+    ap (λ e. 10 ^ e) {x = later + 1 - earlier} {y = suc (later - earlier)} (omega ordered) ∙ pow-suc 10 (later - earlier)
+
+pub ten_digits : (k : ℕ) → k ≤ 10 → 10 ^ k ≤ 10000000000
+ten_digits _ few = pow-le-pow_right {n = 10} omega few

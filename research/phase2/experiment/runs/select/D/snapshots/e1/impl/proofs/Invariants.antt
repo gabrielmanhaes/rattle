@@ -1,0 +1,58 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.select.crate.given use best_fit-given, kth_smallest-given, max_index-given
+from Rattle.select.specs use at_most, below
+from RattleGenerated.Prelude use Some
+from native.List use drop, get_elem?, length
+from std.Bool use false, true
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- The items before `index` are at most `top`, the one at `best`, and those before `best` are below it.
+abbrev pub max_index {𝓁} : max_index-given {𝓁, _}
+max_index = record {
+  loop-index = λ now.
+      (now.index ≤ length now.items.now)
+      × (now.best < now.index)
+      × (get_elem? now.items.now now.best ≡ Some now.top)
+      × ((i y : ℕ) → i < now.index → get_elem? now.items.now i ≡ Some y → y ≤ now.top)
+      × ((i y : ℕ) → i < now.best → get_elem? now.items.now i ≡ Some y → y < now.top);
+  loop-index-measure = λ now. length now.items - now.index;
+}
+
+-- Among the items before `index`: none fits, or `best` holds the first of those that fit best.
+abbrev pub best_fit {𝓁} : best_fit-given {𝓁, _}
+best_fit = record {
+  loop-index = λ now.
+      (now.index ≤ length now.items.now)
+      × (now.found ≡ false
+          → (i y : ℕ) → i < now.index → get_elem? now.items.now i ≡ Some y → y ≤ now.limit → ⊥)
+      × (now.found ≡ true
+          → (now.best < now.index)
+            × (get_elem? now.items.now now.best ≡ Some now.top)
+            × (now.top ≤ now.limit)
+            × ((i y : ℕ) → i < now.index → get_elem? now.items.now i ≡ Some y → y ≤ now.limit → y ≤ now.top)
+            × ((i y : ℕ) → i < now.best → get_elem? now.items.now i ≡ Some y → y ≤ now.limit → y < now.top));
+  loop-index-measure = λ now. length now.items - now.index;
+}
+
+-- The outer loop keeps at most `k` items below `value`, and raises `value` each round. The inner one counts the items
+-- at most `value`, and finds the least item above it.
+abbrev pub kth_smallest {𝓁} : kth_smallest-given {𝓁, _}
+kth_smallest = record {
+  loop-k = λ now. below now.value now.items.now ≤ now.k;
+  loop-k-measure = λ now. 4294967296 - now.value;
+  loop-index = λ now.
+      (now.index ≤ length now.items.now)
+      × (now.at_most ≤ now.index)
+      × (now.at_most + at_most now.value (drop now.index now.items.now) ≡ at_most now.value now.items.now)
+      × (now.found ≡ false
+          → (i y : ℕ) → i < now.index → get_elem? now.items.now i ≡ Some y → y ≤ now.value)
+      × (now.found ≡ true
+          → (now.value < now.next)
+            × ((i y : ℕ) → i < now.index → get_elem? now.items.now i ≡ Some y
+                → (y ≤ now.value) ⊎ (now.next ≤ y)));
+  loop-index-measure = λ now. length now.items - now.index;
+}

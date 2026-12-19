@@ -1,0 +1,30 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+pub mod Lists
+
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.dedup.crate.given use contains-given, dedup-given, dedup_sorted-given
+from Rattle.dedup.crate.invariants.Lists use Kept, Runs
+from Rattle.dedup.specs use has
+from native.List use length, take
+from std.Bool use false
+from std.Path use ◌≡◌
+
+abbrev pub dedup {𝓁} : dedup-given {𝓁, _}
+dedup = record {
+  loop-index = λ now. Kept now.args.items.old now.items.old now.kept now.index;
+  loop-index-measure = λ now. length now.items - now.index;
+}
+
+abbrev pub dedup_sorted {𝓁} : dedup_sorted-given {𝓁, _}
+dedup_sorted = record {
+  loop-index = λ now. Runs now.args.items.old now.items.old now.kept now.index;
+  loop-index-measure = λ now. length now.items - now.index;
+}
+
+abbrev pub contains {𝓁} : contains-given {𝓁, _}
+contains = record {
+  loop-i = λ now. (now.i ≤ now.count) × (has now.x (take now.i now.items.now) ≡ false);
+  loop-i-measure = λ now. now.count - now.i;
+}

@@ -1,0 +1,11 @@
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "parse",
+)
+
+rattle_test(
+    name = "parse_test",
+    size = "small",
+    crate = ":parse",
+)

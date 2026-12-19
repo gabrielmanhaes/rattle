@@ -1,0 +1,48 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, zero, suc
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.rle.specs use IsEncoding
+from native.List use get_elem?, length, take
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl, subst, sym, ◌≡◌
+from Rattle.reqs.crate.needs use decode_rejects_odd-returns-goal, decode_rejects_zero_count-returns-goal, encode_valid-returns-goal
+
+
+-- An option that is never `some` is `none`.
+none_if : {A : Type 0} (r : Option A) → ((it : A) → r ≡ some it → ⊥) → r ≡ none
+none_if none _ = refl
+none_if (some it) never = absurd (never it refl)
+
+-- A valid encoding has an even length.
+pub even_length : (l : List ℕ) → IsEncoding l → length l % 2 ≡ 0
+even_length [] _ = grind_qf
+even_length (_ ∷ []) h = absurd h
+even_length (_ ∷ _ ∷ rest) (_, valid) = let r = even_length rest valid in grind_qf only r
+
+-- No count of a valid encoding is 0.
+pub no_zero_count : (l : List ℕ) (k : ℕ) → IsEncoding l → k % 2 ≡ 0 → get_elem? l k ≡ some 0 → ⊥
+no_zero_count [] _ _ _ h = grind_qf only h
+no_zero_count (_ ∷ []) _ h _ _ = absurd h
+no_zero_count (count ∷ _ ∷ rest) zero (nonzero, _) _ h = nonzero (grind_qf only h)
+no_zero_count (count ∷ _ ∷ rest) (suc zero) _ even _ = absurd (omega only even)
+no_zero_count (count ∷ _ ∷ rest) (suc (suc k)) (_, valid) even h = no_zero_count rest k valid (omega only even) h
+
+pub decode_rejects_odd-returns {𝓁} : decode_rejects_odd-returns-goal {𝓁}
+decode_rejects_odd-returns known odd =
+    none_if known.decode.result (λ n is.
+        let e = even_length known.args.input.now (known.decode.ensures.valid n is) in omega only (odd, e))
+
+pub decode_rejects_zero_count-returns {𝓁} : decode_rejects_zero_count-returns-goal {𝓁}
+decode_rejects_zero_count-returns known i is_zero =
+    none_if known.decode.result (λ n is.
+        no_zero_count known.args.input.now (2 * i) (known.decode.ensures.valid n is) omega is_zero)
+
+pub encode_valid-returns {𝓁} : encode_valid-returns-goal {𝓁}
+encode_valid-returns known n is =
+    let valid = subst (λ o. IsEncoding (take n o)) (sym known.end-out) (known.encode.ensures.valid n is) in
+    (even_length _ valid, λ i is_zero. no_zero_count _ (2 * i) valid omega is_zero)
+
+pub ruleset default_tactic = (auto)

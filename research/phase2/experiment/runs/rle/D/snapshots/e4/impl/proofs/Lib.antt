@@ -1,0 +1,187 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Runs
+
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.rle.crate.needs {𝓁} as needs
+from Rattle.rle.crate.proofs.Runs use
+    drop_at, drop_pair, encode_close, encode_from_long, encode_grow, encode_short, encoding,
+    expand_drop_length, expand_encode, expand_short, fill_between, take_set_two, too_long
+from Rattle.rle.specs use Encode, EncodeFrom, Expand, IsEncoding
+from native.Bool use eqb, ltb
+from native.List use drop, drop_of_length-le, length, length-drop, replicate, set, take
+from std.Bool use false, ◌&&◌
+from std.List use [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some-injective
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- encode
+
+pub encode-returns-then-room-lt2-clause-fits_shortest :
+    needs.encode-returns-then-room-lt2-clause-fits_shortest-goal
+encode-returns-then-room-lt2-clause-fits_shortest known = λ fits _.
+    let now = known.bytes in
+    let long = too_long now.written now.out _ _ now.invariant.4 (omega only (now.invariant.3, known.len-room.ensures.value, now.out-keeps_length))
+      (encode_from_long now.count now.byte _) in
+    omega only (fits, long, known.if-room-lt2.is, known.len-room.ensures.value)
+
+pub encode-returns-then-room-lt2-clause-fits : needs.encode-returns-then-room-lt2-clause-fits-goal
+encode-returns-then-room-lt2-clause-fits known = λ fits _.
+    let now = known.bytes in
+    let long = too_long now.written now.out _ _ now.invariant.4 (omega only (now.invariant.3, known.len-room.ensures.value, now.out-keeps_length))
+      (encode_from_long now.count now.byte _) in
+    omega only (fits, long, encode_short known.args.input.now, known.if-room-lt2.is, known.len-room.ensures.value)
+
+pub encode-returns-then-room-lt2-2-clause-fits : needs.encode-returns-then-room-lt2-2-clause-fits-goal
+encode-returns-then-room-lt2-2-clause-fits known = λ fits _.
+    let now = known.bytes in
+    let long = too_long now.written now.out _ _ now.invariant.4 (omega only (now.invariant.3, known.len-room.ensures.value, now.out-keeps_length))
+      (encode_from_long now.count now.byte _) in
+    omega only (fits, long, encode_short known.args.input.now, known.if-room-lt2-2.is, known.len-room.ensures.value)
+
+pub encode-bytes-preserved : needs.encode-bytes-preserved-goal
+encode-bytes-preserved known =
+    let now = known.bytes in
+    let input = known.args.input.now in
+    let next = known.element-input-2.value in
+    let rest = drop (now.index + 1) input in
+    let at = drop_at input now.index next known.element-input-2.is in
+    elim known.after-if-next-byte.branch [
+      inl way ↦
+        let grow = encode_grow now.count now.byte next rest way.if-next-byte.is way.if-count-lt255.is in
+        let same : take now.written now.out ++ EncodeFrom (now.count + 1) now.byte rest ≡ Encode input =
+          ap (λ r. take now.written now.out ++ r) (sym grow ∙ ap (EncodeFrom now.count now.byte) (sym at))
+          ∙ now.invariant.4 in
+        (grind, grind, grind, grind, grind only (same, way.out-is, way.byte-is, way.written-is, way.count-is, way.count.is, known.index.is))
+    | inr way ↦
+        let ends : (eqb next now.byte && ltb now.count 255) ≡ false =
+          elim way.not-then-next-byte.branch [ inl why ↦ grind | inr why ↦ grind ] in
+        let close = encode_close now.count now.byte next rest ends in
+        let room : now.written + 2 ≤ length now.out =
+          omega only (way.if-room-lt2.is, known.len-room.ensures.value, now.out-keeps_length) in
+        let wrote = take_set_two now.out now.written now.count now.byte room in
+        let same :
+            take (now.written + 2) (set (set now.out now.written now.count) (now.written + 1) now.byte)
+              ++ EncodeFrom 1 next rest
+            ≡ Encode input =
+          ap (λ r. r ++ EncodeFrom 1 next rest) wrote
+          ∙ append_assoc (take now.written now.out) (now.count ∷ now.byte ∷ []) (EncodeFrom 1 next rest)
+          ∙ ap (λ r. take now.written now.out ++ r) (sym close ∙ ap (EncodeFrom now.count now.byte) (sym at))
+          ∙ now.invariant.4 in
+        (grind, grind, grind, grind, grind only (same, way.out-is, way.byte-is, way.written-is, way.count-is, way.written.is, known.index.is))
+    ]
+
+encoded : (known : needs.encode-at-returns-clause-decodes)
+    → take (known.bytes.written + 2) known.args.out.new ≡ Encode known.args.input.now
+encoded known =
+    let now = known.bytes in
+    let input = known.args.input.now in
+    let room : now.written + 2 ≤ length now.out =
+      omega only (known.if-room-lt2-2.is, known.len-room.ensures.value, now.out-keeps_length) in
+    let empty : drop now.index input ≡ [] =
+      drop_of_length-le input (omega only (known.bytes-test.is, known.len-len.ensures.value)) in
+    ap (take (now.written + 2)) known.end-out
+    ∙ take_set_two now.out now.written now.count now.byte room
+    ∙ ap (λ r. take now.written now.out ++ EncodeFrom now.count now.byte r) (sym empty)
+    ∙ now.invariant.4
+
+pub encode-returns-clause-shortest : needs.encode-returns-clause-shortest-goal
+encode-returns-clause-shortest known = λ n result.
+    subst (λ k. take k known.args.out.new ≡ Encode known.args.input.now) (some-injective _ _ result) (encoded known)
+
+pub encode-returns-clause-valid : needs.encode-returns-clause-valid-goal
+encode-returns-clause-valid known = λ n result.
+    subst (λ k. IsEncoding (take k known.args.out.new)) (some-injective _ _ result)
+      (subst IsEncoding (sym (encoded known)) (encoding known.args.input.now))
+
+pub encode-returns-clause-decodes : needs.encode-returns-clause-decodes-goal
+encode-returns-clause-decodes known = λ n result.
+    let now = known.bytes in
+    let fits : now.written + 2 ≤ length known.args.out.new =
+      omega only (known.if-room-lt2-2.is, known.len-room.ensures.value, known.ranges.out-last_length) in
+    let decodes : Expand (take (now.written + 2) known.args.out.new) ≡ known.args.input.now =
+      ap Expand (encoded known) ∙ expand_encode known.args.input.now in
+    subst (λ k. (k ≤ length known.args.out.new) × (Expand (take k known.args.out.new) ≡ known.args.input.now))
+      (some-injective _ _ result) (fits, decodes)
+
+-- ---- decode
+
+pub decode-returns-then-count-room-clause-fits : needs.decode-returns-then-count-room-clause-fits-goal
+decode-returns-then-count-room-clause-fits known = λ _ fits _.
+    let now = known.counts in
+    let step = expand_drop_length known.args.input.now now.checked known.element-input.value
+      known.element-input.is (omega only (known.counts-test.is, known.len-len.ensures.value, now.invariant.0)) in
+    omega only (fits, step, now.invariant.2, known.count.is, known.if-count-room.is, known.len-room.ensures.value)
+
+pub decode-counts-preserved : needs.decode-counts-preserved-goal
+decode-counts-preserved known =
+    let now = known.counts in
+    let step = expand_drop_length known.args.input.now now.checked known.element-input.value
+      known.element-input.is (omega only (known.counts-test.is, known.len-len.ensures.value, now.invariant.0)) in
+    (omega only (known.counts-test.is, known.checked.is, now.invariant.0),
+      omega only (known.if-count-room.is, known.total.is, now.invariant.1, known.count.is),
+      omega only (step, now.invariant.2, known.total.is, known.count.is,
+        ap (λ k. length (Expand (drop k known.args.input.now))) known.checked.is))
+
+pub decode-index-requires : needs.decode-index-requires-goal
+decode-index-requires known =
+    let now = known.pairs in
+    let step = expand_drop_length known.args.input.now now.index known.element-input.value
+      known.element-input.is (omega only (known.pairs-test.is, known.len-len.ensures.value, now.invariant.0)) in
+    (omega only known.end.is,
+      omega only (step, known.end.is, now.invariant.1, now.invariant.2, known.len-room.ensures.value,
+        now.out-keeps_length))
+
+pub decode-pairs-preserved : needs.decode-pairs-preserved-goal
+decode-pairs-preserved known =
+    let now = known.pairs in
+    let input = known.args.input.now in
+    let count = known.element-input.value in
+    let byte = known.element-input-2.value in
+    let w = now.written in
+    let e = known.end.result in
+    let rest = drop (now.index + 2) input in
+    let step = expand_drop_length input now.index count known.element-input.is
+      (omega only (known.pairs-test.is, known.len-len.ensures.value, now.invariant.0)) in
+    let inside : e ≤ length now.out =
+      omega only (step, known.end.is, now.invariant.1, now.invariant.2, known.len-room.ensures.value,
+        now.out-keeps_length) in
+    let part = known.index.ensures.value in
+    let filled : known.index.result.new ≡ replicate (length (drop w (take e now.out))) byte =
+      known.end-value ∙ known.fill_bytes.ensures.value ∙ ap (λ p. replicate (length p) byte) part.0 in
+    let copies : e - w ≡ count = omega only known.end.is in
+    let wrote : take e known.borrow-index.new ≡ take w now.out ++ replicate count byte =
+      ap (take e) part.1
+      ∙ fill_between now.out known.index.result.new w e byte (omega only known.end.is) inside filled
+      ∙ ap (λ k. take w now.out ++ replicate k byte) copies in
+    let pair = drop_pair input now.index count byte known.element-input.is known.element-input-2.is in
+    let same : take e known.borrow-index.new ++ Expand rest ≡ Expand input =
+      ap (λ r. r ++ Expand rest) wrote
+      ∙ append_assoc (take w now.out) (replicate count byte) (Expand rest)
+      ∙ ap (λ r. take w now.out ++ Expand r) (sym pair)
+      ∙ now.invariant.3 in
+    (omega only (known.pairs-test.is, known.index-2.is, now.invariant.0),
+      now.invariant.1,
+      omega only (step, now.invariant.2, known.end.is, ap (λ k. length (Expand (drop k input))) known.index-2.is),
+      ap (λ k. take e known.borrow-index.new ++ Expand (drop k input)) known.index-2.is ∙ same)
+
+pub decode-returns-clause-decodes : needs.decode-returns-clause-decodes-goal
+decode-returns-clause-decodes known = λ n result.
+    let now = known.pairs in
+    let input = known.args.input.now in
+    let short : length (drop now.index input) < 2 =
+      omega only (length-drop now.index input, known.pairs-test.is, known.len-len.ensures.value) in
+    let empty : Expand (drop now.index input) ≡ [] = expand_short (drop now.index input) short in
+    let wrote : take now.written known.args.out.new ≡ Expand input =
+      ap (take now.written) known.end-out
+      ∙ sym (append-nil (take now.written now.out))
+      ∙ ap (λ r. take now.written now.out ++ r) (sym empty)
+      ∙ now.invariant.3 in
+    let fits : now.written ≤ length known.args.out.new =
+      omega only (now.invariant.1, now.invariant.2, known.len-room.ensures.value, known.ranges.out-last_length) in
+    subst (λ k. (k ≤ length known.args.out.new) × (take k known.args.out.new ≡ Expand input))
+      (some-injective _ _ result) (fits, wrote)

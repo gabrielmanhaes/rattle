@@ -1,0 +1,52 @@
+//! Looking up keys in a record log: an unsorted list of `u32` keys, in the order the records arrived,
+//! where a key may occur more than once.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use get_elem? as item_at };
+
+/// A position of `key` in `items`, or `None` if `key` doesn't occur.
+pub fn find(items: &[u32], key: u32) -> Option<usize>
+    ensures hit { (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key }
+    ensures miss { result ≡ None → ¬ specs.Has items.now key }
+{
+    let mut i = 0;
+    while i < items.len() {
+        if items[i] == key {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The first position of `key` in the window `start..end` of `items`, or `None` if it doesn't occur there.
+pub fn find_in(items: &[u32], key: u32, start: usize, end: usize) -> Option<usize>
+    requires { (start ≤ end) × (end ≤ length items.now) }
+    ensures hit { (i : ℕ) → result ≡ Some i → (start ≤ i) × (i < end) × (item_at items.now i ≡ Some key) }
+    ensures miss { result ≡ None → ¬ specs.HasIn items.now key start end }
+    ensures first { (i : ℕ) → result ≡ Some i → ¬ specs.HasIn items.now key start i }
+{
+    let mut i = start;
+    while i < end {
+        if items[i] == key {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// How many times `key` occurs in `items`.
+pub fn count(items: &[u32], key: u32) -> usize
+    ensures { result ≡ specs.occurrences key items.now }
+{
+    let mut n = 0;
+    for &x in items {
+        if x == key {
+            n += 1;
+        }
+    }
+    n
+}

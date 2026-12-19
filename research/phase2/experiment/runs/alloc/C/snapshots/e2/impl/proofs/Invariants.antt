@@ -1,0 +1,33 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.freemap.crate.given use fill-given, free_run-given, search-given
+from Rattle.freemap.specs use AllAre, NoFitBetween, SameOutside
+from std.Bool use true
+from std.Path use ◌≡◌
+
+-- The first `run` cells from `at` on are free.
+abbrev pub free_run {𝓁} : free_run-given {𝓁, _}
+free_run = record {
+  loop-run = λ now. (now.run ≤ now.size) × AllAre now.free.now now.at now.run true;
+  loop-run-measure = λ now. now.size - now.run;
+}
+
+-- No block starts in `from ≤ at' < at`.
+abbrev pub search {𝓁} : search-given {𝓁, _}
+search = record {
+  loop-at = λ now. (now.from ≤ now.at) × NoFitBetween now.free.now now.size now.from now.at;
+  loop-at-measure = λ now. now.to - now.at;
+}
+
+-- The first `done` cells from `at` on are set, and no other cell has changed.
+abbrev pub fill {𝓁} : fill-given {𝓁, _}
+fill = record {
+  loop-done = λ now.
+      (now.done ≤ now.size)
+      × AllAre now.free.old now.at now.done now.value
+      × SameOutside now.args.free.old now.free.old now.at now.done
+      × (now.done ≡ 0 → now.free.old ≡ now.args.free.old);
+  loop-done-measure = λ now. now.size - now.done;
+}

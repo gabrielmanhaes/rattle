@@ -1,0 +1,66 @@
+//! Reading unsigned decimal numbers from the fields of a text protocol.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod tests;
+
+/// The number that `text` spells in ASCII decimal digits, or `None` if it isn't one. An empty `text` isn't a number,
+/// and neither is one with any other byte, such as a space before, inside or after the digits.
+/// A number written with more than ten digits (leading zeros included) need not be read: it may give `None`.
+pub fn parse_u32(text: &[u8]) -> Option<u32>
+    ensures reads { specs.IsField text.now → specs.field_digits text.now ≤ 10 → specs.field_value text.now < 4294967296 → result ≡ Some (specs.field_value text.now) }
+    ensures rejects { ¬ specs.IsField text.now → result ≡ None }
+{
+    // Read at most eleven digits: ten fit a `u64` without overflow, so the range is checked once at the end,
+    // and an eleventh means the number is longer than the ten digits that a field has to be read with.
+    let mut limit: usize = text.len();
+    if limit > 11 {
+        limit = 11;
+    }
+    let mut value: u64 = 0;
+    let mut end: usize = 0;
+    while end < limit && text[end] >= b'0' && text[end] <= b'9' {
+        value = value * 10 + (text[end] - b'0') as u64;
+        end += 1;
+    }
+    if end == 0 || end > 10 {
+        return None;
+    }
+    prove! { specs.StartsWithDigit text.now };
+    prove! { specs.after_digits (drop end text.now) ≡ drop end text.now };
+    prove! { specs.lead_value_after value (drop end text.now) ≡ value };
+    if value > 4_294_967_295 || end < text.len() {
+        return None;
+    }
+    prove! { specs.IsField text.now };
+    Some(value as u32)
+}
+
+/// The number that the ASCII digits at the start of `text` spell. `used[0]` gets how many there are.
+pub fn parse_prefix(text: &[u8], used: &mut [usize]) -> Option<u32>
+    requires { length used.old ≡ 1 }
+    ensures reads {
+        specs.StartsWithDigit text.now → specs.lead_value text.now < 4294967296
+          → (result ≡ Some (specs.lead_value text.now)) × (used.new ≡ [ specs.lead_count text.now ])
+    }
+    ensures rejects { ¬ specs.StartsWithDigit text.now → result ≡ None }
+{
+    let mut value: u32 = 0;
+    let mut count: usize = 0;
+    while count < text.len() && text[count] >= b'0' && text[count] <= b'9' {
+        let digit = (text[count] - b'0') as u32;
+        if value > 429_496_729 || (value == 429_496_729 && digit > 5) {
+            return None;
+        }
+        value = value * 10 + digit;
+        count += 1;
+    }
+    used[0] = count;
+    if count == 0 {
+        None
+    } else {
+        Some(value)
+    }
+}

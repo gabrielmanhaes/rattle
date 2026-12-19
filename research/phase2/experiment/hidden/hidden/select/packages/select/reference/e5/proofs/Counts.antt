@@ -1,0 +1,21 @@
+-- How the counts of `specs` behave.
+mod Counts where
+
+from Prim.Native.Nat use suc, ℕ, ◌+◌
+from Rattle.select.specs use AllAtMost, at_most, below
+from native.List use length
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+pub below_zero : (items : List ℕ) → below 0 items ≡ 0
+below_zero [] = refl
+below_zero (_ ∷ rest) = grind only (below_zero rest)
+
+pub below_next : (value : ℕ) (items : List ℕ) → below (value + 1) items ≡ at_most value items
+below_next _ [] = refl
+below_next value (_ ∷ rest) = grind only (below_next value rest)
+
+pub all_at_most : (top : ℕ) (items : List ℕ) → AllAtMost items top → at_most top items ≡ length items
+all_at_most _ [] _ = refl
+all_at_most top (first ∷ rest) all =
+    grind only (all_at_most top rest (λ i x at. all (suc i) x at), all 0 first refl)

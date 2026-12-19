@@ -1,0 +1,26 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.parse.crate.given use leading-given, trimmed-given
+from Rattle.parse.specs use field, lead_count, lead_value, lead_value_after, trim_end, trim_start
+from native.List use drop, length
+from std.Path use ◌≡◌
+
+abbrev pub trimmed {𝓁} : trimmed-given {𝓁, _}
+trimmed = record {
+  front = λ now. trim_start now.rest.now ≡ trim_start now.text.now;
+  front-measure = λ now. length now.rest;
+  back = λ now. trim_end now.rest.now ≡ field now.text.now;
+  back-measure = λ now. length now.rest;
+}
+
+abbrev pub leading {𝓁} : leading-given {𝓁, _}
+leading = record {
+  digits = λ now.
+      now.index ≤ now.len
+      × now.value < 4294967296
+      × (lead_value_after now.value (drop now.index now.text.now) ≡ lead_value now.text.now)
+      × (now.index + lead_count (drop now.index now.text.now) ≡ lead_count now.text.now);
+  digits-measure = λ now. now.len - now.index;
+}

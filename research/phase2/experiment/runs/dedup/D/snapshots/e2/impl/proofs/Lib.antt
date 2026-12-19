@@ -1,0 +1,145 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.dedup.crate.invariants.Lists use
+    has-pushed, has_found, kept_done, kept_init, kept_moved, kept_new, kept_same, last_kept,
+    runs_done, runs_init, runs_moved, runs_new, runs_same, skip_seen, skip_zero, take_at
+from Rattle.dedup.crate.needs use
+    contains-loop-i-init-goal, contains-loop-i-preserved-goal, contains-returns-goal,
+    contains-returns-then-items-x-goal, dedup-loop-index-init-goal, dedup-loop-index-preserved-goal,
+    dedup-returns-clause-distinct-goal, dedup-returns-clause-no_placeholder-goal,
+    dedup_sorted-loop-index-init-goal, dedup_sorted-loop-index-preserved-goal,
+    dedup_sorted-returns-clause-distinct-goal, dedup_sorted-returns-then-len-eq0-clause-distinct-goal
+from Rattle.dedup.specs use drop_zeros, firsts, has, runs
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff
+from native.List use length-eq-zero_iff, set, take
+from native.Numerals use add-one
+from std.Bool use cond, false, true
+from std.List use Perm
+from std.Logic use inl, inr
+use std.List.Perm
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- `dedup`
+
+pub dedup-loop-index-init {𝓁} : dedup-loop-index-init-goal {𝓁}
+dedup-loop-index-init known = kept_init known.args.items.old
+
+pub dedup-loop-index-preserved {𝓁} : dedup-loop-index-preserved-goal {𝓁}
+dedup-loop-index-preserved known =
+    let orig = known.args.items.old in
+    let cur = known.loop-index.items in
+    let kept = known.loop-index.kept in
+    let index = known.loop-index.index in
+    let x = known.element-items.value in
+    let inv = known.loop-index.invariant in
+    let below = subst (λ n. index < n) known.len.ensures.value known.loop-index-test.is in
+    let at = known.element-items.is in
+    let joined = known.if-x-ne0 in
+    elim joined.branch [
+      inl way ↦ elim way.if-not-contains.branch [
+        inl new ↦
+          kept_moved orig (set cur kept x) joined.items (kept + 1) joined.kept (index + 1) known.index.result
+            (way.items-is ∙ new.items-is) (way.kept-is ∙ new.kept-is ∙ new.kept.is) known.index.is
+            (kept_new orig cur kept index x inv below at way.if-x-ne0.is
+              (sym way.contains.ensures.value ∙ new.if-not-contains.is))
+      | inr seen ↦
+          kept_moved orig cur joined.items kept joined.kept (index + 1) known.index.result
+            (way.items-is ∙ seen.items-is) (way.kept-is ∙ seen.kept-is) known.index.is
+            (kept_same orig cur kept index x inv below at
+              (λ rest. skip_seen (take kept cur) rest x way.if-x-ne0.is
+                (sym way.contains.ensures.value ∙ seen.if-not-contains.is)))
+      ]
+    | inr way ↦
+        kept_moved orig cur joined.items kept joined.kept (index + 1) known.index.result
+          way.items-is way.kept-is known.index.is
+          (kept_same orig cur kept index x inv below at (λ rest. skip_zero (take kept cur) rest x way.if-x-ne0.is))
+    ]
+
+pub dedup-returns-clause-distinct {𝓁} : dedup-returns-clause-distinct-goal {𝓁}
+dedup-returns-clause-distinct known =
+    let orig = known.args.items.old in
+    let beyond = subst (λ n. n ≤ known.loop-index.index) known.len.ensures.value known.loop-index-test.is in
+    let done =
+        ap (take known.loop-index.kept) known.end-items
+        ∙ kept_done orig known.loop-index.items known.loop-index.kept known.loop-index.index
+            known.loop-index.invariant beyond in
+    subst (λ l. Perm l (firsts (drop_zeros orig))) (sym done) (Perm.refl (firsts (drop_zeros orig)))
+
+pub dedup-returns-clause-no_placeholder {𝓁} : dedup-returns-clause-no_placeholder-goal {𝓁}
+dedup-returns-clause-no_placeholder known =
+    ap (λ l. has 0 (take known.loop-index.kept l)) known.end-items ∙ known.loop-index.invariant.4
+
+-- ---- `dedup_sorted`
+
+pub dedup_sorted-returns-then-len-eq0-clause-distinct {𝓁} : dedup_sorted-returns-then-len-eq0-clause-distinct-goal {𝓁}
+dedup_sorted-returns-then-len-eq0-clause-distinct known =
+    sym (ap runs ((length-eq-zero_iff known.args.items.old).0 (sym known.len.ensures.value ∙ known.if-len-eq0.is)))
+
+pub dedup_sorted-loop-index-init {𝓁} : dedup_sorted-loop-index-init-goal {𝓁}
+dedup_sorted-loop-index-init known =
+    runs_init known.args.items.old (λ e. known.if-len-eq0.is (known.len.ensures.value ∙ e))
+
+pub dedup_sorted-loop-index-preserved {𝓁} : dedup_sorted-loop-index-preserved-goal {𝓁}
+dedup_sorted-loop-index-preserved known =
+    let orig = known.args.items.old in
+    let cur = known.loop-index.items in
+    let kept = known.loop-index.kept in
+    let index = known.loop-index.index in
+    let x = known.element-items.value in
+    let last = known.element-items-2.value in
+    let inv = known.loop-index.invariant in
+    let below = subst (λ n. index < n) known.len-2.ensures.value known.loop-index-test.is in
+    let at = known.element-items.is in
+    let repeats = last_kept cur kept last x inv.0 known.element-items-2.is in
+    let joined = known.if-x-items in
+    elim joined.branch [
+      inl way ↦
+        runs_moved orig (set cur kept x) joined.items (kept + 1) joined.kept (index + 1) known.index.result
+          way.items-is (way.kept-is ∙ way.kept.is) known.index.is
+          (runs_new orig cur kept index x inv below at (repeats ∙ (eqb-eq-false_iff x last).1 way.if-x-items.is))
+    | inr way ↦
+        runs_moved orig cur joined.items kept joined.kept (index + 1) known.index.result
+          way.items-is way.kept-is known.index.is
+          (runs_same orig cur kept index x inv below at (repeats ∙ (eqb-eq-true_iff x last).1 way.if-x-items.is))
+    ]
+
+pub dedup_sorted-returns-clause-distinct {𝓁} : dedup_sorted-returns-clause-distinct-goal {𝓁}
+dedup_sorted-returns-clause-distinct known =
+    let beyond = subst (λ n. n ≤ known.loop-index.index) known.len-2.ensures.value known.loop-index-test.is in
+    ap (take known.loop-index.kept) known.end-items
+    ∙ runs_done known.args.items.old known.loop-index.items known.loop-index.kept known.loop-index.index
+        known.loop-index.invariant beyond
+
+-- ---- `contains`
+
+pub contains-loop-i-init {𝓁} : contains-loop-i-init-goal {𝓁}
+contains-loop-i-init _ = (omega, refl)
+
+pub contains-loop-i-preserved {𝓁} : contains-loop-i-preserved-goal {𝓁}
+contains-loop-i-preserved known =
+    let inv = known.loop-i.invariant in
+    let items = known.args.items.now in
+    let i = known.loop-i.i in
+    let v = known.element-items.value in
+    let x = known.args.x in
+    (omega,
+     ap (λ n. has x (take n items)) (known.i.is ∙ add-one i) ∙ ap (has x) (take_at items i v known.element-items.is)
+     ∙ has-pushed x v (take i items) ∙ ap (λ b. cond b true (eqb x v)) inv.1
+     ∙ (eqb-eq-false_iff x v).1 (λ e. known.if-items-x.is (sym e)))
+
+pub contains-returns-then-items-x {𝓁} : contains-returns-then-items-x-goal {𝓁}
+contains-returns-then-items-x known =
+    sym (has_found known.args.items.now known.loop-i.i known.args.count known.args.x
+      (known.element-items.is ∙ ap some known.if-items-x.is) known.loop-i-test.is)
+
+pub contains-returns {𝓁} : contains-returns-goal {𝓁}
+contains-returns known =
+    let inv = known.loop-i.invariant in
+    let done : known.loop-i.i ≡ known.args.count = omega in
+    sym (subst (λ n. has known.args.x (take n known.args.items.now) ≡ false) done inv.1)

@@ -1,0 +1,23 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Counts
+
+from Rattle.core.specs.Lemmas.Auto use with_elements
+use Rattle.stock.crate.needs as needs
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.stock.crate.proofs.Counts use count_at, count_set_same, count_set_other
+
+pub ruleset default_tactic = (with_elements, at_bound, count_at, count_set_same)
+
+pub reserve_order-loop-taken-preserved {𝓁} : needs.reserve_order-loop-taken-preserved-goal {𝓁}
+reserve_order-loop-taken-preserved known =
+    let (same_end, fits, below_len, len_stock, len_amounts, done, left) = known.loop-taken.invariant in
+    (same_end, fits, omega, len_stock, len_amounts,
+      λ item is_done. grind (count_at, count_set_same, count_set_other),
+      λ item is_left. grind count_set_other)
+
+pub reserve-returns-clause-others {𝓁} : needs.reserve-returns-clause-others-goal {𝓁}
+reserve-returns-clause-others known other differs = grind count_set_other
+
+pub release-returns-clause-others {𝓁} : needs.release-returns-clause-others-goal {𝓁}
+release-returns-clause-others known other differs = grind count_set_other

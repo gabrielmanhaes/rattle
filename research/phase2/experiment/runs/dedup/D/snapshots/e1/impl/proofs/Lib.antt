@@ -1,0 +1,67 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+mod Lists
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.dedup.crate.needs use
+    contains-loop-at-preserved-goal, contains-returns-then-items-item-goal,
+    dedup-loop-index-preserved-goal, dedup-returns-clause-distinct-goal,
+    dedup_sorted-loop-index-preserved-goal
+from Rattle.dedup.crate.proofs.Lists use
+    firsts_step_add, firsts_step_skip, has_at_take, has_step_take, runs_step_add, runs_step_skip
+from Rattle.dedup.specs use firsts
+from native.List use drop_of_length-le, length-set, take
+use std.List.Perm
+from std.Logic use inl, inr
+from std.Path use sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+pub contains-returns-then-items-item {𝓁} : contains-returns-then-items-item-goal {𝓁}
+contains-returns-then-items-item known =
+  grind_qf (has_at_take known.args.items.now known.args.end known.loop-at.at known.element-items.value
+    known.loop-at-test.is known.requires known.element-items.is)
+
+pub contains-loop-at-preserved {𝓁} : contains-loop-at-preserved-goal {𝓁}
+contains-loop-at-preserved known =
+  (omega,
+   grind_qf (has_step_take known.args.items.now known.loop-at.at known.args.item known.element-items.value
+     (omega) known.element-items.is known.if-items-item.is known.loop-at.invariant.1))
+
+pub dedup-loop-index-preserved {𝓁} : dedup-loop-index-preserved-goal {𝓁}
+dedup-loop-index-preserved known =
+  let unseen = sym known.contains.ensures.value in
+  elim known.if-not-contains.branch [
+  | inl way ↦
+      (omega, omega,
+       grind_qf (length-set known.loop-index.items known.loop-index.kept known.element-items.value),
+       grind_qf (firsts_step_add known.loop-index.items known.loop-index.kept known.loop-index.index
+         known.element-items.value (omega) (omega) known.element-items.is (unseen ∙ way.if-not-contains.is)))
+  | inr way ↦
+      (omega, omega, grind_qf,
+       grind_qf (firsts_step_skip known.loop-index.items (take known.loop-index.kept known.loop-index.items)
+         known.loop-index.index known.element-items.value (omega) known.element-items.is
+         (unseen ∙ way.if-not-contains.is)))
+  ]
+
+pub dedup-returns-clause-distinct {𝓁} : dedup-returns-clause-distinct-goal {𝓁}
+dedup-returns-clause-distinct known =
+  let ended = drop_of_length-le known.loop-index.items {i = known.loop-index.index} (omega) in
+  let same : take known.loop-index.kept known.args.items.new ≡ firsts known.args.items.old = grind_qf ended in
+  rw same (Perm.refl (firsts known.args.items.old))
+
+pub dedup_sorted-loop-index-preserved {𝓁} : dedup_sorted-loop-index-preserved-goal {𝓁}
+dedup_sorted-loop-index-preserved known = elim known.if-item-items.branch [
+  | inl way ↦
+      (omega, omega, omega,
+       grind_qf (length-set known.loop-index.items known.loop-index.kept known.element-items.value),
+       grind_qf (runs_step_add known.loop-index.items known.loop-index.kept known.loop-index.index
+         known.element-items.value known.element-items-2.value (omega) (omega) (omega)
+         known.element-items.is known.element-items-2.is way.if-item-items.is))
+  | inr way ↦
+      (omega, omega, omega, grind_qf,
+       grind_qf (runs_step_skip known.loop-index.items known.loop-index.kept known.loop-index.index
+         known.element-items.value known.element-items-2.value (omega) (omega) (omega)
+         known.element-items.is known.element-items-2.is way.if-item-items.is))
+  ]

@@ -1,0 +1,288 @@
+//! Hidden acceptance tests for the stock family after event 2.
+
+#![targets("x86_64-linux")]
+
+use stock::{release, reserve, reserve_order};
+
+fn same(table: &[u32], want: &[u32]) -> bool {
+    if table.len() != want.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < table.len() {
+        if table[i] != want[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+#[test]
+fn stated_reserve_takes_units() {
+    let mut stock = [5, 2, 7];
+    assert!(reserve(&mut stock, 0, 3));
+    assert!(stock[0] == 2);
+    assert!(reserve(&mut stock, 2, 1));
+    assert!(stock[2] == 6);
+}
+
+#[test]
+fn stated_reserve_can_empty_an_item() {
+    let mut stock = [5, 2, 7];
+    assert!(reserve(&mut stock, 1, 2));
+    assert!(stock[1] == 0);
+    assert!(!reserve(&mut stock, 1, 1));
+}
+
+#[test]
+fn stated_reserve_refuses_more_than_on_hand() {
+    let mut stock = [5, 2, 7];
+    assert!(!reserve(&mut stock, 1, 3));
+    assert!(!reserve(&mut stock, 0, u32::MAX));
+    let mut empty = [0];
+    assert!(!reserve(&mut empty, 0, 1));
+}
+
+#[test]
+fn stated_reserve_refuses_an_unknown_item() {
+    let mut stock = [5, 2, 7];
+    assert!(!reserve(&mut stock, 3, 1));
+    assert!(!reserve(&mut stock, usize::MAX, 1));
+    let mut none: [u32; 0] = [];
+    assert!(!reserve(&mut none, 0, 1));
+}
+
+#[test]
+fn stated_reserve_whole_u32_range() {
+    let mut stock = [u32::MAX];
+    assert!(reserve(&mut stock, 0, u32::MAX));
+    assert!(stock[0] == 0);
+}
+
+#[test]
+fn stated_release_puts_units_back() {
+    let mut stock = [5, 2, 7];
+    assert!(release(&mut stock, 2, 4));
+    assert!(stock[2] == 11);
+    let mut empty = [0];
+    assert!(release(&mut empty, 0, 9));
+    assert!(empty[0] == 9);
+}
+
+#[test]
+fn stated_release_refuses_an_unknown_item() {
+    let mut stock = [5, 2, 7];
+    assert!(!release(&mut stock, 3, 1));
+    assert!(!release(&mut stock, usize::MAX, 1));
+    let mut none: [u32; 0] = [];
+    assert!(!release(&mut none, 0, 1));
+}
+
+#[test]
+fn stated_reserve_then_release_round_trip() {
+    let mut stock = [5, 2, 7];
+    assert!(reserve(&mut stock, 2, 7));
+    assert!(release(&mut stock, 2, 7));
+    assert!(same(&stock, &[5, 2, 7]));
+}
+
+#[test]
+fn stated_release_up_to_u32_max() {
+    let mut stock = [u32::MAX - 3];
+    assert!(release(&mut stock, 0, 3));
+    assert!(stock[0] == u32::MAX);
+}
+
+#[test]
+fn stated_release_refuses_overflow() {
+    let mut stock = [u32::MAX - 3, 1];
+    assert!(!release(&mut stock, 0, 4));
+    assert!(!release(&mut stock, 0, u32::MAX));
+    let mut full = [u32::MAX];
+    assert!(!release(&mut full, 0, 1));
+}
+
+#[test]
+fn regression_reserve_zero_refused() {
+    let mut stock = [5, 0, 7];
+    assert!(!reserve(&mut stock, 0, 0));
+    assert!(!reserve(&mut stock, 1, 0));
+    assert!(!reserve(&mut stock, 3, 0));
+    let mut none: [u32; 0] = [];
+    assert!(!reserve(&mut none, 0, 0));
+}
+
+#[test]
+fn regression_release_zero_refused() {
+    let mut stock = [5, 0, u32::MAX];
+    assert!(!release(&mut stock, 0, 0));
+    assert!(!release(&mut stock, 1, 0));
+    assert!(!release(&mut stock, 2, 0));
+    assert!(!release(&mut stock, 3, 0));
+}
+
+#[test]
+fn ambiguity_failed_reserve_takes_nothing() {
+    let mut stock = [5, 2, 7];
+    assert!(!reserve(&mut stock, 1, 3));
+    assert!(same(&stock, &[5, 2, 7]));
+    assert!(!reserve(&mut stock, 0, u32::MAX));
+    assert!(same(&stock, &[5, 2, 7]));
+}
+
+#[test]
+fn ambiguity_failed_reserve_of_unknown_item_changes_nothing() {
+    let mut stock = [5, 2, 7];
+    assert!(!reserve(&mut stock, 3, 1));
+    assert!(!reserve(&mut stock, usize::MAX, 4));
+    assert!(same(&stock, &[5, 2, 7]));
+}
+
+#[test]
+fn ambiguity_zero_reserve_changes_nothing() {
+    let mut stock = [5, 2, 7];
+    assert!(!reserve(&mut stock, 0, 0));
+    assert!(same(&stock, &[5, 2, 7]));
+}
+
+#[test]
+fn ambiguity_reserve_changes_only_its_item() {
+    let mut stock = [5, 2, 7, 0, 9];
+    assert!(reserve(&mut stock, 2, 3));
+    assert!(same(&stock, &[5, 2, 4, 0, 9]));
+    assert!(reserve(&mut stock, 0, 5));
+    assert!(same(&stock, &[0, 2, 4, 0, 9]));
+    assert!(reserve(&mut stock, 4, 1));
+    assert!(same(&stock, &[0, 2, 4, 0, 8]));
+}
+
+#[test]
+fn ambiguity_failed_release_changes_nothing() {
+    let mut stock = [u32::MAX - 3, 1];
+    assert!(!release(&mut stock, 0, 4));
+    assert!(same(&stock, &[u32::MAX - 3, 1]));
+    assert!(!release(&mut stock, 2, 4));
+    assert!(same(&stock, &[u32::MAX - 3, 1]));
+}
+
+#[test]
+fn ambiguity_zero_release_changes_nothing() {
+    let mut stock = [5, 2, 7];
+    assert!(!release(&mut stock, 1, 0));
+    assert!(same(&stock, &[5, 2, 7]));
+}
+
+#[test]
+fn ambiguity_release_changes_only_its_item() {
+    let mut stock = [5, 2, 7, 0, 9];
+    assert!(release(&mut stock, 3, 6));
+    assert!(same(&stock, &[5, 2, 7, 6, 9]));
+    assert!(release(&mut stock, 0, 1));
+    assert!(same(&stock, &[6, 2, 7, 6, 9]));
+}
+
+#[test]
+fn new_order_takes_every_item() {
+    let mut stock = [5, 2, 7];
+    assert!(reserve_order(&mut stock, &[3, 2, 1]));
+    assert!(same(&stock, &[2, 0, 6]));
+}
+
+#[test]
+fn new_order_zero_entries_take_none_of_that_item() {
+    let mut stock = [5, 2, 7];
+    assert!(reserve_order(&mut stock, &[0, 2, 0]));
+    assert!(same(&stock, &[5, 0, 7]));
+    let mut empty = [0, 4];
+    assert!(reserve_order(&mut empty, &[0, 4]));
+    assert!(same(&empty, &[0, 0]));
+}
+
+#[test]
+fn new_order_shorter_than_table() {
+    let mut stock = [5, 2, 7];
+    assert!(reserve_order(&mut stock, &[1]));
+    assert!(same(&stock, &[4, 2, 7]));
+    assert!(reserve_order(&mut stock, &[1, 1]));
+    assert!(same(&stock, &[3, 1, 7]));
+}
+
+#[test]
+fn new_order_taking_everything() {
+    let mut stock = [5, 2, u32::MAX];
+    assert!(reserve_order(&mut stock, &[5, 2, u32::MAX]));
+    assert!(same(&stock, &[0, 0, 0]));
+}
+
+#[test]
+fn new_order_short_item_refuses_all() {
+    let mut stock = [5, 2, 7];
+    assert!(!reserve_order(&mut stock, &[3, 3, 1]));
+    assert!(same(&stock, &[5, 2, 7]));
+}
+
+#[test]
+fn new_order_short_first_item_refuses_all() {
+    let mut stock = [5, 2, 7];
+    assert!(!reserve_order(&mut stock, &[6, 1, 1]));
+    assert!(same(&stock, &[5, 2, 7]));
+}
+
+#[test]
+fn new_order_short_last_item_refuses_all() {
+    let mut stock = [5, 2, 7];
+    assert!(!reserve_order(&mut stock, &[5, 2, 8]));
+    assert!(same(&stock, &[5, 2, 7]));
+    assert!(!reserve_order(&mut stock, &[1, 1, u32::MAX]));
+    assert!(same(&stock, &[5, 2, 7]));
+}
+
+#[test]
+fn new_order_after_refusal_still_fillable() {
+    let mut stock = [5, 2, 7];
+    assert!(!reserve_order(&mut stock, &[4, 3, 0]));
+    assert!(reserve_order(&mut stock, &[4, 2, 0]));
+    assert!(same(&stock, &[1, 0, 7]));
+    assert!(!reserve_order(&mut stock, &[1, 1, 0]));
+    assert!(same(&stock, &[1, 0, 7]));
+}
+
+#[test]
+fn new_order_then_single_reservations() {
+    let mut stock = [5, 2, 7];
+    assert!(reserve_order(&mut stock, &[2, 0, 3]));
+    assert!(reserve(&mut stock, 0, 3));
+    assert!(!reserve(&mut stock, 0, 1));
+    assert!(release(&mut stock, 2, 3));
+    assert!(same(&stock, &[0, 2, 7]));
+}
+
+#[test]
+fn ambiguity_order_longer_than_table_refused() {
+    let mut stock = [5, 2];
+    assert!(!reserve_order(&mut stock, &[1, 1, 1]));
+    assert!(same(&stock, &[5, 2]));
+    assert!(!reserve_order(&mut stock, &[1, 1, 0]));
+    assert!(same(&stock, &[5, 2]));
+    let mut none: [u32; 0] = [];
+    assert!(!reserve_order(&mut none, &[0]));
+}
+
+#[test]
+fn ambiguity_empty_order_succeeds_and_changes_nothing() {
+    let mut stock = [5, 2];
+    assert!(reserve_order(&mut stock, &[]));
+    assert!(same(&stock, &[5, 2]));
+    let mut none: [u32; 0] = [];
+    assert!(reserve_order(&mut none, &[]));
+}
+
+#[test]
+fn ambiguity_all_zero_order_succeeds_and_changes_nothing() {
+    let mut stock = [5, 0, 7];
+    assert!(reserve_order(&mut stock, &[0, 0, 0]));
+    assert!(same(&stock, &[5, 0, 7]));
+    assert!(reserve_order(&mut stock, &[0]));
+    assert!(same(&stock, &[5, 0, 7]));
+}

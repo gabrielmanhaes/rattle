@@ -1,0 +1,132 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Text
+
+from Prim.Native.Nat use ◌*◌, ◌+◌, ◌-◌
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.parse.crate.needs as needs
+from Rattle.parse.crate.proofs.Text use
+    digits_then_spaces, drop_at, lead_grows, trimmed_digits, trimmed_value
+from Rattle.parse.specs use
+    AreDigits, all_spaces, drop_leading, drop_trailing, lead_count, lead_value_after, value_after
+from native.Bool use leb
+from native.List use drop, drop-drop, drop_of_length-le
+from std.Bool use true
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- parse_u32
+
+pub parse_u32-loop-start-preserved {𝓁} : needs.parse_u32-loop-start-preserved-goal {𝓁}
+parse_u32-loop-start-preserved known =
+    let here = drop_at known.args.text.now known.loop-start.start _ known.element-text.is in
+    rw known.start.is (grind_qf (rw here at known.loop-start.invariant))
+
+pub parse_u32-prove {𝓁} : needs.parse_u32-prove-goal {𝓁}
+parse_u32-prove known =
+    let text = known.args.text.now in
+    let start = known.loop-start.start in
+    let skipped : drop_leading (drop start text) ≡ drop start text = elim known.not-then-start-len.branch [
+      | inl way ↦ rw (drop_of_length-le text {i = start} omega) refl
+      | inr way ↦ rw (drop_at text start _ way.element-text.is) (grind_qf only way.if-text-eq32.is)
+    ] in
+    ap drop_trailing (known.loop-start.invariant ∙ skipped)
+
+pub parse_u32-returns-in_err-value-clause-reads {𝓁} :
+    needs.parse_u32-returns-in_err-value-clause-reads-goal {𝓁}
+parse_u32-returns-in_err-value-clause-reads known _ are small =
+    let text = known.args.text.now in
+    let rest = drop known.loop-start.start text in
+    let trimmed : drop_trailing (drop_leading text) ≡ drop_trailing rest = known.prove in
+    let same = trimmed_value 0 rest (rw trimmed at are) in
+    let large = known.read_digits-value.ensures.too_large known.in_err-value.is in
+    absurd (omega only (rw trimmed at small, same, large))
+
+pub parse_u32-loop-end-preserved {𝓁} : needs.parse_u32-loop-end-preserved-goal {𝓁}
+parse_u32-loop-end-preserved known =
+    let here = drop_at known.args.text.now known.loop-end.end _ known.element-text.is in
+    rw known.end.is (grind_qf (rw here at known.loop-end.invariant))
+
+pub parse_u32-prove-2 {𝓁} : needs.parse_u32-prove-2-goal {𝓁}
+parse_u32-prove-2 known =
+    let text = known.args.text.now in
+    let inv = known.loop-end.invariant in
+    elim known.not-then-end-len.branch [
+      | inl way ↦ grind_qf (rw (drop_of_length-le text {i = known.loop-end.end} omega) at inv)
+      | inr way ↦ grind_qf (rw (drop_at text known.loop-end.end _ way.element-text.is) at inv)
+    ]
+
+pub parse_u32-returns-then-end-len-clause-reads {𝓁} :
+    needs.parse_u32-returns-then-end-len-clause-reads-goal {𝓁}
+parse_u32-returns-then-end-len-clause-reads known long are _ =
+    let text = known.args.text.now in
+    let start = known.loop-start.start in
+    let rest = drop start text in
+    let trimmed : drop_trailing (drop_leading text) ≡ drop_trailing rest = known.prove in
+    let read = known.read_digits-value.ensures.read known.in_ok-value.field-0.0 known.in_ok-value.field-0.1
+      known.in_ok-value.is in
+    let spaces : all_spaces (drop (lead_count rest) rest) ≡ leb known.len-len.result known.loop-end.end =
+      rw (drop-drop, ← read.1) known.prove-2 in
+    let digits = trimmed_digits rest _ spaces (rw trimmed at are) in
+    absurd (elim known.after-if-after-start-2.branch [
+      | inl way ↦ omega only (rw trimmed at long, digits.1, read.1, way.if-after-start.is)
+      | inr way ↦ grind_qf only (digits.0, way.if-end-len-else-after-start.is)
+    ])
+
+pub parse_u32-returns-clause-reads {𝓁} : needs.parse_u32-returns-clause-reads-goal {𝓁}
+parse_u32-returns-clause-reads known _ are _ =
+    let text = known.args.text.now in
+    let rest = drop known.loop-start.start text in
+    let trimmed : drop_trailing (drop_leading text) ≡ drop_trailing rest = known.prove in
+    let read = known.read_digits-value.ensures.read known.in_ok-value.field-0.0 known.in_ok-value.field-0.1
+      known.in_ok-value.is in
+    let same = trimmed_value 0 rest (rw trimmed at are) in
+    ap some (read.0 ∙ sym same ∙ ap (value_after 0) (sym trimmed))
+
+pub parse_u32-returns-clause-rejects {𝓁} : needs.parse_u32-returns-clause-rejects-goal {𝓁}
+parse_u32-returns-clause-rejects known other =
+    let text = known.args.text.now in
+    let start = known.loop-start.start in
+    let rest = drop start text in
+    let trimmed : drop_trailing (drop_leading text) ≡ drop_trailing rest = known.prove in
+    let read = known.read_digits-value.ensures.read known.in_ok-value.field-0.0 known.in_ok-value.field-0.1
+      known.in_ok-value.is in
+    let spaces : all_spaces (drop (lead_count rest) rest) ≡ leb known.len-len.result known.loop-end.end =
+      rw (drop-drop, ← read.1) known.prove-2 in
+    let ended : leb known.len-len.result known.loop-end.end ≡ true =
+      grind_qf only known.if-end-len-else-after-start.is in
+    absurd (other (subst AreDigits (sym trimmed) (digits_then_spaces rest (spaces ∙ ended)).0))
+
+-- ---- read_digits
+
+pub read_digits-returns-then-digit-gt5-clause-too_large {𝓁} :
+    needs.read_digits-returns-then-digit-gt5-clause-too_large-goal {𝓁}
+read_digits-returns-then-digit-gt5-clause-too_large known _ =
+    let text = known.args.text.now in
+    let here = drop_at text known.loop-index.index _ known.element-text.is in
+    let grows =
+      lead_grows (known.loop-index.value * 10 + (known.element-text.value - 48))
+        (drop (known.loop-index.index + 1) text) in
+    grind_qf (rw here at known.loop-index.invariant.0, grows)
+
+pub read_digits-loop-index-preserved {𝓁} : needs.read_digits-loop-index-preserved-goal {𝓁}
+read_digits-loop-index-preserved known =
+    let here = drop_at known.args.text.now known.loop-index.index _ known.element-text.is in
+    let inv = known.loop-index.invariant in
+    rw (known.index.is, known.value.is, known.digit.is) (grind_qf (rw here at inv.0, rw here at inv.1))
+
+pub read_digits-returns-clause-read {𝓁} : needs.read_digits-returns-clause-read-goal {𝓁}
+read_digits-returns-clause-read known _ _ e =
+    let text = known.args.text.now in
+    let index = known.loop-index.index in
+    let value = known.loop-index.value in
+    let stop : (lead_value_after value (drop index text) ≡ value) × (lead_count (drop index text) ≡ 0) =
+      elim known.not-then-index-len.branch [
+        | inl way ↦ rw (drop_of_length-le text {i = index} omega) (refl, refl)
+        | inr (inl way) ↦ rw (drop_at text index _ way.element-text.is) (grind_qf only way.if-text.is)
+        | inr (inr way) ↦ rw (drop_at text index _ way.element-text.is) (grind_qf only way.if-text-le57.is)
+      ] in
+    grind_qf (known.loop-index.invariant, stop, e)

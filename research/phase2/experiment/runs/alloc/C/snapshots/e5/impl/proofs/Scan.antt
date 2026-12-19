@@ -1,0 +1,251 @@
+-- What one step of each scan keeps true, over plain numbers and lists.
+from RattleGenerated.Prelude use ThisTarget
+mod Scan ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.freemap.crate.invariants use BestScan, BestSoFar, FirstScan, RunBefore
+from Rattle.freemap.specs use BestFit, Fits, MaxRun, NoFitBetween, SameOutside
+from native.Decide use dec_lt, ℕ_discrete
+from native.List use ext_get_or, get_elem?, get_elem?-eq-get_or, get_or, length
+from std.Bool use Bool, false, true, true≢false
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some, some_inj
+from std.Path use ap, subst, subst₂, sym, ◌∙◌, ◌≡◌
+
+-- A cell that the code read.
+pub element : (cells : List Bool) (i : ℕ) (v : Bool)
+    → i < length cells → get_elem? cells i ≡ some v → get_or cells i false ≡ v
+element cells i v inside e = some_inj.0 (sym (get_elem?-eq-get_or cells false inside) ∙ e)
+
+clash : (cells : List Bool) (k : ℕ) → get_or cells k false ≡ true → get_or cells k false ≡ false → ⊥
+clash cells k t f = true≢false (sym t ∙ f)
+
+at_cell : (cells : List Bool) (j k : ℕ) (v : Bool) → j ≡ k → get_or cells k false ≡ v → get_or cells j false ≡ v
+at_cell cells j k v e h = ap (λ x. get_or cells x false) e ∙ h
+
+-- With no cells to change, nothing changes.
+pub outside_none : (old new : List Bool) (at size : ℕ)
+    → size ≡ 0 → SameOutside old new at size → new ≡ old
+outside_none old new at size none same = ext_get_or false new old same.0 (λ i inside. same.1 i omega)
+
+-- ---- first fit
+
+pub first_free : (cells : List Bool) (size from i run i' run' : ℕ)
+    → FirstScan cells size from i run
+    → get_or cells i false ≡ true
+    → ¬ (run' ≡ size)
+    → i' ≡ i + 1
+    → run' ≡ run + 1
+    → FirstScan cells size from i' run'
+first_free cells size from i run i' run' s here short ei er =
+    ( omega
+    , omega
+    , λ k low high. elim (ℕ_discrete k i) [
+        yes p ↦ at_cell cells k i true p here
+      | no q ↦ s.2 k omega omega ]
+    , λ j e low. s.3 j omega low
+    , λ a low high fits. elim (ℕ_discrete (a + size) i') [
+        yes p ↦ clash cells (i - run - 1) (fits.1 (i - run - 1) omega omega) (s.3 (i - run - 1) omega omega)
+      | no q ↦ s.4 a low omega fits ] )
+
+pub first_used : (cells : List Bool) (size from i run i' run' : ℕ)
+    → 0 < size
+    → FirstScan cells size from i run
+    → get_or cells i false ≡ false
+    → i' ≡ i + 1
+    → run' ≡ 0
+    → FirstScan cells size from i' run'
+first_used cells size from i run i' run' pos s used ei er =
+    ( omega
+    , omega
+    , λ k low high. absurd omega
+    , λ j e low. at_cell cells j i false omega used
+    , λ a low high fits. elim (ℕ_discrete (a + size) i') [
+        yes p ↦ clash cells i (fits.1 i omega omega) used
+      | no q ↦ s.4 a low omega fits ] )
+
+pub first_found : (cells : List Bool) (size from i run at : ℕ)
+    → FirstScan cells size from i run
+    → i < length cells
+    → get_or cells i false ≡ true
+    → run + 1 ≡ size
+    → i + 1 - size ≡ at
+    → (from ≤ at) × Fits cells at size × NoFitBetween cells size from at
+first_found cells size from i run at s inside here full e =
+    ( omega
+    , ( omega
+      , λ k low high. elim (ℕ_discrete k i) [
+          yes p ↦ at_cell cells k i true p here
+        | no q ↦ s.2 k omega omega ] )
+    , λ a low high fits. s.4 a low omega fits )
+
+-- ---- best fit
+
+-- How the code chose the best run when a run closed: it takes the run that closed, or it keeps the best so far.
+abbrev pub Chosen : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+Chosen size i run at len at' len' =
+    ((size ≤ run) × ((len ≡ 0) ⊎ (run < len)) × (at' ≡ i - run) × (len' ≡ run))
+    ⊎ (((run < size) ⊎ (¬ (len ≡ 0) × (len ≤ run))) × (at' ≡ at) × (len' ≡ len))
+
+fit_of_run : (cells : List Bool) (size s e : ℕ) → MaxRun cells s e → s + size ≤ e → Fits cells s size
+fit_of_run cells size s e m f = (omega, λ k low high. m.1 k low omega)
+
+-- The open run is maximal once a used cell, or the end of the map, closes it.
+run_max : (cells : List Bool) (i run s e : ℕ)
+    → RunBefore cells i run → i ≤ length cells → get_or cells i false ≡ false
+    → s + run ≡ i → e ≡ i → MaxRun cells s e
+run_max cells i run s e r inside used es ee =
+    ( omega
+    , λ k low high. r.1 k omega omega
+    , λ j p. r.2 j omega
+    , at_cell cells e i false ee used )
+
+-- It is the only maximal run that ends there and can hold a block.
+same_start : (cells : List Bool) (size i run s : ℕ)
+    → 0 < size → RunBefore cells i run → MaxRun cells s i → s + size ≤ i → s + run ≡ i
+same_start cells size i run s pos r m f =
+    let below : ¬ (s + run < i) = λ lt.
+        clash cells (i - run - 1) (m.1 (i - run - 1) omega omega) (r.2 (i - run - 1) omega) in
+    let above : ¬ (i < s + run) = λ gt.
+        clash cells (s - 1) (r.1 (s - 1) omega omega) (m.2 (s - 1) omega) in
+    omega
+
+close_take : (cells : List Bool) (size i run at len i' : ℕ)
+    → 0 < size → i ≤ length cells
+    → RunBefore cells i run → BestSoFar cells size i run at len
+    → get_or cells i false ≡ false
+    → i' ≡ i + 1
+    → size ≤ run → (len ≡ 0) ⊎ (run < len)
+    → BestSoFar cells size i' 0 (i - run) run
+close_take cells size i run at len i' pos inside r best used ei long better =
+    ( λ some_len.
+        ( run_max cells i run (i - run) (i - run + run) r inside used omega omega
+        , long
+        , omega
+        , λ s e m f ends. elim (ℕ_discrete e i) [
+            yes p ↦
+              let st : s + run ≡ i = same_start cells size i run s pos r (subst (λ x. MaxRun cells s x) p m) omega in
+              (omega, λ eq. omega)
+          | no q ↦ elim better [
+              inl nil_best ↦
+                let inrun : i ≤ s + run = best.1 nil_best s (fit_of_run cells size s e m f) omega in
+                absurd (clash cells e (r.1 e omega omega) m.3)
+            | inr shorter ↦
+                let cmp = (best.0 omega).3 s e m f omega in
+                (omega, λ eq. absurd omega) ] ] )
+    , λ nil_best. absurd omega )
+
+close_keep : (cells : List Bool) (size i run at len i' : ℕ)
+    → 0 < size → i ≤ length cells
+    → RunBefore cells i run → BestSoFar cells size i run at len
+    → get_or cells i false ≡ false
+    → i' ≡ i + 1
+    → (run < size) ⊎ (¬ (len ≡ 0) × (len ≤ run))
+    → BestSoFar cells size i' 0 at len
+close_keep cells size i run at len i' pos inside r best used ei why =
+    ( λ some_len.
+        let old = best.0 some_len in
+        ( old.0
+        , old.1
+        , omega
+        , λ s e m f ends. elim (ℕ_discrete e i) [
+            yes p ↦
+              let st : s + run ≡ i = same_start cells size i run s pos r (subst (λ x. MaxRun cells s x) p m) omega in
+              let before : ¬ (s ≤ at + len) = λ ge. clash cells (at + len) (r.1 (at + len) omega old.2) old.0.3 in
+              (omega, λ eq. omega)
+          | no q ↦ old.3 s e m f omega ] )
+    , λ nil_best a fits ends. elim (ℕ_discrete (a + size) i') [
+        yes p ↦ absurd (clash cells i (fits.1 i omega omega) used)
+      | no q ↦
+          let inrun : i ≤ a + run = best.1 nil_best a fits omega in
+          absurd omega ] )
+
+-- A run closes at `i`: the cell there is used, or past the end.
+pub best_close : (cells : List Bool) (size i run at len i' at' len' : ℕ)
+    → 0 < size → i ≤ length cells
+    → RunBefore cells i run → BestSoFar cells size i run at len
+    → get_or cells i false ≡ false
+    → i' ≡ i + 1
+    → Chosen size i run at len at' len'
+    → BestSoFar cells size i' 0 at' len'
+best_close cells size i run at len i' at' len' pos inside r best used ei choice = elim choice [
+    inl take ↦
+      subst₂ (λ x y. BestSoFar cells size i' 0 x y) (sym take.2) (sym take.3)
+        (close_take cells size i run at len i' pos inside r best used ei take.0 take.1)
+  | inr keep ↦
+      subst₂ (λ x y. BestSoFar cells size i' 0 x y) (sym keep.1) (sym keep.2)
+        (close_keep cells size i run at len i' pos inside r best used ei keep.0) ]
+
+pub best_free : (cells : List Bool) (size n i run at len i' run' at' len' : ℕ)
+    → BestScan cells size n i run at len
+    → i < n
+    → get_or cells i false ≡ true
+    → i' ≡ i + 1 → run' ≡ run + 1 → at' ≡ at → len' ≡ len
+    → BestScan cells size n i' run' at' len'
+best_free cells size n i run at len i' run' at' len' b inside here ei er ea el =
+    let r = b.2 in
+    let best = b.3 in
+    let kept : BestSoFar cells size i' run' at len =
+      ( λ some_len.
+          let old = best.0 some_len in
+          ( old.0
+          , old.1
+          , omega
+          , λ s e m f ends. elim (ℕ_discrete e i) [
+              yes p ↦ absurd (clash cells i here (at_cell cells i e false (sym p) m.3))
+            | no q ↦ old.3 s e m f omega ] )
+      , λ nil_best a fits ends. elim (ℕ_discrete (a + size) i') [
+          yes p ↦
+            let not_before : ¬ (a + run < i) = λ lt.
+                clash cells (i - run - 1) (fits.1 (i - run - 1) omega omega) (r.2 (i - run - 1) omega) in
+            omega
+        | no q ↦
+            let inrun : i ≤ a + run = best.1 nil_best a fits omega in
+            omega ] ) in
+    ( b.0
+    , omega
+    , ( omega
+      , λ k low high. elim (ℕ_discrete k i) [
+          yes p ↦ at_cell cells k i true p here
+        | no q ↦ r.1 k omega omega ]
+      , λ j p. r.2 j omega )
+    , subst₂ (λ x y. BestSoFar cells size i' run' x y) (sym ea) (sym el) kept )
+
+pub best_used : (cells : List Bool) (size n i run at len i' run' at' len' : ℕ)
+    → 0 < size
+    → BestScan cells size n i run at len
+    → i < n
+    → get_or cells i false ≡ false
+    → i' ≡ i + 1 → run' ≡ 0
+    → Chosen size i run at len at' len'
+    → BestScan cells size n i' run' at' len'
+best_used cells size n i run at len i' run' at' len' pos b inside used ei er choice =
+    ( b.0
+    , omega
+    , ( omega
+      , λ k low high. absurd omega
+      , λ j p. at_cell cells j i false omega used )
+    , subst (λ x. BestSoFar cells size i' x at' len') (sym er)
+        (best_close cells size i run at len i' at' len' pos omega b.2 b.3 used ei choice) )
+
+-- Once every run has closed, the best is the best fit.
+pub best_result : (cells : List Bool) (size i at len : ℕ)
+    → length cells < i → BestSoFar cells size i 0 at len → 0 < len → BestFit cells size at
+best_result cells size i at len past best some_len =
+    let old = best.0 some_len in
+    (at + len, old.0, omega, λ s e m f. old.3 s e m f omega)
+
+-- A run of exactly `size` cells is the best fit, whatever runs come after it.
+pub best_exact : (cells : List Bool) (size i at len : ℕ)
+    → BestSoFar cells size i 0 at len → 0 < len → len ≡ size → BestFit cells size at
+best_exact cells size i at len best some_len exact =
+    let old = best.0 some_len in
+    ( at + len
+    , old.0
+    , omega
+    , λ s e m f. elim (dec_lt e i) [
+        yes lt ↦ old.3 s e m f lt
+      | no ge ↦
+          let after : ¬ (s ≤ at + len) = λ le. clash cells (at + len) (m.1 (at + len) le omega) old.0.3 in
+          (omega, λ eq. omega) ] )

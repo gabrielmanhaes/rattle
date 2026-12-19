@@ -1,0 +1,15 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+pub mod Runs
+
+from Prim.Native.Nat use ◌-◌
+from Rattle.dedup.crate.given use gather-given
+from Rattle.dedup.crate.invariants.Runs use Gathering
+
+abbrev pub gather {𝓁} : gather-given {𝓁, _}
+gather = record {
+  loop-index = λ now.
+      Gathering now.args.items.old now.args.start now.args.first now.items.old now.kept now.last now.index;
+  loop-index-measure = λ now. now.len - now.index;
+}

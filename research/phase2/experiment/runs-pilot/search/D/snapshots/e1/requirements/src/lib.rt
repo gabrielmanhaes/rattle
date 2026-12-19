@@ -1,0 +1,69 @@
+//! What the stakeholder requires of `search`, as callers whose contracts state it.
+//! Each public function here calls the API and states a required property in its `ensures`.
+//! A function in module `accepted` names an API function whose every allowed result is accepted.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use get_elem? as item_at };
+
+/// Requirement 1: `find` reports only a position holding `key`.
+pub fn find_hits_key(items: &[u32], key: u32) -> Option<usize>
+    ensures { (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key }
+{
+    search::find(items, key)
+}
+
+/// Requirement 1: `find` reports `None` only if `key` doesn't occur.
+pub fn find_misses_only_absent(items: &[u32], key: u32) -> Option<usize>
+    ensures { result ≡ None → (i : ℕ) → ¬ (item_at items.now i ≡ Some key) }
+{
+    search::find(items, key)
+}
+
+/// Change request 1: `find` reports the earliest record for `key`; later ones are retransmissions.
+pub fn find_reports_earliest(items: &[u32], key: u32) -> Option<usize>
+    ensures { (i j : ℕ) → result ≡ Some i → j < i → ¬ (item_at items.now j ≡ Some key) }
+{
+    search::find(items, key)
+}
+
+/// Requirement 2: `find_in` reports only a position in the window holding `key`.
+pub fn find_in_hits_key_in_window(items: &[u32], key: u32, start: usize, end: usize) -> Option<usize>
+    requires { (start ≤ end) × (end ≤ length items.now) }
+    ensures { (i : ℕ) → result ≡ Some i → (start ≤ i) × (i < end) × (item_at items.now i ≡ Some key) }
+{
+    search::find_in(items, key, start, end)
+}
+
+/// Requirement 2: `find_in` reports `None` only if `key` doesn't occur in the window.
+pub fn find_in_misses_only_absent(items: &[u32], key: u32, start: usize, end: usize) -> Option<usize>
+    requires { (start ≤ end) × (end ≤ length items.now) }
+    ensures { result ≡ None → (i : ℕ) → start ≤ i → i < end → ¬ (item_at items.now i ≡ Some key) }
+{
+    search::find_in(items, key, start, end)
+}
+
+/// Change request 1: within its window, `find_in` reports the earliest record for `key`, as `find` does.
+pub fn find_in_reports_earliest(items: &[u32], key: u32, start: usize, end: usize) -> Option<usize>
+    requires { (start ≤ end) × (end ≤ length items.now) }
+    ensures { (i j : ℕ) → result ≡ Some i → start ≤ j → j < i → ¬ (item_at items.now j ≡ Some key) }
+{
+    search::find_in(items, key, start, end)
+}
+
+/// Change request 1: on the whole log, `find_in` and `find` agree.
+pub fn find_in_whole_log_is_find(items: &[u32], key: u32) -> (Option<usize>, Option<usize>)
+    ensures { result.0 ≡ result.1 }
+{
+    (search::find_in(items, key, 0, items.len()), search::find(items, key))
+}
+
+/// Requirements 3 and 4: `count` reports the number of occurrences; an empty list has none.
+pub fn count_empty_is_zero(key: u32) -> usize
+    ensures { result ≡ 0 }
+{
+    search::count(&[], key)
+}
+
+pub mod accepted {}

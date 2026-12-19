@@ -1,0 +1,54 @@
+//! Merging sorted lists of numbers.
+//!
+//! Every list that these functions take or give is in the order that `specs/Order.antt` defines, which the
+//! whole team shares.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod tests;
+
+ghost { from native.List use take };
+
+/// Whether `xs` is in the crate's order, so that it may be passed to `merge`.
+pub fn is_sorted(xs: &[u32]) -> bool
+    ensures { (result ≡ true) ↔ specs.Sorted xs.now }
+{
+    let mut i = 1;
+    while i < xs.len() {
+        if xs[i - 1] > xs[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Merges the sorted lists `a` and `b` into the front of `out`, and returns how many items it wrote.
+/// The written items are the first ones of the merged list, in which every item of `a` and of `b` appears
+/// as often as it appears in `a` and `b` together, in sorted order. If `out` is too short for all of them,
+/// it writes as many as fit, that is `out.len()`.
+pub fn merge(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { specs.Sorted a.now }
+    requires sorted_b { specs.Sorted b.now }
+    ensures count { result ≡ min (length a.now + length b.now) (length out.old) }
+    ensures sorted { specs.Sorted (take result out.new) }
+    ensures from_inputs { specs.FromEither out.new result a.now b.now }
+    ensures merged { specs.MergedFront out.new result a.now b.now }
+{
+    let mut i = 0;
+    let mut j = 0;
+    let mut k = 0;
+    while k < out.len() && (i < a.len() || j < b.len()) {
+        if j == b.len() || (i < a.len() && a[i] <= b[j]) {
+            out[k] = a[i];
+            i += 1;
+        } else {
+            out[k] = b[j];
+            j += 1;
+        }
+        k += 1;
+    }
+    k
+}

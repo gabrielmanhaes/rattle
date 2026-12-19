@@ -1,0 +1,113 @@
+use crate::{intersect, is_sorted, merge};
+
+#[test]
+fn merges_two_lists()
+    panics_only_if { ⊤ }
+{
+    let mut out = [0u32; 5];
+    let n = merge(&[1, 3, 5], &[2, 4], &mut out);
+    assert!(n == 5);
+    assert!(out[0] == 1 && out[1] == 2 && out[2] == 3 && out[3] == 4 && out[4] == 5);
+}
+
+#[test]
+fn merges_an_id_in_both_lists_twice()
+    panics_only_if { ⊤ }
+{
+    let mut out = [0u32; 6];
+    let n = merge(&[1, 3, 5], &[2, 3], &mut out);
+    assert!(n == 5);
+    assert!(out[0] == 1 && out[1] == 2 && out[2] == 3 && out[3] == 3 && out[4] == 5);
+}
+
+#[test]
+fn merges_with_an_empty_list()
+    panics_only_if { ⊤ }
+{
+    let mut out = [0u32; 2];
+    let n = merge(&[], &[7, 9], &mut out);
+    assert!(n == 2);
+    assert!(out[0] == 7 && out[1] == 9);
+}
+
+#[test]
+fn fills_a_short_buffer_with_the_smallest_items()
+    panics_only_if { ⊤ }
+{
+    let mut out = [0u32; 3];
+    let n = merge(&[1, 3, 5], &[2, 3], &mut out);
+    assert!(n == 3);
+    assert!(out[0] == 1 && out[1] == 2 && out[2] == 3);
+}
+
+#[test]
+fn takes_an_empty_buffer()
+    panics_only_if { ⊤ }
+{
+    let mut out: [u32; 0] = [];
+    let n = merge(&[1, 3], &[2], &mut out);
+    assert!(n == 0);
+}
+
+#[test]
+fn leaves_the_rest_of_a_long_buffer()
+    panics_only_if { ⊤ }
+{
+    let mut out = [9u32; 4];
+    let n = merge(&[4], &[1], &mut out);
+    assert!(n == 2);
+    assert!(out[0] == 1 && out[1] == 4 && out[2] == 9 && out[3] == 9);
+}
+
+#[test]
+fn intersects_two_lists()
+    panics_only_if { ⊤ }
+{
+    let mut out = [0u32; 6];
+    let n = intersect(&[1, 3, 4, 7, 9], &[2, 3, 7, 8, 9, 10], &mut out);
+    assert!(n == 3);
+    assert!(out[0] == 3 && out[1] == 7 && out[2] == 9);
+}
+
+#[test]
+fn intersects_a_list_with_itself()
+    panics_only_if { ⊤ }
+{
+    let mut out = [0u32; 3];
+    let n = intersect(&[2, 5, 8], &[2, 5, 8], &mut out);
+    assert!(n == 3);
+    assert!(out[0] == 2 && out[1] == 5 && out[2] == 8);
+}
+
+#[test]
+fn intersects_disjoint_or_empty_lists()
+    panics_only_if { ⊤ }
+{
+    let mut out = [0u32; 3];
+    assert!(intersect(&[1, 3, 5], &[2, 4, 6], &mut out) == 0);
+    assert!(intersect(&[], &[2, 4], &mut out) == 0);
+    assert!(intersect(&[2, 4], &[], &mut out) == 0);
+}
+
+#[test]
+fn intersects_into_a_short_buffer_with_the_smallest_items()
+    panics_only_if { ⊤ }
+{
+    let mut out = [0u32; 2];
+    let n = intersect(&[1, 2, 3, 4], &[2, 3, 4], &mut out);
+    assert!(n == 2);
+    assert!(out[0] == 2 && out[1] == 3);
+    let mut none: [u32; 0] = [];
+    assert!(intersect(&[1], &[1], &mut none) == 0);
+}
+
+#[test]
+fn checks_order()
+    panics_only_if { ⊤ }
+{
+    assert!(is_sorted(&[1, 2, 8]));
+    assert!(!is_sorted(&[1, 2, 2, 8]));
+    assert!(!is_sorted(&[3, 1]));
+    assert!(is_sorted(&[7]));
+    assert!(is_sorted(&[]));
+}

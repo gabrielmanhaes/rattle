@@ -1,0 +1,470 @@
+-- What one step of each loop does: to the merged list, to the common list, and to `out`. The loops'
+-- invariants are the records here.
+
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.merge.specs use Common, FromBoth, FromEither, Merged, Sorted, common_into, merge_into
+from native.Bool use ltb, ltb-eq-false_iff, ltb-eq-true_iff
+from native.Decide use dec_lt
+from native.List use
+    drop, drop-eq-get_or-cons, drop_of_length-le, get_elem?, get_or, get_or-set-ne, get_or-set_same,
+    get_or-take, length, length-append, length-set, length-take_of_le, set, take, take-append_of_le,
+    take-set_of_le, take-suc, take_of_length-le
+from native.Nat use le_of_lt, le_refl, le_trans, lt-suc_self, min-eq_left, min-eq_right
+from std.Bool use cond
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
+
+-- ---- Reading and writing a list
+
+pub read : (l : List ℕ) (n v : ℕ) → get_elem? l n ≡ some v → get_or l n 0 ≡ v
+read [] _ _ found = absurd cc
+read (_ ∷ _) zero _ found = cc
+read (_ ∷ rest) (suc n) v found = read rest n v found
+
+-- What is left of a list from a place that it has, and from one that it doesn't.
+rest_at : (l : List ℕ) (i : ℕ) → i < length l → drop i l ≡ get_or l i 0 ∷ drop (suc i) l
+rest_at l i inside = drop-eq-get_or-cons l i 0 inside
+
+-- `set out k x`, before `k` and at it.
+kept : (out : List ℕ) (k x p : ℕ) → p < k → get_or (set out k x) p 0 ≡ get_or out p 0
+kept out k x p below = get_or-set-ne out k p x 0 (λ same. omega only (same, below))
+
+here : (out : List ℕ) (k x p : ℕ) → p ≡ k → k < length out → get_or (set out k x) p 0 ≡ x
+here out k x p same room = ap (λ n. get_or (set out k x) n 0) same ∙ get_or-set_same out k x 0 room
+
+written_at : (out : List ℕ) (k x : ℕ) → k < length out → take (suc k) (set out k x) ≡ take k out ++ [ x ]
+written_at out k x room =
+    take-suc (set out k x) k 0 (omega only (room, length-set out k x))
+    ∙ ap (λ front. front ++ [ get_or (set out k x) k 0 ]) (take-set_of_le k out k x (le_refl k))
+    ∙ ap (λ last. take k out ++ [ last ]) (get_or-set_same out k x 0 room)
+
+-- The front of `out` that a loop has written, when the whole list is that front and then the rest.
+front : {out rest whole : List ℕ} {k : ℕ} → take k out ++ rest ≡ whole → k ≤ length out → take k out ≡ take k whole
+front {out} {rest} {whole} {k} split room =
+    let short : length (take k out) ≡ k = length-take_of_le k out room in
+    sym (ap (take k) (sym split)
+      ∙ take-append_of_le k (take k out) rest (omega only short)
+      ∙ take_of_length-le (take k out) (omega only short))
+
+-- The front of `out` is sorted, when each of its items is at most each later one.
+sorted_front : (out : List ℕ) (k : ℕ) → k ≤ length out
+    → ((p q : ℕ) → p ≤ q → q < k → get_or out p 0 ≤ get_or out q 0)
+    → Sorted (take k out)
+sorted_front out k room each = λ p q pq long.
+    let short : q < k = omega only (long, length-take_of_le k out room) in
+    omega only (get_or-take k out p 0 (omega only (pq, short)), get_or-take k out q 0 short, each p q pq short)
+
+-- ---- Merging
+
+-- The first item of `x ∷ rest` comes first, when it is at most the first of `ys`.
+take_left : (x : ℕ) (rest ys : List ℕ) → x ≤ get_or ys 0 x → Merged (x ∷ rest) ys ≡ x ∷ Merged rest ys
+take_left x rest [] _ = refl
+take_left x rest (y ∷ ys) le =
+    ap (λ c. cond c (y ∷ merge_into x (Merged rest) ys) (x ∷ Merged rest (y ∷ ys))) ((ltb-eq-false_iff y x).1 le)
+
+-- The first item of `y ∷ rest` comes first, when it is below the first of `xs`.
+take_right : (y : ℕ) (xs rest : List ℕ) → y < get_or xs 0 (suc y) → Merged xs (y ∷ rest) ≡ y ∷ Merged xs rest
+take_right y [] rest _ = refl
+take_right y (x ∷ xs) rest lt =
+    ap (λ c. cond c (y ∷ merge_into x (Merged xs) rest) (x ∷ Merged xs (y ∷ rest))) ((ltb-eq-true_iff y x).1 lt)
+
+merged_a : (a b : List ℕ) (i j x : ℕ)
+    → i < length a
+    → get_or a i 0 ≡ x
+    → (j < length b → x ≤ get_or b j 0)
+    → Merged (drop i a) (drop j b) ≡ x ∷ Merged (drop (suc i) a) (drop j b)
+merged_a a b i j x inside gx first =
+    rw (rest_at a i inside, gx) (take_left x (drop (suc i) a) (drop j b) (elim (dec_lt j (length b)) [
+      | yes more ↦ rw (rest_at b j more) (first more)
+      | no less ↦ rw (drop_of_length-le b {i = j} (omega only less)) (le_refl x)
+    ]))
+
+merged_b : (a b : List ℕ) (i j y : ℕ)
+    → j < length b
+    → get_or b j 0 ≡ y
+    → (i < length a → y < get_or a i 0)
+    → Merged (drop i a) (drop j b) ≡ y ∷ Merged (drop i a) (drop (suc j) b)
+merged_b a b i j y inside gy first =
+    rw (rest_at b j inside, gy) (take_right y (drop i a) (drop (suc j) b) (elim (dec_lt i (length a)) [
+      | yes more ↦ rw (rest_at a i more) (first more)
+      | no less ↦ rw (drop_of_length-le a {i = i} (omega only less)) (lt-suc_self y)
+    ]))
+
+-- `merge`'s loop: `out` starts with the first `k` items of the merged list, and the rest of that list is
+-- what is left of `a` and `b`, merged. Each item written is at most each one left.
+pub record Merging (a b out : List ℕ) (i j k : ℕ) : Type 0 where
+  pub count : k ≡ i + j
+  pub in_a : i ≤ length a
+  pub in_b : j ≤ length b
+  pub in_out : k ≤ length out
+  pub rest : take k out ++ Merged (drop i a) (drop j b) ≡ Merged a b
+  pub sorted : (p q : ℕ) → p ≤ q → q < k → get_or out p 0 ≤ get_or out q 0
+  pub below_a : (p q : ℕ) → p < k → i ≤ q → q < length a → get_or out p 0 ≤ get_or a q 0
+  pub below_b : (p q : ℕ) → p < k → j ≤ q → q < length b → get_or out p 0 ≤ get_or b q 0
+  pub from_inputs : FromEither out k a b
+
+pub merging_at : {a b out out' : List ℕ} {i j k i' j' k' : ℕ}
+    → out' ≡ out → i' ≡ i → j' ≡ j → k' ≡ k
+    → Merging a b out i j k → Merging a b out' i' j' k'
+merging_at {a} {b} {out} {out'} {i} {j} {k} {i'} {j'} {k'} eo ei ej ek m =
+    subst⁻¹ (λ o. Merging a b o i' j' k') eo
+      (subst⁻¹ (λ n. Merging a b out i' j' n) ek
+        (subst⁻¹ (λ n. Merging a b out i' n k) ej
+          (subst⁻¹ (λ n. Merging a b out n j k) ei m)))
+
+pub merge_start : (a b out : List ℕ) → Merging a b out 0 0 0
+merge_start a b out = record {
+    count = omega;
+    in_a = omega;
+    in_b = omega;
+    in_out = omega;
+    rest = refl;
+    sorted = λ _ _ _ qk. absurd (omega only qk);
+    below_a = λ _ _ pk _ _. absurd (omega only pk);
+    below_b = λ _ _ pk _ _. absurd (omega only pk);
+    from_inputs = λ _ pk. absurd (omega only pk);
+  }
+
+-- Writes the next item of `a`.
+pub merge_a : {a b out : List ℕ} {i j k x : ℕ}
+    → Sorted a
+    → Sorted b
+    → Merging a b out i j k
+    → k < length out
+    → i < length a
+    → get_or a i 0 ≡ x
+    → (j < length b → x ≤ get_or b j 0)
+    → Merging a b (set out k x) (suc i) j (suc k)
+merge_a {a} {b} {out} {i} {j} {k} {x} sorted_a sorted_b now room inside gx first = record {
+    count = omega only now.count;
+    in_a = omega only inside;
+    in_b = now.in_b;
+    in_out = omega only (room, length-set out k x);
+    rest =
+        ap (λ start. start ++ Merged (drop (suc i) a) (drop j b)) (written_at out k x room)
+        ∙ append_assoc (take k out) [ x ] (Merged (drop (suc i) a) (drop j b))
+        ∙ ap (λ back. take k out ++ back) (sym (merged_a a b i j x inside gx first))
+        ∙ now.rest;
+    sorted = λ p q pq qk. elim (dec_lt q k) [
+      | yes old ↦
+          omega only (kept out k x p (omega only (pq, old)), kept out k x q old, now.sorted p q pq old)
+      | no new ↦
+          let at_q = here out k x q (omega only (qk, new)) room in
+          elim (dec_lt p k) [
+            | yes before ↦
+                omega only (at_q, kept out k x p before, now.below_a p i before (le_refl i) inside, gx)
+            | no after ↦ omega only (at_q, here out k x p (omega only (pq, qk, after)) room)
+          ]
+    ];
+    below_a = λ p q pk lo hi. elim (dec_lt p k) [
+      | yes before ↦ omega only (kept out k x p before, now.below_a p q before (omega only lo) hi)
+      | no after ↦
+          omega only (here out k x p (omega only (pk, after)) room, gx, sorted_a i q (omega only lo) hi)
+    ];
+    below_b = λ p q pk lo hi. elim (dec_lt p k) [
+      | yes before ↦ omega only (kept out k x p before, now.below_b p q before lo hi)
+      | no after ↦
+          omega only (here out k x p (omega only (pk, after)) room, first (omega only (lo, hi)),
+            sorted_b j q lo hi)
+    ];
+    from_inputs = λ p pk. elim (dec_lt p k) [
+      | yes before ↦ rw (kept out k x p before) (now.from_inputs p before)
+      | no after ↦ rw (here out k x p (omega only (pk, after)) room) (inl (i, inside, gx))
+    ];
+  }
+
+-- Writes the next item of `b`.
+pub merge_b : {a b out : List ℕ} {i j k y : ℕ}
+    → Sorted a
+    → Sorted b
+    → Merging a b out i j k
+    → k < length out
+    → j < length b
+    → get_or b j 0 ≡ y
+    → (i < length a → y < get_or a i 0)
+    → Merging a b (set out k y) i (suc j) (suc k)
+merge_b {a} {b} {out} {i} {j} {k} {y} sorted_a sorted_b now room inside gy first = record {
+    count = omega only now.count;
+    in_a = now.in_a;
+    in_b = omega only inside;
+    in_out = omega only (room, length-set out k y);
+    rest =
+        ap (λ start. start ++ Merged (drop i a) (drop (suc j) b)) (written_at out k y room)
+        ∙ append_assoc (take k out) [ y ] (Merged (drop i a) (drop (suc j) b))
+        ∙ ap (λ back. take k out ++ back) (sym (merged_b a b i j y inside gy first))
+        ∙ now.rest;
+    sorted = λ p q pq qk. elim (dec_lt q k) [
+      | yes old ↦
+          omega only (kept out k y p (omega only (pq, old)), kept out k y q old, now.sorted p q pq old)
+      | no new ↦
+          let at_q = here out k y q (omega only (qk, new)) room in
+          elim (dec_lt p k) [
+            | yes before ↦
+                omega only (at_q, kept out k y p before, now.below_b p j before (le_refl j) inside, gy)
+            | no after ↦ omega only (at_q, here out k y p (omega only (pq, qk, after)) room)
+          ]
+    ];
+    below_a = λ p q pk lo hi. elim (dec_lt p k) [
+      | yes before ↦ omega only (kept out k y p before, now.below_a p q before lo hi)
+      | no after ↦
+          omega only (here out k y p (omega only (pk, after)) room, first (omega only (lo, hi)),
+            sorted_a i q lo hi)
+    ];
+    below_b = λ p q pk lo hi. elim (dec_lt p k) [
+      | yes before ↦ omega only (kept out k y p before, now.below_b p q before (omega only lo) hi)
+      | no after ↦
+          omega only (here out k y p (omega only (pk, after)) room, gy, sorted_b j q (omega only lo) hi)
+    ];
+    from_inputs = λ p pk. elim (dec_lt p k) [
+      | yes before ↦ rw (kept out k y p before) (now.from_inputs p before)
+      | no after ↦ rw (here out k y p (omega only (pk, after)) room) (inr (j, inside, gy))
+    ];
+  }
+
+-- Once `out` is full, or `a` and `b` are both used up.
+pub merge_done : {a b out : List ℕ} {i j k : ℕ}
+    → Merging a b out i j k
+    → (length out ≤ k) ⊎ (length a ≤ i) × (length b ≤ j)
+    → (k ≡ min (length a + length b) (length out))
+      × (take k out ≡ take k (Merged a b))
+      × Sorted (take k out)
+      × FromEither out k a b
+merge_done {a} {b} {out} {i} {j} {k} now ended =
+    ( elim ended [
+        | inl full ↦
+            let is_full : k ≡ length out = omega only (full, now.in_out) in
+            let fits : length out ≤ length a + length b =
+              omega only (full, now.count, now.in_a, now.in_b, now.in_out) in
+            is_full ∙ sym (min-eq_right fits)
+        | inr used ↦
+            let is_all : k ≡ length a + length b = omega only (used.0, used.1, now.count, now.in_a, now.in_b) in
+            let fits : length a + length b ≤ length out = omega only (is_all, now.in_out) in
+            is_all ∙ sym (min-eq_left fits)
+      ]
+    , front now.rest now.in_out
+    , sorted_front out k now.in_out now.sorted
+    , now.from_inputs )
+
+-- ---- Intersecting
+
+common_left : (x y : ℕ) (xs ys : List ℕ) → x < y → Common (x ∷ xs) (y ∷ ys) ≡ Common xs (y ∷ ys)
+common_left x y xs ys lt =
+    ap (λ c. cond c (Common xs (y ∷ ys)) (cond (ltb y x) (common_into x (Common xs) ys) (x ∷ Common xs ys)))
+      ((ltb-eq-true_iff x y).1 lt)
+
+common_right : (x y : ℕ) (xs ys : List ℕ) → y < x → Common (x ∷ xs) (y ∷ ys) ≡ Common (x ∷ xs) ys
+common_right x y xs ys lt =
+    ap (λ c. cond c (Common xs (y ∷ ys)) (cond (ltb y x) (common_into x (Common xs) ys) (x ∷ Common xs ys)))
+      ((ltb-eq-false_iff x y).1 (le_of_lt lt))
+    ∙ ap (λ c. cond c (common_into x (Common xs) ys) (x ∷ Common xs ys)) ((ltb-eq-true_iff y x).1 lt)
+
+common_both : (x y : ℕ) (xs ys : List ℕ) → x ≡ y → Common (x ∷ xs) (y ∷ ys) ≡ x ∷ Common xs ys
+common_both x y xs ys same =
+    ap (λ c. cond c (Common xs (y ∷ ys)) (cond (ltb y x) (common_into x (Common xs) ys) (x ∷ Common xs ys)))
+      ((ltb-eq-false_iff x y).1 (omega only same))
+    ∙ ap (λ c. cond c (common_into x (Common xs) ys) (x ∷ Common xs ys)) ((ltb-eq-false_iff y x).1 (omega only same))
+
+common_nil : (xs : List ℕ) → Common xs [] ≡ []
+common_nil [] = refl
+common_nil (_ ∷ _) = refl
+
+common_skip_a : (a b : List ℕ) (i j : ℕ) → i < length a → j < length b → get_or a i 0 < get_or b j 0
+    → Common (drop i a) (drop j b) ≡ Common (drop (suc i) a) (drop j b)
+common_skip_a a b i j ina inb lt = rw (rest_at a i ina, rest_at b j inb) (common_left _ _ _ _ lt)
+
+common_skip_b : (a b : List ℕ) (i j : ℕ) → i < length a → j < length b → get_or b j 0 < get_or a i 0
+    → Common (drop i a) (drop j b) ≡ Common (drop i a) (drop (suc j) b)
+common_skip_b a b i j ina inb lt = rw (rest_at a i ina, rest_at b j inb) (common_right _ _ _ _ lt)
+
+common_keep : (a b : List ℕ) (i j x : ℕ) → i < length a → j < length b → get_or a i 0 ≡ x → get_or b j 0 ≡ x
+    → Common (drop i a) (drop j b) ≡ x ∷ Common (drop (suc i) a) (drop (suc j) b)
+common_keep a b i j x ina inb ax bx =
+    rw (rest_at a i ina, rest_at b j inb, ax, bx) (common_both x x (drop (suc i) a) (drop (suc j) b) refl)
+
+-- `intersect`'s loop: `out` starts with the first `k` items of the common list, and the rest of that
+-- list is what `a` and `b` have left in common. Each item written is at most each one left in `a`.
+pub record Meeting (a b out : List ℕ) (i j k : ℕ) : Type 0 where
+  pub in_a : i ≤ length a
+  pub in_b : j ≤ length b
+  pub in_out : k ≤ length out
+  pub rest : take k out ++ Common (drop i a) (drop j b) ≡ Common a b
+  pub sorted : (p q : ℕ) → p ≤ q → q < k → get_or out p 0 ≤ get_or out q 0
+  pub below_a : (p q : ℕ) → p < k → i ≤ q → q < length a → get_or out p 0 ≤ get_or a q 0
+  pub from_inputs : FromBoth out k a b
+
+pub meeting_at : {a b out out' : List ℕ} {i j k i' j' k' : ℕ}
+    → out' ≡ out → i' ≡ i → j' ≡ j → k' ≡ k
+    → Meeting a b out i j k → Meeting a b out' i' j' k'
+meeting_at {a} {b} {out} {out'} {i} {j} {k} {i'} {j'} {k'} eo ei ej ek m =
+    subst⁻¹ (λ o. Meeting a b o i' j' k') eo
+      (subst⁻¹ (λ n. Meeting a b out i' j' n) ek
+        (subst⁻¹ (λ n. Meeting a b out i' n k) ej
+          (subst⁻¹ (λ n. Meeting a b out n j k) ei m)))
+
+pub meet_start : (a b out : List ℕ) → Meeting a b out 0 0 0
+meet_start a b out = record {
+    in_a = omega;
+    in_b = omega;
+    in_out = omega;
+    rest = refl;
+    sorted = λ _ _ _ qk. absurd (omega only qk);
+    below_a = λ _ _ pk _ _. absurd (omega only pk);
+    from_inputs = λ _ pk. absurd (omega only pk);
+  }
+
+-- Skips the next item of `a`, which is below that of `b`.
+pub meet_skip_a : {a b out : List ℕ} {i j k : ℕ}
+    → Meeting a b out i j k
+    → i < length a
+    → j < length b
+    → get_or a i 0 < get_or b j 0
+    → Meeting a b out (suc i) j k
+meet_skip_a {a} {b} {out} {i} {j} {k} now ina inb lt = record {
+    in_a = omega only ina;
+    in_b = now.in_b;
+    in_out = now.in_out;
+    rest = ap (λ back. take k out ++ back) (sym (common_skip_a a b i j ina inb lt)) ∙ now.rest;
+    sorted = now.sorted;
+    below_a = λ p q pk lo hi. now.below_a p q pk (omega only lo) hi;
+    from_inputs = now.from_inputs;
+  }
+
+-- Skips the next item of `b`, which is below that of `a`.
+pub meet_skip_b : {a b out : List ℕ} {i j k : ℕ}
+    → Meeting a b out i j k
+    → i < length a
+    → j < length b
+    → get_or b j 0 < get_or a i 0
+    → Meeting a b out i (suc j) k
+meet_skip_b {a} {b} {out} {i} {j} {k} now ina inb lt = record {
+    in_a = now.in_a;
+    in_b = omega only inb;
+    in_out = now.in_out;
+    rest = ap (λ back. take k out ++ back) (sym (common_skip_b a b i j ina inb lt)) ∙ now.rest;
+    sorted = now.sorted;
+    below_a = now.below_a;
+    from_inputs = now.from_inputs;
+  }
+
+-- Writes the next items of `a` and `b`, which are the same.
+pub meet_keep : {a b out : List ℕ} {i j k x : ℕ}
+    → Sorted a
+    → Meeting a b out i j k
+    → k < length out
+    → i < length a
+    → j < length b
+    → get_or a i 0 ≡ x
+    → get_or b j 0 ≡ x
+    → Meeting a b (set out k x) (suc i) (suc j) (suc k)
+meet_keep {a} {b} {out} {i} {j} {k} {x} sorted_a now room ina inb ax bx = record {
+    in_a = omega only ina;
+    in_b = omega only inb;
+    in_out = omega only (room, length-set out k x);
+    rest =
+        ap (λ start. start ++ Common (drop (suc i) a) (drop (suc j) b)) (written_at out k x room)
+        ∙ append_assoc (take k out) [ x ] (Common (drop (suc i) a) (drop (suc j) b))
+        ∙ ap (λ back. take k out ++ back) (sym (common_keep a b i j x ina inb ax bx))
+        ∙ now.rest;
+    sorted = λ p q pq qk. elim (dec_lt q k) [
+      | yes old ↦
+          omega only (kept out k x p (omega only (pq, old)), kept out k x q old, now.sorted p q pq old)
+      | no new ↦
+          let at_q = here out k x q (omega only (qk, new)) room in
+          elim (dec_lt p k) [
+            | yes before ↦
+                omega only (at_q, kept out k x p before, now.below_a p i before (le_refl i) ina, ax)
+            | no after ↦ omega only (at_q, here out k x p (omega only (pq, qk, after)) room)
+          ]
+    ];
+    below_a = λ p q pk lo hi. elim (dec_lt p k) [
+      | yes before ↦ omega only (kept out k x p before, now.below_a p q before (omega only lo) hi)
+      | no after ↦
+          omega only (here out k x p (omega only (pk, after)) room, ax, sorted_a i q (omega only lo) hi)
+    ];
+    from_inputs = λ p pk. elim (dec_lt p k) [
+      | yes before ↦ rw (kept out k x p before) (now.from_inputs p before)
+      | no after ↦ rw (here out k x p (omega only (pk, after)) room) ((i, ina, ax), (j, inb, bx))
+    ];
+  }
+
+-- Once `a` or `b` is used up, or `out` is full.
+pub meet_done : {a b out : List ℕ} {i j k : ℕ}
+    → Meeting a b out i j k
+    → (length a ≤ i) ⊎ (length b ≤ j) ⊎ (length out ≤ k)
+    → (k ≡ min (length (Common a b)) (length out))
+      × (take k out ≡ take k (Common a b))
+      × Sorted (take k out)
+      × FromBoth out k a b
+meet_done {a} {b} {out} {i} {j} {k} now ended =
+    let left = Common (drop i a) (drop j b) in
+    let total : length (Common a b) ≡ k + length left =
+      ap length (sym now.rest)
+      ∙ length-append (take k out) left
+      ∙ ap (λ n. n + length left) (length-take_of_le k out now.in_out) in
+    let all_of : left ≡ [] → k ≡ min (length (Common a b)) (length out) = λ none_left.
+      let empty : length left ≡ 0 = ap length none_left in
+      let whole : length (Common a b) ≡ k = omega only (total, empty) in
+      let fits : length (Common a b) ≤ length out = omega only (whole, now.in_out) in
+      sym whole ∙ sym (min-eq_left fits) in
+    ( elim ended [
+        | inl used_a ↦ all_of (ap (λ l. Common l (drop j b)) (drop_of_length-le a {i = i} used_a))
+        | inr (inl used_b) ↦
+            all_of (ap (λ l. Common (drop i a) l) (drop_of_length-le b {i = j} used_b) ∙ common_nil (drop i a))
+        | inr (inr full) ↦
+            let is_full : k ≡ length out = omega only (full, now.in_out) in
+            let fits : length out ≤ length (Common a b) = omega only (is_full, total) in
+            is_full ∙ sym (min-eq_right fits)
+      ]
+    , front now.rest now.in_out
+    , sorted_front out k now.in_out now.sorted
+    , now.from_inputs )
+
+-- ---- Checking an order
+
+-- `is_sorted`'s loop: the items before `i` are in order.
+pub record Checked (xs : List ℕ) (i : ℕ) : Type 0 where
+  pub started : 1 ≤ i
+  pub sorted : (p q : ℕ) → p ≤ q → q < i → q < length xs → get_or xs p 0 ≤ get_or xs q 0
+
+pub check_start : (xs : List ℕ) → Checked xs 1
+check_start xs = record {
+    started = omega;
+    sorted = λ p q pq qi _.
+      let same : p ≡ q = omega only (pq, qi) in
+      rw same (le_refl (get_or xs q 0));
+  }
+
+pub check_step : {xs : List ℕ} {i i' : ℕ}
+    → Checked xs i
+    → i < length xs
+    → get_or xs (i - 1) 0 ≤ get_or xs i 0
+    → i' ≡ i + 1
+    → Checked xs i'
+check_step {xs} {i} {i'} now inside step next = record {
+    started = omega only (now.started, next);
+    sorted = λ p q pq qi long. elim (dec_lt q i) [
+      | yes old ↦ now.sorted p q pq old long
+      | no new ↦
+          let qk : q ≡ i = omega only (qi, new, next) in
+          rw qk (elim (dec_lt p i) [
+            | yes before ↦
+                le_trans
+                  (now.sorted p (i - 1) (omega only (before, now.started)) (omega only now.started)
+                    (omega only (inside, now.started)))
+                  step
+            | no after ↦
+                let pk : p ≡ i = omega only (pq, qk, after) in
+                rw pk (le_refl (get_or xs i 0))
+          ])
+    ];
+  }
+
+pub check_done : {xs : List ℕ} {i : ℕ} → Checked xs i → length xs ≤ i → Sorted xs
+check_done now past = λ p q pq long. now.sorted p q pq (omega only (long, past)) long
+
+pub check_fails : {xs : List ℕ} {i : ℕ}
+    → 1 ≤ i → i < length xs → get_or xs i 0 < get_or xs (i - 1) 0 → Sorted xs → ⊥
+check_fails {xs} {i} started inside down sorted =
+    omega only (down, sorted (i - 1) i (omega only started) inside)

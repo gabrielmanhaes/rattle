@@ -1,0 +1,117 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Runs
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_copies
+use Rattle.rle.crate.needs {𝓁} as needs
+from Rattle.rle.specs use Encode, Expand
+from Rattle.rle.crate.proofs.Runs use
+    even_of_pairs, expand_count, expand_encode, last_pair, pair_step, pairs_of_even, room, run_step,
+    skipped_run, valid_encode, wrote_all, wrote_run
+from Prim.Native.Nat use ◌+◌, ◌<◌, ◌≤◌
+from native.List use length, lengths, replicate, take
+from std.Logic use inl, inr
+from std.Path use ap, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- encode
+
+pub encode-bytes-preserved : needs.encode-bytes-preserved-goal
+encode-bytes-preserved known =
+    let inv = known.bytes.invariant in
+    elim known.after-if-next-byte.branch [
+      inl way ↦ (omega, omega, omega, omega, omega, omega,
+        rw (way.out-is, way.pos-is, way.byte-is, way.count-is, way.count.is, known.at.is)
+          (run_step known.args.input.now known.bytes.out known.bytes.pos known.bytes.at known.bytes.byte
+            known.bytes.count inv.6 (rw way.if-next-byte.is at known.element-input-2.is)
+            way.if-count-lt255.is))
+    | inr way ↦
+        let fits : known.bytes.pos + 2 ≤ length known.bytes.out = omega in
+        (omega, omega, omega, omega, omega, omega,
+        rw (way.out-is, way.pos-is, way.byte-is, way.count-is, way.pos.is, known.at.is)
+          (pair_step known.args.input.now known.bytes.out known.bytes.pos known.bytes.at known.bytes.byte
+            known.bytes.count known.element-input-2.value inv.6 known.element-input-2.is fits
+            (elim way.not-then-next-byte.branch [
+              inl ends ↦ inl ends.if-next-byte.is
+            | inr ends ↦ inr ends.if-count-lt255.is
+            ])))
+    ]
+
+-- The last pair finishes the encoding.
+encoded : (known : needs.encode-at-returns-clause-canonical)
+    → take (known.bytes.pos + 2) known.args.out.new ≡ Encode known.args.input.now
+encoded known =
+    let inv = known.bytes.invariant in
+    rw known.end-out (last_pair known.args.input.now known.bytes.out known.bytes.pos known.bytes.at known.bytes.byte
+      known.bytes.count inv.6 omega omega)
+
+pub encode-returns-clause-decodes : needs.encode-returns-clause-decodes-goal
+encode-returns-clause-decodes known n is =
+    grind_qf (encoded known, expand_encode known.args.input.now)
+
+pub encode-returns-clause-canonical : needs.encode-returns-clause-canonical-goal
+encode-returns-clause-canonical known n is = grind_qf (encoded known)
+
+pub encode-returns-clause-valid : needs.encode-returns-clause-valid-goal
+encode-returns-clause-valid known n is = grind_qf (encoded known, valid_encode known.args.input.now)
+
+-- ---- decode
+
+pub decode-returns-then-len-ne0-clause-fits : needs.decode-returns-then-len-ne0-clause-fits-goal
+decode-returns-then-len-ne0-clause-fits known pairs _ _ = omega (even_of_pairs known.args.input.now pairs)
+
+pub decode-returns-then-count-left-clause-fits : needs.decode-returns-then-count-left-clause-fits-goal
+decode-returns-then-count-left-clause-fits known _ fits _ =
+    let inv = known.check.invariant in
+    let inside : known.check.at + 1 < length known.args.input.now = omega in
+    omega (expand_count _ _ _ known.element-input.is inside)
+
+pub decode-check-preserved : needs.decode-check-preserved-goal
+decode-check-preserved known =
+    let inv = known.check.invariant in
+    let inside : known.check.at + 1 < length known.args.input.now = omega in
+    let step = expand_count _ _ _ known.element-input.is inside in
+    rw known.at.is (omega, omega, omega)
+
+pub decode-index-requires : needs.decode-index-requires-goal
+decode-index-requires known =
+    let inv = known.write.invariant in
+    let inside : known.write.from + 1 < length known.args.input.now = omega in
+    let fits = room _ _ _ _ _ inv.5 inv.4 inv.3 known.element-input.is inside in
+    (omega, omega)
+
+pub decode-write-preserved : needs.decode-write-preserved-goal
+decode-write-preserved known =
+    let inv = known.write.invariant in
+    let inside : known.write.from + 1 < length known.args.input.now = omega in
+    let fits = room _ _ _ _ _ inv.5 inv.4 inv.3 known.element-input.is inside in
+    elim known.if-count-ne0.branch [
+      inl way ↦
+        let part = way.index.result in
+        let size : length part.old ≡ known.element-input.value =
+          rw way.index.ensures.value.0 (omega lengths) in
+        let filled : part.new ≡ replicate known.element-input.value way.element-input-2.value =
+          equal_copies _ _ way.fill.ensures.value ∙ ap (λ k. replicate k way.element-input-2.value) size in
+        rw known.from.is (omega, omega, omega, omega, omega,
+          rw (way.out-is, way.pos-is, way.index.ensures.value.1)
+            (wrote_run _ _ _ _ _ _ _ _ inv.5 known.element-input.is way.element-input-2.is omega omega filled))
+    | inr way ↦
+        let zero : known.element-input.value ≡ 0 = omega in
+        rw known.from.is (omega, omega, omega, omega, omega,
+          rw (way.out-is, way.pos-is) (skipped_run _ _ _ _ inv.5 (rw zero at known.element-input.is) inside))
+    ]
+
+-- All the runs are written.
+decoded : (known : needs.decode-at-returns-clause-decodes)
+    → take known.write.pos known.args.out.new ≡ Expand known.args.input.now
+decoded known =
+    let inv = known.write.invariant in
+    rw known.end-out (wrote_all _ _ _ _ inv.5 omega)
+
+pub decode-returns-clause-decodes : needs.decode-returns-clause-decodes-goal
+decode-returns-clause-decodes known n is = grind_qf (decoded known)
+
+pub decode-returns-clause-rejects : needs.decode-returns-clause-rejects-goal
+decode-returns-clause-rejects known odd =
+    grind_qf (pairs_of_even known.args.input.now omega)

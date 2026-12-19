@@ -1,0 +1,113 @@
+-- What the encoding's definitions do, and the list facts that the loops need.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.rle.specs use Encode, EncodeRun, Expand, IsValid
+from native.List use
+    drop, elements, ext_get_or, get_elem?, get_elem?-eq-get_or, get_or, length, length-append,
+    length-replicate, lengths, replicate, replicate-append-replicate, set, take
+from std.Bool use true
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- Lists
+
+-- The element at `i` starts what is left from `i`.
+pub split_at : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → drop i l ≡ x ∷ drop (i + 1) l
+split_at [] i x h = absurd (grind_qf only h)
+split_at (y ∷ ys) zero x h = grind_qf only h
+split_at (y ∷ ys) (suc i) x h =
+    let e : suc (i + 1) ≡ suc i + 1 = omega in
+    split_at ys i x h ∙ ap (λ k. x ∷ drop k (y ∷ ys)) e
+
+-- A whole pair starts at `i`.
+pub pair_split : (l : List ℕ) (i c b : ℕ) → get_elem? l i ≡ some c → get_elem? l (i + 1) ≡ some b
+    → drop i l ≡ c ∷ b ∷ drop (i + 2) l
+pair_split l i c b first second =
+    let e : i + 1 + 1 ≡ i + 2 = omega in
+    split_at l i c first
+    ∙ ap (λ r. c ∷ r) (split_at l (i + 1) b second)
+    ∙ ap (λ k. c ∷ b ∷ drop k l) e
+
+-- The same, where only the count has been read.
+pub pair_at : (l : List ℕ) (i c : ℕ) → i + 1 < length l → get_elem? l i ≡ some c
+    → drop i l ≡ c ∷ get_or l (i + 1) 0 ∷ drop (i + 2) l
+pair_at l i c inside h = pair_split l i c (get_or l (i + 1) 0) h (get_elem?-eq-get_or l 0 inside)
+
+-- What a pair stands for is `c` bytes long.
+pub expand_pair_length : (l : List ℕ) (i c b : ℕ) → drop i l ≡ c ∷ b ∷ drop (i + 2) l
+    → length (Expand (drop i l)) ≡ c + length (Expand (drop (i + 2) l))
+expand_pair_length l i c b split =
+    ap (λ r. length (Expand r)) split
+    ∙ length-append (replicate c b) (Expand (drop (i + 2) l))
+    ∙ ap (λ k. k + length (Expand (drop (i + 2) l))) (length-replicate c b)
+
+-- Two bytes written at `w`.
+pub two_written : (l : List ℕ) (w a b : ℕ) → w + 2 ≤ length l
+    → take (w + 2) (set (set l w a) (w + 1) b) ≡ take w l ++ (a ∷ b ∷ [])
+two_written l w a b fits = ext_get_or 0 _ _ (omega lengths) λ i p. grind (lengths, elements)
+
+-- A run of `e - w` copies of `b` written over `w` to `e`.
+pub filled : (l part : List ℕ) (w e b : ℕ) → w ≤ e → e ≤ length l → part ≡ replicate (e - w) b
+    → take e ((take w (take e l) ++ part) ++ drop e l) ≡ take w l ++ replicate (e - w) b
+filled l part w e b le fits is =
+    rw is (ext_get_or 0 _ _ (omega lengths) λ i p. grind (lengths, elements))
+
+-- ---- Expanding what `Encode` writes
+
+replicate_snoc : (n b : ℕ) (rest : List ℕ) → replicate (n + 1) b ++ rest ≡ replicate n b ++ (b ∷ rest)
+unfolding replicate
+replicate_snoc n b rest =
+    ap (λ l. l ++ rest) (sym (replicate-append-replicate n 1 b)) ∙ append_assoc (replicate n b) (replicate 1 b) rest
+
+pub expand_run : (byte count : ℕ) (rest : List ℕ)
+    → Expand (EncodeRun byte count rest) ≡ replicate count byte ++ rest
+unfolding replicate
+expand_run byte count [] = refl
+expand_run byte count (next ∷ rest) =
+    let more = expand_run byte (count + 1) rest in
+    let other = expand_run next 1 rest in
+    let snoc = replicate_snoc count byte rest in
+    grind_qf
+
+pub expand_encode : (l : List ℕ) → Expand (Encode l) ≡ l
+unfolding replicate
+expand_encode [] = refl
+expand_encode (first ∷ rest) = expand_run first 1 rest
+
+-- ---- What `Encode` writes is well formed
+
+pub valid_run : (byte count : ℕ) (rest : List ℕ) → 0 < count → IsValid (EncodeRun byte count rest) ≡ true
+valid_run byte count [] pos = grind_qf
+valid_run byte count (next ∷ rest) pos =
+    let more = valid_run byte (count + 1) rest omega in
+    let other = valid_run next 1 rest omega in
+    grind_qf
+
+pub valid_encode : (l : List ℕ) → IsValid (Encode l) ≡ true
+valid_encode [] = refl
+valid_encode (first ∷ rest) = valid_run first 1 rest omega
+
+pub valid_even : (l : List ℕ) → IsValid l ≡ true → length l % 2 ≡ 0
+valid_even [] h = refl
+valid_even (x ∷ []) h = absurd (grind_qf only h)
+valid_even (c ∷ b ∷ r) h =
+    let rest : IsValid r ≡ true = grind_qf only h in
+    let ih = valid_even r rest in
+    omega
+
+-- ---- Where a run ends
+
+pub extended : (byte count x : ℕ) (rest : List ℕ) → x ≡ byte → count < 255
+    → EncodeRun byte count (x ∷ rest) ≡ EncodeRun byte (count + 1) rest
+extended byte count x rest same below = grind_qf
+
+pub closed_full : (byte count : ℕ) (rest : List ℕ) → 255 ≤ count
+    → EncodeRun byte count rest ≡ count ∷ byte ∷ Encode rest
+closed_full byte count [] full = refl
+closed_full byte count (x ∷ rest) full = grind_qf
+
+pub closed_other : (byte count x : ℕ) (rest : List ℕ) → x ≢ byte
+    → EncodeRun byte count (x ∷ rest) ≡ count ∷ byte ∷ Encode (x ∷ rest)
+closed_other byte count x rest other = grind_qf

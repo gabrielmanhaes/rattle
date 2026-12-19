@@ -1,0 +1,269 @@
+use super::*;
+use std::vec::Vec;
+
+/// Whether `x` is among the items.
+#[partial]
+fn has(items: &[u32], x: u32) -> bool {
+    let mut i = 0;
+    while i < items.len() {
+        if items[i] == x {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+#[test]
+#[partial]
+fn dedup_of_nothing() {
+    let mut items: [u32; 0] = [];
+    assert!(dedup(&mut items) == 0);
+}
+
+#[test]
+#[partial]
+fn dedup_keeps_each_value_once() {
+    let mut items = [3u32, 1, 3, 2, 1, 1];
+    let n = dedup(&mut items);
+    assert!(n == 3);
+    let front = items.split_at(n).0;
+    assert!(has(front, 1) && has(front, 2) && has(front, 3));
+}
+
+#[test]
+#[partial]
+fn dedup_drops_placeholders() {
+    let mut items = [0u32, 4, 0, 2, 4, 0];
+    let n = dedup(&mut items);
+    assert!(n == 2);
+    let front = items.split_at(n).0;
+    assert!(has(front, 4) && has(front, 2) && !has(front, 0));
+}
+
+#[test]
+#[partial]
+fn dedup_of_only_placeholders() {
+    let mut items = [0u32, 0, 0];
+    assert!(dedup(&mut items) == 0);
+}
+
+#[test]
+#[partial]
+fn dedup_keeps_the_order_of_first_occurrences() {
+    let mut items = [3u32, 1, 3, 2, 1];
+    let n = dedup(&mut items);
+    assert!(n == 3);
+    assert!(items[0] == 3 && items[1] == 1 && items[2] == 2);
+}
+
+#[test]
+#[partial]
+fn dedup_keeps_the_order_without_placeholders() {
+    let mut items = [0u32, 4, 0, 2, 4];
+    let n = dedup(&mut items);
+    assert!(n == 2);
+    assert!(items[0] == 4 && items[1] == 2);
+}
+
+#[test]
+#[partial]
+fn dedup_leaves_the_removed_ids_after_the_kept_ones() {
+    let mut items = [0u32, 4, 0, 2, 4, 7, 2, 4];
+    let mut before = items;
+    let n = dedup(&mut items);
+    assert!(n == 3);
+    assert!(items[0] == 4 && items[1] == 2 && items[2] == 7);
+    assert!(same_items(&mut before, &mut items));
+}
+
+#[test]
+#[partial]
+fn dedup_of_falling_ids() {
+    let mut items = [5u32, 4, 3, 2, 1, 5, 4, 6, 1];
+    let n = dedup(&mut items);
+    assert!(n == 6);
+    assert!(items[0] == 5 && items[1] == 4 && items[2] == 3 && items[3] == 2 && items[4] == 1 && items[5] == 6);
+}
+
+/// A copy of `items`.
+#[partial]
+fn copy(items: &[u32]) -> Vec<u32> {
+    let mut copied: Vec<u32> = Vec::new();
+    let mut i = 0;
+    while i < items.len() {
+        copied.push(items[i]);
+        i += 1;
+    }
+    copied
+}
+
+/// Whether `one` and `other` hold the same items, as many times each, in any order. Sorts both.
+#[partial]
+fn same_items(one: &mut [u32], other: &mut [u32]) -> bool {
+    if one.len() != other.len() {
+        return false;
+    }
+    one.sort_unstable();
+    other.sort_unstable();
+    let mut i = 0;
+    while i < one.len() {
+        if one[i] != other[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Whether `dedup` leaves `items` as the slow, obvious way does, with the removed items after the kept ones.
+#[partial]
+fn agrees_with_scanning(items: &mut [u32]) -> bool {
+    let mut before = copy(items);
+    let mut expected: Vec<u32> = Vec::new();
+    let mut i = 0;
+    while i < items.len() {
+        let x = items[i];
+        if x != 0 && !has(expected.as_slice(), x) {
+            expected.push(x);
+        }
+        i += 1;
+    }
+    let n = dedup(items);
+    if n != expected.len() {
+        return false;
+    }
+    let mut j = 0;
+    while j < n {
+        if items[j] != expected[j] {
+            return false;
+        }
+        j += 1;
+    }
+    same_items(before.as_mut_slice(), items)
+}
+
+/// `count` pseudo-random ids below `limit`, with some 0s.
+#[partial]
+fn scrambled(count: usize, limit: u32) -> Vec<u32> {
+    let mut items: Vec<u32> = Vec::new();
+    let mut state = 12345u32;
+    while items.len() < count {
+        state = state.wrapping_mul(1103515245).wrapping_add(12345);
+        items.push(if limit > 0 { (state >> 8) % limit } else { 0 });
+    }
+    items
+}
+
+#[test]
+#[partial]
+fn dedup_of_scrambled_ids() {
+    assert!(agrees_with_scanning(scrambled(3000, 500).as_mut_slice()));
+    assert!(agrees_with_scanning(scrambled(20000, 3000).as_mut_slice()));
+    assert!(agrees_with_scanning(scrambled(20000, 100000).as_mut_slice()));
+}
+
+/// A million almost sorted ids: they rise, but every 7th id comes twice, every 11th is followed by an id from
+/// 300 earlier, every 1000th arrives 5000 ids late, and every 100th is followed by a 0. Also gives what
+/// `dedup` should keep, in order.
+#[partial]
+fn almost_sorted() -> (Vec<u32>, Vec<u32>) {
+    let mut items: Vec<u32> = Vec::new();
+    let mut kept: Vec<u32> = Vec::new();
+    let mut id = 1u32;
+    while id <= 1000000 {
+        if id % 1000 != 0 {
+            items.push(id);
+            kept.push(id);
+            if id % 7 == 0 {
+                items.push(id);
+            }
+        }
+        if id % 11 == 0 && id > 300 && (id - 300) % 1000 != 0 {
+            items.push(id - 300);
+        }
+        if id % 100 == 0 {
+            items.push(0);
+        }
+        if id % 1000 == 0 && id > 5000 {
+            items.push(id - 5000);
+            kept.push(id - 5000);
+        }
+        id += 1;
+    }
+    let mut late = 1000000 - 4000;
+    while late <= 1000000 {
+        items.push(late);
+        kept.push(late);
+        late += 1000;
+    }
+    (items, kept)
+}
+
+#[test]
+#[partial]
+fn dedup_of_a_million_almost_sorted_ids() {
+    let (mut items, kept) = almost_sorted();
+    let mut before = copy(items.as_slice());
+    let n = dedup(items.as_mut_slice());
+    assert!(n == kept.len());
+    let mut j = 0;
+    while j < n {
+        assert!(items[j] == kept[j]);
+        j += 1;
+    }
+    assert!(same_items(before.as_mut_slice(), items.as_mut_slice()));
+}
+
+#[test]
+#[partial]
+fn dedup_sorted_keeps_each_value_once() {
+    let mut items = [1u32, 1, 2, 3, 3, 3, 7];
+    let n = dedup_sorted(&mut items);
+    assert!(n == 4);
+    assert!(items[0] == 1 && items[1] == 2 && items[2] == 3 && items[3] == 7);
+}
+
+#[test]
+#[partial]
+fn dedup_sorted_of_one_value() {
+    let mut items = [5u32, 5, 5];
+    assert!(dedup_sorted(&mut items) == 1);
+    assert!(items[0] == 5);
+}
+
+#[test]
+#[partial]
+fn dedup_sorted_of_nothing() {
+    let mut items: [u32; 0] = [];
+    assert!(dedup_sorted(&mut items) == 0);
+}
+
+#[test]
+#[partial]
+fn dedup_sorted_collapses_runs_of_unsorted_items() {
+    let mut items = [3u32, 3, 1, 1, 3];
+    let n = dedup_sorted(&mut items);
+    assert!(n == 3);
+    assert!(items[0] == 3 && items[1] == 1 && items[2] == 3);
+}
+
+#[test]
+#[partial]
+fn dedup_sorted_keeps_unsorted_items_without_runs() {
+    let mut items = [2u32, 1, 2, 1];
+    let n = dedup_sorted(&mut items);
+    assert!(n == 4);
+    assert!(items[0] == 2 && items[1] == 1 && items[2] == 2 && items[3] == 1);
+}
+
+#[test]
+#[partial]
+fn dedup_sorted_leaves_the_removed_items_after_the_kept_ones() {
+    let mut items = [3u32, 3, 1, 1, 3, 0, 0, 2];
+    let mut before = items;
+    let n = dedup_sorted(&mut items);
+    assert!(n == 5);
+    assert!(items[0] == 3 && items[1] == 1 && items[2] == 3 && items[3] == 0 && items[4] == 2);
+    assert!(same_items(&mut before, &mut items));
+}

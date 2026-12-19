@@ -1,0 +1,38 @@
+-- What looking up a key in a list of records means.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌+◌
+from RattleGenerated.Prelude use List, Some
+from native.Bool use eqb
+from native.List use get_elem?
+from std.Bool use cond
+from std.List use [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- `key` occurs among the items.
+abbrev pub Has : List ℕ → ℕ → Type 0
+Has items key = (i : ℕ) × (get_elem? items i ≡ Some key)
+
+-- `key` occurs among the items at a position from `start` up to but not including `end`.
+abbrev pub HasIn : List ℕ → ℕ → ℕ → ℕ → Type 0
+HasIn items key start end = (i : ℕ) × (start ≤ i) × (i < end) × (get_elem? items i ≡ Some key)
+
+-- How many of the items are `key`.
+abbrev pub occurrences : ℕ → List ℕ → ℕ
+occurrences _ [] = 0
+occurrences key (x ∷ rest) = cond (eqb x key) 1 0 + occurrences key rest
+
+-- Each item is at most every later one.
+abbrev pub IsSorted : List ℕ → Type 0
+IsSorted items = (i j x y : ℕ) → i ≤ j → get_elem? items i ≡ Some x → get_elem? items j ≡ Some y → x ≤ y
+
+-- Every item before position `at` is below `key`.
+abbrev pub AllBelow : List ℕ → ℕ → ℕ → Type 0
+AllBelow items key at = (i x : ℕ) → i < at → get_elem? items i ≡ Some x → x < key
+
+-- No item from position `at` on is below `key`.
+abbrev pub NoneBelow : List ℕ → ℕ → ℕ → Type 0
+NoneBelow items key at = (i x : ℕ) → at ≤ i → get_elem? items i ≡ Some x → key ≤ x
+
+-- The key that marks a deleted slot: 0xFFFF_FFFF.
+abbrev pub DELETED : ℕ
+DELETED = 4294967295

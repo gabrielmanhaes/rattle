@@ -1,0 +1,99 @@
+use super::*;
+
+#[test]
+#[partial]
+fn reserves_what_is_on_hand() {
+    let mut stock = [5, 2, 7];
+    assert!(reserve(&mut stock, 0, 3));
+    assert!(stock[0] == 2);
+}
+
+#[test]
+#[partial]
+fn refuses_more_than_is_on_hand() {
+    let mut stock = [5, 2, 7];
+    assert!(!reserve(&mut stock, 1, 3));
+}
+
+#[test]
+#[partial]
+fn refuses_an_unknown_item() {
+    let mut stock = [5, 2, 7];
+    assert!(!reserve(&mut stock, 3, 1));
+    assert!(!release(&mut stock, 3, 1));
+}
+
+#[test]
+#[partial]
+fn releases_units() {
+    let mut stock = [5, 2, 7];
+    assert!(release(&mut stock, 2, 4));
+    assert!(stock[2] == 11);
+}
+
+#[test]
+#[partial]
+fn refuses_zero_units() {
+    let mut stock = [5, 0, 7];
+    assert!(!reserve(&mut stock, 0, 0));
+    assert!(!reserve(&mut stock, 1, 0));
+    assert!(!reserve(&mut stock, 3, 0));
+    assert!(!release(&mut stock, 0, 0));
+    assert!(!release(&mut stock, 3, 0));
+    assert!(stock[0] == 5 && stock[1] == 0 && stock[2] == 7);
+}
+
+#[test]
+#[partial]
+fn reserves_a_whole_order() {
+    let mut stock = [5, 2, 7];
+    assert!(reserve_order(&mut stock, &[3, 0, 7]));
+    assert!(stock[0] == 2 && stock[1] == 2 && stock[2] == 0);
+}
+
+#[test]
+#[partial]
+fn refuses_an_order_that_runs_out() {
+    let mut stock = [5, 2, 7];
+    assert!(!reserve_order(&mut stock, &[3, 3, 1]));
+    assert!(stock[0] == 5 && stock[1] == 2 && stock[2] == 7);
+}
+
+#[test]
+#[partial]
+fn reads_missing_lines_as_zero() {
+    let mut stock = [5, 2, 7];
+    assert!(reserve_order(&mut stock, &[1]));
+    assert!(reserve_order(&mut stock, &[0, 1]));
+    assert!(stock[0] == 4 && stock[1] == 1 && stock[2] == 7);
+}
+
+#[test]
+#[partial]
+fn reserves_an_order_that_needs_nothing() {
+    let mut stock = [5, 0, 7];
+    assert!(reserve_order(&mut stock, &[]));
+    assert!(reserve_order(&mut stock, &[0, 0, 0]));
+    assert!(stock[0] == 5 && stock[1] == 0 && stock[2] == 7);
+}
+
+#[test]
+#[partial]
+fn refuses_an_order_longer_than_the_table() {
+    let mut stock = [5, 2, 7];
+    assert!(!reserve_order(&mut stock, &[1, 1, 1, 1]));
+    assert!(!reserve_order(&mut stock, &[1, 0, 0, 0]));
+    assert!(stock[0] == 5 && stock[1] == 2 && stock[2] == 7);
+}
+
+#[test]
+#[partial]
+fn changes_only_the_named_item() {
+    let mut stock = [5, 2, 7];
+    assert!(reserve(&mut stock, 1, 2));
+    assert!(release(&mut stock, 0, 1));
+    assert!(stock[0] == 6 && stock[1] == 0 && stock[2] == 7);
+    assert!(!reserve(&mut stock, 1, 1));
+    assert!(!release(&mut stock, 2, 4294967295));
+    assert!(stock[0] == 6 && stock[1] == 0 && stock[2] == 7);
+}

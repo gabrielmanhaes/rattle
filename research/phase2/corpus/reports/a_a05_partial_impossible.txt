@@ -1,0 +1,27 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+tools/follows/lib.sh: line 358: 3691506 Illegal instruction        timeout 60 "bazel-bin/$1/cases" > "$2" 2> "$2.err"
+adequacy: writing other implementations of each contract
+adequacy: //build/adequacy_corpus/a/a05_partial_impossible/crate:subject
+
+double(x: u8) -> u8  (src/lib.rt:7)
+    ensures result ≡ 2 * x
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 4 of 5 inputs tried: those that the requires was proved to admit
+  Result: OPEN: other verified implementations differ from this one; 8 of 20 tried were proved against this contract:
+    at (0): this one gives 0; another gives panics (by its body)
+    at (0): this one gives 0; another gives never returns (by its body)
+    at (1): this one gives 2; another gives panics (by its body)
+    at (1): this one gives 2; another gives never returns (by its body)
+    and 4 more (--json lists all)
+  Panics and ending: nothing rules out a panic or never returning (partial)
+
+predecessor(x: u8) -> u8  (src/lib.rt:19)
+    ensures result + 1 ≡ x
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 0 of 5 inputs tried: those that the requires was proved to admit
+  Panics and ending: nothing rules out a panic or never returning (partial)
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 79

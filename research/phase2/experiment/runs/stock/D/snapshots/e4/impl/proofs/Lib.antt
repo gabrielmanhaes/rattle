@@ -1,0 +1,18 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from Rattle.stock.crate.needs use reserve_order-returns-then-have-need-clause-unchanged-goal
+from native.List use elements, ext_get_or
+from std.Path use ◌∙◌
+
+pub ruleset default_tactic = (with_elements, elements)
+
+-- After putting back every line it took, the table is as it was: it agrees with it at each place.
+pub reserve_order-returns-then-have-need-clause-unchanged {𝓁}
+    : reserve_order-returns-then-have-need-clause-unchanged-goal {𝓁}
+reserve_order-returns-then-have-need-clause-unchanged known _ =
+    let inv = known.loop-j.invariant in
+    known.end-stock
+      ∙ ext_get_or 0 _ _ (omega (known.loop-j.stock-keeps_length, known.loop-i.stock-keeps_length))
+          (λ k is_in. grind (inv.5 k, inv.7 k))

@@ -1,0 +1,37 @@
+-- What the stock table's contracts mean.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use List
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌
+from native.List use get_or, length
+
+-- The units of `item` on hand, or 0 for an item that the table doesn't have.
+abbrev pub count : List ℕ → ℕ → ℕ
+count stock item = get_or stock item 0
+
+-- The most units that an item's bin holds.
+abbrev pub CAPACITY : ℕ
+CAPACITY = 1000000
+
+-- `amount` is not zero, `item` is in the table, and it has at least `amount` units on hand.
+abbrev pub CanTake : List ℕ → ℕ → ℕ → Type 0
+CanTake stock item amount = (0 < amount) × (item < length stock) × (amount ≤ count stock item)
+
+-- `amount` is not zero, `item` is in the table, and its bin has room for `amount` more units.
+abbrev pub CanPut : List ℕ → ℕ → ℕ → Type 0
+CanPut stock item amount = (0 < amount) × (item < length stock) × (count stock item + amount ≤ CAPACITY)
+
+-- The order has no more entries than the table has items, and the table has, for every item, at least the units that
+-- the order needs of it. An order needs `count amounts item` units of `item`, so it needs nothing of an item past its
+-- end, and an entry of zero needs nothing either.
+abbrev pub CanFill : List ℕ → List ℕ → Type 0
+CanFill stock amounts = (length amounts ≤ length stock) × ((item : ℕ) → count amounts item ≤ count stock item)
+
+-- `after` is `before` with the units that the order needs taken out of each item.
+abbrev pub Took : List ℕ → List ℕ → List ℕ → Type 0
+Took before amounts after = (item : ℕ) → count after item + count amounts item ≡ count before item
+
+-- `after` has the same count as `before` for every item other than `item`.
+abbrev pub KeepsOthers : List ℕ → ℕ → List ℕ → Type 0
+KeepsOthers before item after = (other : ℕ) → other ≢ item → count after other ≡ count before other

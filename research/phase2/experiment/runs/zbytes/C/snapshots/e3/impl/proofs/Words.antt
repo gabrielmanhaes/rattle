@@ -1,0 +1,134 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- A word's bytes, and where two words first differ.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.bytes.specs use Loaded
+use Rattle.core.specs.Numbers.Bits as machine
+from Rattle.core.specs.Numbers.Bits use TrailingZeros
+from Rattle.format.specs.Bits use bits, from_lsb, lsb
+from Rattle.format.specs.Bytes use little_endian
+from Rattle.lemmas.specs.Base use cases_lt, mod-div, mod-eq_of_lt, mod-mod-pow, shr_le
+from Rattle.lemmas.specs.BitLaws use Bytes, bytes_of-bits, from_lsb-lsb, lsb-mod
+from Rattle.lemmas.specs.Chained.Bits use bytes_of
+from Rattle.lemmas.specs.LittleEndian use bits-little_endian, little_endian-Bytes, take-little_endian
+from native.Bits use bit_xor-eq-zero_iff, bit_xor-mod-two-pow, bit_xor_self
+from native.List use length, take
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- bytes
+
+-- The machine's bytes are the format's.
+pub same_little_endian : (n v : ℕ) → machine.little_endian n v ≡ little_endian n v
+same_little_endian zero v = refl
+same_little_endian (suc n) v = ap (λ (l : List ℕ). v % 256 ∷ l) (same_little_endian n (v / 256))
+
+pub length-little_endian : (k v : ℕ) → length (little_endian k v) ≡ k
+length-little_endian zero v = refl
+length-little_endian (suc k) v = ap suc (length-little_endian k (v / 256))
+
+-- Two numbers with the same low bits have the same low bytes.
+pub same_bytes : (k a b : ℕ) → a % 2 ^ (k * 8) ≡ b % 2 ^ (k * 8) → little_endian k a ≡ little_endian k b
+same_bytes k a b low =
+    let same_bits : bits (little_endian k a) ≡ bits (little_endian k b) =
+      bits-little_endian k a
+      ∙ sym (lsb-mod (k * 8) a)
+      ∙ ap (lsb (k * 8)) low
+      ∙ lsb-mod (k * 8) b
+      ∙ sym (bits-little_endian k b) in
+    let back : (v : ℕ) → bytes_of k (bits (little_endian k v) ++ []) ≡ little_endian k v =
+      λ v. subst (λ (j : ℕ). bytes_of j (bits (little_endian k v) ++ []) ≡ little_endian k v)
+        (length-little_endian k v)
+        (bytes_of-bits (little_endian k v) [] (little_endian-Bytes k v)) in
+    sym (back a) ∙ ap (λ (l : List ℕ). bytes_of k (l ++ [])) same_bits ∙ back b
+
+-- Two numbers with the same low bytes have the same low bits.
+pub same_low : (k a b : ℕ) → little_endian k a ≡ little_endian k b → a % 2 ^ (k * 8) ≡ b % 2 ^ (k * 8)
+same_low k a b e =
+    sym (from_lsb-lsb (k * 8) a)
+    ∙ ap from_lsb (sym (bits-little_endian k a) ∙ ap bits e ∙ bits-little_endian k b)
+    ∙ from_lsb-lsb (k * 8) b
+
+-- A number read from the first n bytes of a list.
+pub loaded : (n v : ℕ) (xs : List ℕ) → v < 2 ^ (n * 8) → little_endian n v ≡ take n xs → Loaded n v xs
+loaded n v xs fits e = record {
+  value = e;
+  number =
+    sym (mod-eq_of_lt fits)
+    ∙ sym (from_lsb-lsb (n * 8) v)
+    ∙ ap from_lsb (sym (bits-little_endian n v) ∙ ap bits e);
+  bytes = subst Bytes e (little_endian-Bytes n v);
+}
+
+-- ---- a xor's trailing zeros
+
+-- Where a xor's low bits are clear, the two numbers agree there.
+clear_low : (c a b : ℕ) → bit_xor a b % 2 ^ c ≡ 0 → a % 2 ^ c ≡ b % 2 ^ c
+clear_low c a b clear = (bit_xor-eq-zero_iff (a % 2 ^ c) (b % 2 ^ c)).0 (sym (bit_xor-mod-two-pow c a b) ∙ clear)
+
+-- A digit that is set below w: the low w digits aren't all clear.
+set_below : (n c w : ℕ) → n / 2 ^ c % 2 ≡ 1 → c < w → n % 2 ^ w ≢ 0
+set_below n c w one below clear =
+    let low : n / 2 ^ c % 2 ^ (w - c) ≡ 0 =
+      sym (mod-div n c w (omega only below))
+      ∙ ap (λ (x : ℕ). x / 2 ^ c) clear
+      ∙ omega only (shr_le 0 c) in
+    let digit : n / 2 ^ c % 2 ≡ 0 =
+      sym (mod-mod-pow (n / 2 ^ c) 1 (w - c) (omega only below)) ∙ ap (λ (x : ℕ). x % 2) low in
+    omega only (one, digit)
+
+mod _ {a b c : ℕ} (tz : TrailingZeros 64 (bit_xor a b) c) where
+  -- The xor isn't zero, unless the count is the whole width.
+  some_set : c < 64 → 0 < bit_xor a b
+  some_set short =
+      elim (cases_lt 0 (bit_xor a b)) [
+      | inl set ↦ set
+      | inr clear ↦ absurd (omega only (short, tz.of_zero (omega only clear)))
+      ]
+
+  pub zeros-most : c / 8 ≤ 8
+  zeros-most =
+      elim (cases_lt 0 (bit_xor a b)) [
+      | inl set ↦ omega only ((tz.below_one set).0)
+      | inr clear ↦ omega only (tz.of_zero (omega only clear))
+      ]
+
+  pub zeros-few : a ≢ b → c / 8 < 8
+  zeros-few differ =
+      elim (cases_lt 0 (bit_xor a b)) [
+      | inl set ↦ omega only ((tz.below_one set).0)
+      | inr clear ↦ absurd (differ ((bit_xor-eq-zero_iff a b).0 (omega only clear)))
+      ]
+
+  pub zeros-all : a ≡ b → c / 8 ≡ 8
+  zeros-all same = omega only (tz.of_zero ((bit_xor-eq-zero_iff a b).1 same))
+
+  pub zeros-equal : take (c / 8) (little_endian 8 a) ≡ take (c / 8) (little_endian 8 b)
+  zeros-equal =
+      let fits : c / 8 * 8 ≤ c = omega in
+      let low = clear_low c a b tz.zeros in
+      take-little_endian (c / 8) 8 a zeros-most
+      ∙ same_bytes (c / 8) a b
+          (sym (mod-mod-pow a (c / 8 * 8) c fits)
+            ∙ ap (λ (x : ℕ). x % 2 ^ (c / 8 * 8)) low
+            ∙ mod-mod-pow b (c / 8 * 8) c fits)
+      ∙ sym (take-little_endian (c / 8) 8 b zeros-most)
+
+  pub zeros-stops :
+      c / 8 < 8 → take (c / 8 + 1) (little_endian 8 a) ≢ take (c / 8 + 1) (little_endian 8 b)
+  zeros-stops short same =
+      let w = (c / 8 + 1) * 8 in
+      let set = some_set (omega only short) in
+      let bytes : little_endian (c / 8 + 1) a ≡ little_endian (c / 8 + 1) b =
+        sym (take-little_endian (c / 8 + 1) 8 a (omega only short))
+        ∙ same
+        ∙ take-little_endian (c / 8 + 1) 8 b (omega only short) in
+      let low : a % 2 ^ w ≡ b % 2 ^ w = same_low (c / 8 + 1) a b bytes in
+      let clear : bit_xor a b % 2 ^ w ≡ 0 =
+        bit_xor-mod-two-pow w a b
+        ∙ ap (λ (x : ℕ). bit_xor x (b % 2 ^ w)) low
+        ∙ bit_xor_self (b % 2 ^ w) in
+      set_below (bit_xor a b) c w (tz.below_one set).1 omega clear

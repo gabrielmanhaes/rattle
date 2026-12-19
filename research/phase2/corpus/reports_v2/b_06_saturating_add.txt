@@ -1,0 +1,15 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: //build/adequacy_corpus/b/06_saturating_add/crate:subject
+
+saturating_add(a: u8, b: u8) -> u8  (src/lib.rt:6)
+    ensures result ≡ min (a + b) 255
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 25 of 25 inputs tried: those that the requires was proved to admit
+  Other verified implementations: none of the 81 tried proved
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 42

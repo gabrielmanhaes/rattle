@@ -1,0 +1,38 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from Rattle.rle.crate.given use decode-given, encode-given
+from Rattle.rle.specs use Encode, EncodeRun, Expand, IsValid
+from native.List use drop, length, replicate, take
+from std.List use ◌++◌
+from std.Path use ◌≡◌
+
+-- What is written so far, followed by the run that is open and the encoding of the rest, is the whole encoding.
+abbrev pub encode {𝓁} : encode-given {𝓁, _}
+encode = record {
+  loop-i = λ now.
+      (1 ≤ now.count)
+      × (now.i ≤ length now.input.now)
+      × (now.n ≤ length now.out.old)
+      × (now.n + 2 * now.count ≤ 2 * now.i)
+      × (take now.n now.out.old ++ EncodeRun now.byte now.count (drop now.i now.input.now) ≡ Encode now.input.now);
+  loop-i-measure = λ now. length now.input - now.i;
+}
+
+-- What is written so far, followed by what the rest of the input stands for, is all that the input stands for. The
+-- pairs read so far are well formed.
+abbrev pub decode {𝓁} : decode-given {𝓁, _}
+decode = record {
+  loop-i = λ now.
+      (now.i ≤ length now.input.now)
+      × (now.n ≤ length now.out.old)
+      × (take now.n now.out.old ++ Expand (drop now.i now.input.now) ≡ Expand now.input.now)
+      × (IsValid (drop now.i now.input.now) ≡ IsValid now.input.now);
+  loop-i-measure = λ now. length now.input - now.i;
+  loop-n = λ now.
+      (now.n ≤ now.end)
+      × (take now.n now.out.old ++ replicate (now.end - now.n) now.byte
+         ≡ take now.n-initial now.out-initial.old ++ replicate now.count now.byte);
+  loop-n-measure = λ now. now.end - now.n;
+}

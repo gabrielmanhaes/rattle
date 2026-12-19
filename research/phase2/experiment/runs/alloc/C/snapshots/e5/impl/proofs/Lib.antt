@@ -1,0 +1,142 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Scan
+
+from Prim.Native.Nat use ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use with_elements
+use Rattle.freemap.crate.needs as needs
+from Rattle.freemap.crate.proofs.Scan use
+    Chosen, best_close, best_exact, best_free, best_result, best_used, element, first_found, first_free, first_used,
+    outside_none
+from Rattle.freemap.specs use BestFit
+from native.Decide use ℕ_discrete
+from native.List use get_or, get_or-eq_default, get_or-set-ne, get_or-set_same, length, length-set, set
+from std.Bool use false
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none-ne-some, some_inj
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (with_elements)
+
+pub release-returns-clause-empty {𝓁} : needs.release-returns-clause-empty-goal {𝓁}
+release-returns-clause-empty known = λ nothing.
+    known.end-free
+    ∙ outside_none known.args.free.old known.borrow-fill.new known.args.at known.args.size nothing
+        known.fill.ensures.others
+
+pub fill-cells-preserved {𝓁} : needs.fill-cells-preserved-goal {𝓁}
+fill-cells-preserved known =
+    let inv = known.cells.invariant in
+    let cells = known.cells.free in
+    let i = known.cells.i in
+    let value = known.args.value in
+    let inside : i < length cells = omega in
+    ( omega
+    , omega
+    , inv.2
+    , refl
+    , length-set cells i value ∙ inv.4
+    , λ k low high. elim (ℕ_discrete k i) [
+        yes p ↦ ap (λ x. get_or (set cells i value) x false) p ∙ get_or-set_same cells i value false inside
+      | no q ↦ get_or-set-ne cells i k value false (λ e. q (sym e)) ∙ inv.5 k low omega ]
+    , λ k out. get_or-set-ne cells i k value false (λ e. omega) ∙ inv.6 k omega )
+
+pub first_fit-scan-preserved {𝓁} : needs.first_fit-scan-preserved-goal {𝓁}
+first_fit-scan-preserved known =
+    let inv = known.scan.invariant in
+    let cells = known.args.free.now in
+    let i = known.scan.i in
+    let inside : i < length cells = omega in
+    let read : get_or cells i false ≡ known.element-free.value = element cells i _ inside known.element-free.is in
+    ( inv.0
+    , elim known.if-free.branch [
+        inl way ↦
+          first_free cells known.args.size known.args.from i known.scan.run known.i.result known.if-free.run inv.1
+            (read ∙ way.if-free.is) (λ e. way.if-run-size.is (sym way.run-is ∙ e)) known.i.is
+            (way.run-is ∙ way.run.is)
+      | inr way ↦
+          first_used cells known.args.size known.args.from i known.scan.run known.i.result known.if-free.run
+            known.requires.0 inv.1 (read ∙ way.if-free.is) known.i.is way.run-is ] )
+
+pub first_fit-returns-then-run-size-clause-found {𝓁} : needs.first_fit-returns-then-run-size-clause-found-goal {𝓁}
+first_fit-returns-then-run-size-clause-found known = λ at same.
+    let inv = known.scan.invariant in
+    let cells = known.args.free.now in
+    let i = known.scan.i in
+    let inside : i < length cells = omega in
+    first_found cells known.args.size known.args.from i known.scan.run at inv.1 inside
+      (element cells i _ inside known.element-free.is ∙ known.if-free.is)
+      (sym known.run.is ∙ known.if-run-size.is)
+      (some_inj.0 same)
+
+pub best_fit-scan-preserved {𝓁} : needs.best_fit-scan-preserved-goal {𝓁}
+best_fit-scan-preserved known =
+    let b = known.scan.invariant in
+    let cells = known.args.free.now in
+    let size = known.args.size in
+    let i = known.scan.i in
+    let run = known.scan.run in
+    let at = known.scan.best_at in
+    let len = known.scan.best_len in
+    let after = known.after-if-i-n in
+    elim after.branch [
+      inl way ↦
+        let inside : i < length cells = omega in
+        best_free cells size known.len-n.result i run at len known.i.result after.run after.best_at after.best_len b
+          way.if-i-n.is (element cells i _ inside way.element-free.is ∙ way.if-free.is)
+          known.i.is (way.run-is ∙ way.run.is) way.best_at-is way.best_len-is
+    | inr way ↦
+        let inside : i < length cells = omega in
+        let used : get_or cells i false ≡ false = elim way.not-then-i-n.branch [
+            inl w ↦ absurd omega
+          | inr w ↦ element cells i _ inside w.element-free.is ∙ w.if-free.is ] in
+        let s = way.after-if-size-run in
+        let choice : Chosen size i run at len after.best_at after.best_len = elim s.branch [
+            inl w ↦
+              let better : (len ≡ 0) ⊎ (run < len) = elim w.after-if-best_len-eq0.branch [
+                  inl x ↦ inl x.if-best_len-eq0.is
+                | inr x ↦ inr x.if-run-best_len.is ] in
+              inl (w.if-size-run.is, better, way.best_at-is ∙ w.best_at-is ∙ w.best_at.is, way.best_len-is ∙ w.best_len-is)
+          | inr w ↦
+              let why : (run < size) ⊎ (¬ (len ≡ 0) × (len ≤ run)) = elim w.not-then-size-run.branch [
+                  inl x ↦ inl x.if-size-run.is
+                | inr x ↦ inr (x.if-best_len-eq0.is, x.if-run-best_len.is) ] in
+              inr (why, way.best_at-is ∙ w.best_at-is, way.best_len-is ∙ w.best_len-is) ] in
+        best_used cells size known.len-n.result i run at len known.i.result after.run after.best_at after.best_len
+          known.requires b way.if-i-n-else-i-n.is used known.i.is way.run-is choice ]
+
+
+pub best_fit-returns-clause-found {𝓁} : needs.best_fit-returns-clause-found-goal {𝓁}
+best_fit-returns-clause-found known = λ found same.
+    let b = known.scan.invariant in
+    let cells = known.args.free.now in
+    let size = known.args.size in
+    let i = known.scan.i in
+    let run = known.scan.run in
+    let at = known.scan.best_at in
+    let len = known.scan.best_len in
+    let s = known.after-if-size-run in
+    let used : get_or cells i false ≡ false = elim known.not-then-i-n.branch [
+        inl w ↦ get_or-eq_default cells false omega
+      | inr w ↦ element cells i _ omega w.element-free.is ∙ w.if-free.is ] in
+    let choice : Chosen size i run at len s.best_at s.best_len = elim s.branch [
+        inl w ↦
+          let better : (len ≡ 0) ⊎ (run < len) = elim w.after-if-best_len-eq0.branch [
+              inl x ↦ inl x.if-best_len-eq0.is
+            | inr x ↦ inr x.if-run-best_len.is ] in
+          inl (w.if-size-run.is, better, w.best_at-is ∙ w.best_at.is, w.best_len-is)
+      | inr w ↦
+          let why : (run < size) ⊎ (¬ (len ≡ 0) × (len ≤ run)) = elim w.not-then-size-run.branch [
+              inl x ↦ inl x.if-size-run.is
+            | inr x ↦ inr (x.if-best_len-eq0.is, x.if-run-best_len.is) ] in
+          inr (why, w.best_at-is, w.best_len-is) ] in
+    let closed = best_close cells size i run at len (i + 1) s.best_at s.best_len known.requires omega b.2 b.3 used refl choice in
+    elim known.if-best_len-eq0-2.branch [
+      inl w ↦ absurd (none-ne-some found (sym w.value-is ∙ same))
+    | inr w ↦
+        let some_len : 0 < s.best_len = omega in
+        let best : BestFit cells size s.best_at = elim known.after-if-i-n-else-i-n-2.branch [
+            inl v ↦ best_result cells size (i + 1) s.best_at s.best_len omega closed some_len
+          | inr v ↦ best_exact cells size (i + 1) s.best_at s.best_len closed some_len v.if-best_len-size.is ] in
+        subst (λ x. BestFit cells size x) (some_inj.0 (sym w.value-is ∙ same)) best ]

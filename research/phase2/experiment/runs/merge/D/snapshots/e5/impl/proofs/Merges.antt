@@ -1,0 +1,87 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Merges ⦃this_target : ThisTarget⦄ where
+
+-- `merge`'s goals.
+
+from Prim.Native.Nat use suc, ◌<◌
+from Rattle.merge.crate.needs use
+    merge-merging-preserved-goal, merge-returns-clause-merged-goal, merge-returns-clause-sorted-goal,
+    merge-returns-else-j-len-clause-merged-goal, merge-returns-else-j-len-clause-sorted-goal
+from Rattle.merge.crate.proofs.Lists use AtMost, of_elem
+from Rattle.merge.crate.proofs.Steps use
+    head_above, head_none, merging_begins, merging_left, merging_right, merging_sorted
+from native.List use drop, length, take
+from native.Numerals use add-one
+from std.Logic use inl, inr
+from std.Path use ◌∙◌
+
+pub merge-returns-clause-sorted {𝓁} : merge-returns-clause-sorted-goal {𝓁}
+merge-returns-clause-sorted known =
+    rw known.end-out (
+      merging_sorted known.args.a.now known.args.b.now known.merging.out known.args.out.old known.merging.i
+        known.merging.j known.merging.k known.requires.sorted_a known.requires.sorted_b
+        known.merging.invariant)
+
+pub merge-returns-clause-merged {𝓁} : merge-returns-clause-merged-goal {𝓁}
+merge-returns-clause-merged known =
+    rw known.end-out (
+      merging_begins known.args.a.now known.args.b.now known.merging.out known.args.out.old known.merging.i
+        known.merging.j known.merging.k known.requires.sorted_a known.requires.sorted_b
+        known.merging.invariant)
+
+pub merge-returns-else-j-len-clause-sorted {𝓁} : merge-returns-else-j-len-clause-sorted-goal {𝓁}
+merge-returns-else-j-len-clause-sorted known =
+    rw known.end-out (
+      merging_sorted known.args.a.now known.args.b.now known.merging.out known.args.out.old known.merging.i
+        known.merging.j known.merging.k known.requires.sorted_a known.requires.sorted_b
+        known.merging.invariant)
+
+pub merge-returns-else-j-len-clause-merged {𝓁} : merge-returns-else-j-len-clause-merged-goal {𝓁}
+merge-returns-else-j-len-clause-merged known =
+    rw known.end-out (
+      merging_begins known.args.a.now known.args.b.now known.merging.out known.args.out.old known.merging.i
+        known.merging.j known.merging.k known.requires.sorted_a known.requires.sorted_b
+        known.merging.invariant)
+
+pub merge-merging-preserved {𝓁} : merge-merging-preserved-goal {𝓁}
+merge-merging-preserved known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let out = known.merging.out in
+    let i = known.merging.i in
+    let j = known.merging.j in
+    let k = known.merging.k in
+    let inv = known.merging.invariant in
+    let room : k < length out = omega in
+    let after = known.after-if-i-len in
+    elim after.branch [
+      inl way ↦
+        let v = way.element-a.value in
+        let here = of_elem a i v way.element-a.is in
+        let first : AtMost v (take 1 (drop j b)) =
+          elim way.after-if-j-len.branch [
+            inl ended ↦ head_none b j v omega
+          | inr more ↦
+              let left = of_elem a i more.element-a.value more.element-a.is in
+              let right = of_elem b j more.element-b.value more.element-b.is in
+              head_above b j v right.0 omega
+          ] in
+        merging_left a b out known.args.out.old after.out i j k v after.i after.j known.k.result inv room
+          here.0 here.1 first way.out-is (way.i-is ∙ way.i.is ∙ add-one i) way.j-is
+          (known.k.is ∙ add-one k)
+    | inr way ↦
+        let v = way.element-b.value in
+        let here = of_elem b j v way.element-b.is in
+        let within : j < length b = omega in
+        let first : AtMost (suc v) (take 1 (drop i a)) =
+          elim way.not-then-i-len.branch [
+            inl ended ↦ head_none a i (suc v) omega
+          | inr more ↦
+              let left = of_elem a i more.element-a.value more.element-a.is in
+              let right = of_elem b j more.element-b.value more.element-b.is in
+              head_above a i (suc v) left.0 omega
+          ] in
+        merging_right a b out known.args.out.old after.out i j k v after.i after.j known.k.result inv room
+          within here.1 first way.out-is way.i-is (way.j-is ∙ way.j.is ∙ add-one j)
+          (known.k.is ∙ add-one k)
+    ]

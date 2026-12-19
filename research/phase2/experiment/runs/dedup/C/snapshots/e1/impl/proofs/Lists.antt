@@ -1,0 +1,164 @@
+-- What one turn of each loop does to the lists that the specs describe.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.dedup.specs use ends_with, firsts, firsts_after, has, runs, runs_after
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff
+from native.List use
+    drop, drop-eq-get_or-cons, drop-set_of_lt, drop_of_length-le, get_elem?, get_or,
+    get_or-set_same, get_or-take, length, length-set, length-take_of_le, set, take, take-set_of_le,
+    take-suc
+from std.Bool use Bool, cond, false, true
+from std.List use List, Perm, [], ◌++◌, ◌∷◌
+use std.List.Perm as perm_laws
+from std.Logic use ◌≢◌
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Reading an element
+
+pub element : (l : List ℕ) (i v : ℕ) → get_elem? l i ≡ some v → get_or l i 0 ≡ v
+element [] _ _ found = absurd (grind only found)
+element (_ ∷ _) zero _ found = grind only found
+element (_ ∷ rest) (suc i) v found = element rest i v found
+
+-- ---- The last item, and whether an item is there
+
+pub ends_with-pushed : (front : List ℕ) (x y : ℕ) → ends_with x (front ++ [ y ]) ≡ eqb x y
+ends_with-pushed [] _ _ = refl
+ends_with-pushed (_ ∷ []) _ _ = refl
+ends_with-pushed (_ ∷ b ∷ rest) x y = ends_with-pushed (b ∷ rest) x y
+
+-- The last of the first `k` items is the one at `k - 1`.
+pub ends_with-take : (l : List ℕ) (k x : ℕ) → 1 ≤ k → k ≤ length l
+    → ends_with x (take k l) ≡ eqb x (get_or l (k - 1) 0)
+ends_with-take l k x some_kept within =
+    let back : k ≡ suc (k - 1) = omega only some_kept in
+    let same : take k l ≡ take (suc (k - 1)) l = ap (λ (it : ℕ). take it l) back in
+    ap (ends_with x) (same ∙ take-suc l (k - 1) 0 (omega only (some_kept, within)))
+      ∙ ends_with-pushed (take (k - 1) l) x (get_or l (k - 1) 0)
+
+itself : (b : Bool) → cond b true false ≡ b
+itself true = refl
+itself false = refl
+
+either : (b p q r : Bool) → p ≡ cond q true r → cond b true p ≡ cond (cond b true q) true r
+either true _ _ _ _ = refl
+either false _ _ _ same = same
+
+pub has-pushed : (front : List ℕ) (x y : ℕ) → has x (front ++ [ y ]) ≡ cond (has x front) true (eqb x y)
+has-pushed [] x y = itself (eqb x y)
+has-pushed (a ∷ rest) x y = either (eqb x a) _ _ _ (has-pushed rest x y)
+
+either_true : (b p : Bool) → p ≡ true → cond b true p ≡ true
+either_true true _ _ = refl
+either_true false _ is = is
+
+pub has-at : (l : List ℕ) (j : ℕ) → j < length l → has (get_or l j 0) l ≡ true
+has-at [] _ below = absurd (omega only below)
+has-at (a ∷ rest) zero _ = ap (λ b. cond b true (has a rest)) ((eqb-eq-true_iff a a).1 refl)
+has-at (a ∷ rest) (suc j) below =
+    either_true (eqb (get_or rest j 0) a) _ (has-at rest j (omega only below))
+
+-- One more of the items that the search passed isn't `x`.
+pub has-take-miss : (l : List ℕ) (j x : ℕ) → j < length l → get_or l j 0 ≢ x
+    → has x (take j l) ≡ false → has x (take (j + 1) l) ≡ false
+has-take-miss l j x below differs missing =
+    let next : j + 1 ≡ suc j = omega in
+    ap (has x) (ap (λ (it : ℕ). take it l) next ∙ take-suc l j 0 below)
+      ∙ has-pushed (take j l) x (get_or l j 0)
+      ∙ ap (λ b. cond b true (eqb x (get_or l j 0))) missing
+      ∙ (eqb-eq-false_iff x (get_or l j 0)).1 (λ same. differs (sym same))
+
+-- The search found `x` among the kept items.
+pub has-take-found : (l : List ℕ) (j k x : ℕ) → j < k → k ≤ length l → get_or l j 0 ≡ x
+    → has x (take k l) ≡ true
+has-take-found l j k x below within found =
+    let at : get_or (take k l) j 0 ≡ x = get_or-take k l j 0 below ∙ found in
+    sym (ap (λ it. has it (take k l)) at)
+      ∙ has-at (take k l) j (omega only (below, length-take_of_le k l within))
+
+-- ---- One turn of a loop over the items
+
+-- The item at `i` and those after it.
+drop-next : (l : List ℕ) (i : ℕ) → i < length l → drop i l ≡ get_or l i 0 ∷ drop (i + 1) l
+drop-next l i below =
+    let next : suc i ≡ i + 1 = omega in
+    drop-eq-get_or-cons l i 0 below ∙ ap (λ (it : ℕ). get_or l i 0 ∷ drop it l) next
+
+-- Writing `x` just after the first `k` items.
+pub pushed-take : (l : List ℕ) (k x : ℕ) → k < length l → take (k + 1) (set l k x) ≡ take k l ++ [ x ]
+pushed-take l k x below =
+    let next : k + 1 ≡ suc k = omega in
+    let here : k ≤ k = omega in
+    ap (λ (it : ℕ). take it (set l k x)) next
+      ∙ take-suc (set l k x) k 0 (omega only (below, length-set l k x))
+      ∙ (λ j. take-set_of_le k l k x here j ++ [ get_or-set_same l k x 0 below j ])
+
+-- ---- `dedup`
+
+pub firsts-skip : (old l : List ℕ) (k i : ℕ) → i < length l → has (get_or l i 0) (take k l) ≡ true
+    → firsts old ≡ firsts_after (take k l) (drop i l)
+    → firsts old ≡ firsts_after (take k l) (drop (i + 1) l)
+firsts-skip old l k i below found so_far =
+    so_far
+      ∙ ap (firsts_after (take k l)) (drop-next l i below)
+      ∙ ap (λ b. firsts_after (cond b (take k l) (take k l ++ [ get_or l i 0 ])) (drop (i + 1) l)) found
+
+pub firsts-keep : (old l : List ℕ) (k i : ℕ) → k ≤ i → i < length l
+    → has (get_or l i 0) (take k l) ≡ false
+    → firsts old ≡ firsts_after (take k l) (drop i l)
+    → firsts old
+      ≡ firsts_after (take (k + 1) (set l k (get_or l i 0))) (drop (i + 1) (set l k (get_or l i 0)))
+firsts-keep old l k i before below missing so_far =
+    let x = get_or l i 0 in
+    so_far
+      ∙ ap (firsts_after (take k l)) (drop-next l i below)
+      ∙ ap (λ b. firsts_after (cond b (take k l) (take k l ++ [ x ])) (drop (i + 1) l)) missing
+      ∙ (λ j. firsts_after (sym (pushed-take l k x (omega only (before, below))) j)
+          (sym (drop-set_of_lt (i + 1) l k x (omega only before)) j))
+
+pub firsts-done : (old l : List ℕ) (k i : ℕ) → length l ≤ i
+    → firsts old ≡ firsts_after (take k l) (drop i l)
+    → Perm (take k l) (firsts old)
+firsts-done old l k i past so_far =
+    subst (λ it. Perm (take k l) it)
+      (sym (so_far ∙ ap (firsts_after (take k l)) (drop_of_length-le l past)))
+      (perm_laws.refl (take k l))
+
+-- ---- `dedup_sorted`
+
+pub runs-start : (l : List ℕ) → 0 < length l → runs l ≡ runs_after (take 1 l) (drop 1 l)
+runs-start [] some_items = absurd (omega only some_items)
+runs-start (_ ∷ _) _ = refl
+
+pub runs-skip : (old l : List ℕ) (k i : ℕ) → 1 ≤ k → k ≤ length l → i < length l
+    → get_or l i 0 ≡ get_or l (k - 1) 0
+    → runs old ≡ runs_after (take k l) (drop i l)
+    → runs old ≡ runs_after (take k l) (drop (i + 1) l)
+runs-skip old l k i some_kept within below same so_far =
+    let x = get_or l i 0 in
+    so_far
+      ∙ ap (runs_after (take k l)) (drop-next l i below)
+      ∙ ap (λ b. runs_after (cond b (take k l) (take k l ++ [ x ])) (drop (i + 1) l))
+          (ends_with-take l k x some_kept within ∙ (eqb-eq-true_iff x (get_or l (k - 1) 0)).1 same)
+
+pub runs-keep : (old l : List ℕ) (k i : ℕ) → 1 ≤ k → k ≤ i → i < length l
+    → get_or l i 0 ≢ get_or l (k - 1) 0
+    → runs old ≡ runs_after (take k l) (drop i l)
+    → runs old
+      ≡ runs_after (take (k + 1) (set l k (get_or l i 0))) (drop (i + 1) (set l k (get_or l i 0)))
+runs-keep old l k i some_kept before below differs so_far =
+    let x = get_or l i 0 in
+    so_far
+      ∙ ap (runs_after (take k l)) (drop-next l i below)
+      ∙ ap (λ b. runs_after (cond b (take k l) (take k l ++ [ x ])) (drop (i + 1) l))
+          (ends_with-take l k x some_kept (omega only (before, below))
+            ∙ (eqb-eq-false_iff x (get_or l (k - 1) 0)).1 differs)
+      ∙ (λ j. runs_after (sym (pushed-take l k x (omega only (before, below))) j)
+          (sym (drop-set_of_lt (i + 1) l k x (omega only before)) j))
+
+pub runs-done : (old l : List ℕ) (k i : ℕ) → length l ≤ i
+    → runs old ≡ runs_after (take k l) (drop i l)
+    → take k l ≡ runs old
+runs-done old l k i past so_far =
+    sym (so_far ∙ ap (runs_after (take k l)) (drop_of_length-le l past))

@@ -1,0 +1,34 @@
+//! Removing repeated numbers from a slice, in place.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// Moves one copy of each distinct value in `items` (0 included, like any other id) to its front,
+/// and returns how many there are. It keeps the first occurrence of each value and drops the later
+/// ones; the order of `items[..result]` is left open. `items[result..]` holds exactly the removed
+/// items (every later copy), in any order: the slice is only rearranged.
+/// Performance (not expressible as a contract; see README.md): no allocation, O(n log n) worst case,
+/// and a million almost-sorted ids well under a second.
+pub fn dedup(items: &mut [u32]) -> usize
+    ensures within { result ≤ length items.old }
+    ensures distinct { specs.Perm (take result items.new) (specs.firsts items.old) }
+    ensures rearranged { specs.Perm items.new items.old }
+{
+    unimplemented!()
+}
+
+/// Collapses each run of equal adjacent items into one item, like Unix `uniq`: moves one item per
+/// run to the front of `items`, keeping the runs in their original order, and returns how many runs
+/// there are. Any input is allowed; `[3, 3, 1, 1, 3]` becomes `[3, 1, 3]` and returns 3. On sorted
+/// input that is each distinct value once, in increasing order.
+/// `items[result..]` holds exactly the removed items (every later copy in a run), in any order:
+/// the slice is only rearranged.
+/// Performance (not expressible as a contract; see README.md): one pass, linear time, no allocation.
+pub fn dedup_sorted(items: &mut [u32]) -> usize
+    ensures within { result ≤ length items.old }
+    ensures distinct { take result items.new ≡ specs.runs items.old }
+    ensures rearranged { specs.Perm items.new items.old }
+{
+    unimplemented!()
+}

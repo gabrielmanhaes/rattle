@@ -1,0 +1,71 @@
+//! A stock table: `stock[item]` is the number of units of `item` on hand.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod tests;
+
+/// The most units that an item's bin holds.
+pub const BIN_CAPACITY: u32 = 1_000_000;
+
+/// Takes `amount` units of `item` out of stock, if `amount` is not zero, the table has the item and that many units
+/// are on hand.
+/// Returns whether it did.
+pub fn reserve(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures decides { (result ≡ true) ↔ specs.CanTake stock.old item amount }
+    ensures takes { result ≡ true → specs.count stock.new item + amount ≡ specs.count stock.old item }
+    ensures others { result ≡ true → specs.KeepsOthers stock.old item stock.new }
+    ensures keeps { result ≡ false → stock.new ≡ stock.old }
+{
+    if amount == 0 || item >= stock.len() || stock[item] < amount {
+        return false;
+    }
+    stock[item] -= amount;
+    true
+}
+
+/// Puts `amount` units of `item` back into stock, if `amount` is not zero, the table has the item and its count stays
+/// within its bin's capacity of `BIN_CAPACITY` units.
+/// Returns whether it did.
+pub fn release(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures decides { (result ≡ true) ↔ specs.CanPut stock.old item amount }
+    ensures puts { result ≡ true → specs.count stock.new item ≡ specs.count stock.old item + amount }
+    ensures others { result ≡ true → specs.KeepsOthers stock.old item stock.new }
+    ensures keeps { result ≡ false → stock.new ≡ stock.old }
+{
+    if amount == 0 || amount > BIN_CAPACITY || item >= stock.len() || stock[item] > BIN_CAPACITY - amount {
+        return false;
+    }
+    stock[item] += amount;
+    true
+}
+
+/// Takes out of stock, for every item, the `amounts[item]` units of it that an order needs, if the order has no more
+/// entries than the table has items and every one of those units is on hand. A zero, or an item past the end of
+/// `amounts`, means that the order doesn't need that item, so an order that needs nothing succeeds. Either it takes
+/// all of them and returns `true`, or it takes none, leaves the table exactly as it was and returns `false`.
+pub fn reserve_order(stock: &mut [u32], amounts: &[u32]) -> bool
+    ensures decides { (result ≡ true) ↔ specs.CanFill stock.old amounts.now }
+    ensures takes { result ≡ true → specs.Took stock.old amounts.now stock.new }
+    ensures keeps { result ≡ false → stock.new ≡ stock.old }
+{
+    if amounts.len() > stock.len() {
+        return false;
+    }
+    // Takes each line in turn, and if one runs out, puts back what the lines before it took.
+    let mut taken = 0;
+    while taken < amounts.len() {
+        if stock[taken] < amounts[taken] {
+            let mut undone = 0;
+            while undone < taken {
+                stock[undone] += amounts[undone];
+                undone += 1;
+            }
+            return false;
+        }
+        stock[taken] -= amounts[taken];
+        taken += 1;
+    }
+    true
+}

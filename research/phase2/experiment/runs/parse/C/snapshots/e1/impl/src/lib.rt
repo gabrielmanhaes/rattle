@@ -1,0 +1,56 @@
+//! Reading unsigned decimal numbers from the fields of a text protocol.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// The number that `text` spells in ASCII decimal digits, or `None` if it isn't one.
+/// An empty `text` is not a number: it gives `None`.
+pub fn parse_u32(text: &[u8]) -> Option<u32>
+    ensures reads { 0 < length text.now → specs.AreDigits text.now → specs.value text.now < 4294967296 → result ≡ Some (specs.value text.now) }
+    ensures rejects { ¬ specs.AreDigits text.now → result ≡ None }
+    ensures rejects_empty { length text.now ≡ 0 → result ≡ None }
+{
+    if text.len() == 0 {
+        return None;
+    }
+    let mut value: u64 = 0;
+    for &byte in text {
+        if byte < b'0' || byte > b'9' {
+            return None;
+        }
+        value = value * 10 + (byte - b'0') as u64;
+        if value > 4294967295 {
+            return None;
+        }
+    }
+    Some(value as u32)
+}
+
+/// The number that the ASCII digits at the start of `text` spell. `used[0]` gets how many there are.
+pub fn parse_prefix(text: &[u8], used: &mut [usize]) -> Option<u32>
+    requires { length used.old ≡ 1 }
+    ensures reads {
+        specs.StartsWithDigit text.now → specs.lead_value text.now < 4294967296
+          → (result ≡ Some (specs.lead_value text.now)) × (used.new ≡ [ specs.lead_count text.now ])
+    }
+    ensures rejects { ¬ specs.StartsWithDigit text.now → result ≡ None }
+{
+    let mut value: u64 = 0;
+    let mut count: usize = 0;
+    for &byte in text {
+        if !byte.is_ascii_digit() {
+            break;
+        }
+        value = value * 10 + (byte - b'0') as u64;
+        if value > 4294967295 {
+            return None;
+        }
+        count += 1;
+    }
+    if count == 0 {
+        return None;
+    }
+    used[0] = count;
+    Some(value as u32)
+}

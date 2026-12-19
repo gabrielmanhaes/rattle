@@ -1,0 +1,37 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.search.crate.given use count-given, find_in-given, find_sorted-given
+from Rattle.search.specs use NoneBetween, occurrences
+from RattleGenerated.Prelude use Some
+from native.List use get_elem?, length
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev pub find_in {𝓁} : find_in-given {𝓁, _}
+find_in = record {
+  loop-index = λ now.
+      (now.start ≤ now.index)
+      × NoneBetween now.items.now now.key now.start now.index
+      × (now.stop ≤ length now.items.now)
+      × ((now.stop ≡ now.args.end) ⊎ (now.stop ≡ length now.items.now));
+  loop-index-measure = λ now. now.stop - now.index;
+}
+
+abbrev pub find_sorted {𝓁} : find_sorted-given {𝓁, _}
+find_sorted = record {
+  loop-low = λ now.
+      (now.low ≤ now.high)
+      × (now.high ≤ length now.items.now)
+      × ((j x : ℕ) → j < now.low → get_elem? now.items.now j ≡ Some x → x < now.key)
+      × ((x : ℕ) → get_elem? now.items.now now.high ≡ Some x → now.key ≤ x);
+  loop-low-measure = λ now. now.high - now.low;
+}
+
+abbrev pub count {𝓁} : count-given {𝓁, _}
+count = record {
+  loop-x = λ now.
+      (now.total + occurrences now.key now.x-iterator ≡ occurrences now.key now.items.now)
+      × (now.total + length now.x-iterator ≤ length now.items.now);
+}

@@ -1,0 +1,35 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use length
+from Rattle.parse.crate.given use parse_u32-given, parse_prefix-given
+from Rattle.parse.specs use StartsWithDigit, all_spaces, after_digits, lead_count, lead_value_after, skip_spaces
+from native.List use drop
+from std.Path use ◌≡◌
+
+abbrev pub parse_u32 {𝓁} : parse_u32-given {𝓁, _}
+parse_u32 = record {
+  loop-start = λ now. (now.start ≤ length now.text.now)
+    × (skip_spaces now.text.now ≡ skip_spaces (drop now.start now.text.now));
+  loop-start-measure = λ now. length now.text - now.start;
+  loop-end = λ now. (now.start ≤ now.end) × (now.end ≤ length now.text.now)
+    × (skip_spaces now.text.now ≡ drop now.start now.text.now)
+    × (now.start < now.end → StartsWithDigit (skip_spaces now.text.now))
+    × (lead_value_after 0 (skip_spaces now.text.now) ≡ lead_value_after now.value (drop now.end now.text.now))
+    × (after_digits (skip_spaces now.text.now) ≡ after_digits (drop now.end now.text.now));
+  loop-end-measure = λ now. length now.text - now.end;
+  loop-rest = λ now. (now.rest ≤ length now.text.now)
+    × StartsWithDigit (skip_spaces now.text.now)
+    × (lead_value_after 0 (skip_spaces now.text.now) ≡ now.value)
+    × (all_spaces (after_digits (skip_spaces now.text.now)) ≡ all_spaces (drop now.rest now.text.now));
+  loop-rest-measure = λ now. length now.text - now.rest;
+}
+
+abbrev pub parse_prefix {𝓁} : parse_prefix-given {𝓁, _}
+parse_prefix = record {
+  loop-count = λ now. (now.count ≤ length now.text.now)
+    × (lead_count now.text.now ≡ now.count + lead_count (drop now.count now.text.now))
+    × (lead_value_after 0 now.text.now ≡ lead_value_after now.value (drop now.count now.text.now));
+  loop-count-measure = λ now. length now.text - now.count;
+}

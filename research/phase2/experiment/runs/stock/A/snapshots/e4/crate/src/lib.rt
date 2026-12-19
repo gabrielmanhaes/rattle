@@ -1,0 +1,72 @@
+//! A stock table: `stock[item]` is the number of units of `item` on hand.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod tests;
+
+/// Takes `amount` units of `item` out of stock, if `amount` is nonzero, the table has the item and that many units
+/// are on hand.
+/// Returns whether it did.
+pub fn reserve(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures decides { (result ≡ true) ↔ specs.CanTake stock.old item amount }
+    ensures takes { result ≡ true → specs.count stock.new item + amount ≡ specs.count stock.old item }
+    ensures others { (other : ℕ) → other ≢ item → specs.count stock.new other ≡ specs.count stock.old other }
+    ensures keeps { result ≡ false → stock.new ≡ stock.old }
+{
+    if amount == 0 || item >= stock.len() || stock[item] < amount {
+        return false;
+    }
+    stock[item] -= amount;
+    true
+}
+
+/// Puts `amount` units of `item` back into stock, if `amount` is nonzero, the table has the item and its count stays
+/// within a `u32`.
+/// Returns whether it did.
+pub fn release(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures decides { (result ≡ true) ↔ specs.CanPut stock.old item amount }
+    ensures puts { result ≡ true → specs.count stock.new item ≡ specs.count stock.old item + amount }
+    ensures others { (other : ℕ) → other ≢ item → specs.count stock.new other ≡ specs.count stock.old other }
+    ensures keeps { result ≡ false → stock.new ≡ stock.old }
+{
+    if amount == 0 || item >= stock.len() || stock[item] > u32::MAX - amount {
+        return false;
+    }
+    stock[item] += amount;
+    true
+}
+
+/// Takes a whole order out of stock, all or nothing: `amounts[item]` units of each `item`, where a zero means that the
+/// order doesn't need that item. If every item that the order needs can be taken, takes them all and returns `true`.
+/// Otherwise takes nothing, leaves the table as it was, and returns `false`.
+pub fn reserve_order(stock: &mut [u32], amounts: &[u32]) -> bool
+    ensures decides { (result ≡ true) ↔ specs.CanTakeOrder stock.old amounts.now }
+    ensures takes {
+        result ≡ true
+            → (item : ℕ) → specs.count stock.new item + specs.count amounts.now item ≡ specs.count stock.old item
+    }
+    ensures keeps { result ≡ false → stock.new ≡ stock.old }
+{
+    // Takes each line as it goes, so that an order that succeeds is read once. If a line can't be taken, puts back
+    // what the earlier lines took.
+    let mut taken = 0;
+    while taken < amounts.len() {
+        let amount = amounts[taken];
+        if amount != 0 {
+            if taken >= stock.len() || stock[taken] < amount {
+                let stop = if taken < stock.len() { taken } else { stock.len() };
+                let mut undone = 0;
+                while undone < stop {
+                    stock[undone] += amounts[undone];
+                    undone += 1;
+                }
+                return false;
+            }
+            stock[taken] -= amount;
+        }
+        taken += 1;
+    }
+    true
+}

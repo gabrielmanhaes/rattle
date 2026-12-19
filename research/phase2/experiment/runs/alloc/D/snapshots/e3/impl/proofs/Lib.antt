@@ -1,0 +1,10 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Runs
+pub from Rattle.freemap.crate.proofs.Runs use
+    fill-loop-index-preserved, find-loop-index-preserved, find-returns-then-index-size-clause-found
+
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub ruleset default_tactic = (auto)

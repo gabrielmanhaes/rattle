@@ -1,0 +1,213 @@
+-- One step of each loop, as facts about lists.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.dedup.specs use AtLeast, AtMost, Summarizes, ends_with, firsts_after, has, runs_after
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_set_other, at_set_same, drop_next, has_some, take_at, take_next, written_next
+from native.Bool use eqb
+from native.List use drop, drop-set_of_lt, get_elem?, length, length-set, set, take
+from native.Nat use eq-or-lt_of_le
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌
+from std.Option use some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- The last item of `xs ++ [ y ]` is `y`.
+pub ends_with_last : (x y : ℕ) (xs : List ℕ) → ends_with x (xs ++ [ y ]) ≡ eqb x y
+ends_with_last _ _ [] = refl
+ends_with_last _ _ (_ ∷ []) = refl
+ends_with_last x y (_ ∷ z ∷ rest) = ends_with_last x y (z ∷ rest)
+
+-- What `dedup_sorted` compares `x` with is the last item that it kept.
+pub after_last : (items : List ℕ) (kept x y : ℕ)
+    → 0 < kept → get_elem? items (kept - 1) ≡ some y → ends_with x (take kept items) ≡ eqb x y
+after_last items kept x y pos found =
+    let back : kept ≡ kept - 1 + 1 = omega in
+    ap (λ n. ends_with x (take n items)) back
+      ∙ ap (ends_with x) (take_next items (kept - 1) found)
+      ∙ ends_with_last x y (take (kept - 1) items)
+
+-- `x` isn't in `xs ++ [ y ]` if it isn't in `xs` and isn't `y`.
+pub has_not_after : (x y : ℕ) (xs : List ℕ) → has x xs ≡ false → y ≢ x → has x (xs ++ [ y ]) ≡ false
+has_not_after x y [] _ differs = grind_qf
+has_not_after x y (z ∷ rest) absent differs = grind_qf (has_not_after x y rest grind_qf differs)
+
+-- An item before position `n` is among the first `n` items.
+pub has_at : (x j n : ℕ) (xs : List ℕ) → get_elem? xs j ≡ some x → j < n → has x (take n xs) ≡ true
+has_at _ _ zero _ _ below = absurd (omega only below)
+has_at _ _ (suc _) [] found _ = absurd (grind only found)
+has_at x zero (suc n) (y ∷ rest) found _ = grind_qf found
+has_at x (suc j) (suc n) (y ∷ rest) found below = grind_qf (has_at x j n rest found (omega only below))
+
+-- Keeping a new item `x`, which isn't 0, from position `i` at position `kept`.
+pub firsts_keep : (items : List ℕ) (kept i x : ℕ)
+    → kept ≤ i → get_elem? items i ≡ some x → i < length items → eqb x 0 ≡ false → has x (take kept items) ≡ false
+    → firsts_after (take (kept + 1) (set items kept x)) (drop (i + 1) (set items kept x))
+      ≡ firsts_after (take kept items) (drop i items)
+firsts_keep items kept i x before found below nonzero fresh =
+    ap (λ front. firsts_after front (drop (i + 1) (set items kept x))) (written_next items kept x (omega only (before, below)))
+      ∙ ap (firsts_after (take kept items ++ [ x ])) (drop-set_of_lt (i + 1) items kept x (omega only before))
+      ∙ ap (λ b. firsts_after (cond b (take kept items) (take kept items ++ [ x ])) (drop (i + 1) items)) (sym fresh)
+      ∙ ap (λ b. firsts_after (cond b (take kept items) (cond (has x (take kept items)) (take kept items) (take kept items ++ [ x ])))
+          (drop (i + 1) items)) (sym nonzero)
+      ∙ ap (firsts_after (take kept items)) (sym (drop_next items i found))
+
+-- Passing over an item `x`, which isn't 0, that is already kept.
+pub firsts_skip : (items : List ℕ) (kept i x : ℕ)
+    → get_elem? items i ≡ some x → eqb x 0 ≡ false → has x (take kept items) ≡ true
+    → firsts_after (take kept items) (drop (i + 1) items) ≡ firsts_after (take kept items) (drop i items)
+firsts_skip items kept i x found nonzero seen =
+    ap (λ b. firsts_after (cond b (take kept items) (take kept items ++ [ x ])) (drop (i + 1) items)) (sym seen)
+      ∙ ap (λ b. firsts_after (cond b (take kept items) (cond (has x (take kept items)) (take kept items) (take kept items ++ [ x ])))
+          (drop (i + 1) items)) (sym nonzero)
+      ∙ ap (firsts_after (take kept items)) (sym (drop_next items i found))
+
+-- Passing over a 0.
+pub firsts_zero : (items : List ℕ) (kept i : ℕ)
+    → get_elem? items i ≡ some 0
+    → firsts_after (take kept items) (drop (i + 1) items) ≡ firsts_after (take kept items) (drop i items)
+firsts_zero items kept i found =
+    ap (firsts_after (take kept items)) (sym (drop_next items i found))
+
+-- The same two steps for runs.
+pub runs_keep : (items : List ℕ) (kept i x : ℕ)
+    → kept ≤ i → get_elem? items i ≡ some x → i < length items → ends_with x (take kept items) ≡ false
+    → runs_after (take (kept + 1) (set items kept x)) (drop (i + 1) (set items kept x))
+      ≡ runs_after (take kept items) (drop i items)
+runs_keep items kept i x before found below fresh =
+    ap (λ front. runs_after front (drop (i + 1) (set items kept x))) (written_next items kept x (omega only (before, below)))
+      ∙ ap (runs_after (take kept items ++ [ x ])) (drop-set_of_lt (i + 1) items kept x (omega only before))
+      ∙ ap (λ b. runs_after (cond b (take kept items) (take kept items ++ [ x ])) (drop (i + 1) items)) (sym fresh)
+      ∙ ap (runs_after (take kept items)) (sym (drop_next items i found))
+
+pub runs_skip : (items : List ℕ) (kept i x : ℕ)
+    → get_elem? items i ≡ some x → ends_with x (take kept items) ≡ true
+    → runs_after (take kept items) (drop (i + 1) items) ≡ runs_after (take kept items) (drop i items)
+runs_skip items kept i x found seen =
+    ap (λ b. runs_after (cond b (take kept items) (take kept items ++ [ x ])) (drop (i + 1) items)) (sym seen)
+      ∙ ap (runs_after (take kept items)) (sym (drop_next items i found))
+
+-- `x` isn't among the first `e` items if it isn't among the first `s` and isn't any item from `s` up to `e`.
+pub has_none_between : (x s e : ℕ) (xs : List ℕ)
+    → s ≤ e → e ≤ length xs → has x (take s xs) ≡ false
+    → ((p v : ℕ) → s ≤ p → p < e → get_elem? xs p ≡ some v → v ≢ x)
+    → has x (take e xs) ≡ false
+has_none_between _ _ zero _ _ _ _ _ = refl
+has_none_between x s (suc e) xs within short before others = elim (eq-or-lt_of_le within) [
+  | inl same ↦ subst (λ n. has x (take n xs) ≡ false) same before
+  | inr below ↦
+      let found = has_some xs e (omega only short) in
+      ap (has x) (take_at xs e found.1)
+        ∙ has_not_after x found.0 (take e xs)
+            (has_none_between x s e xs (omega only below) (omega only short) before
+              (λ p v after inside. others p v after (omega only inside)))
+            (others e found.0 (omega only below) omega found.1)
+]
+
+-- Two values at the same place are the same.
+pub same_value : (xs : List ℕ) (i j : ℕ) {v w : ℕ} → i ≡ j → get_elem? xs i ≡ some v → get_elem? xs j ≡ some w → v ≡ w
+same_value xs i j {v} {w} same at_i at_j =
+    some-injective v w (sym at_i ∙ ap (get_elem? xs) same ∙ at_j)
+
+-- What `keep` leaves: the summary of the first `kept + 1` items, once `x` is kept at `kept`, in the block `last`,
+-- which starts at `s` and whose least item is now `low`.
+pub summary_grows : (items bounds lows highs : List ℕ) (kept blocks last s low top x : ℕ)
+    → Summarizes items kept bounds lows highs blocks
+    → AtMost top kept items → x ≤ top
+    → last ≤ blocks → blocks ≤ last + 1
+    → last < length lows → last < length highs → last + 1 < length bounds → kept < length items
+    → get_elem? bounds last ≡ some s → AtLeast low s kept items → low ≤ x
+    → Summarizes (set items kept x) (kept + 1) (set bounds (last + 1) (kept + 1)) (set lows last low)
+        (set highs last top) (last + 1)
+summary_grows items bounds lows highs kept blocks last s low top x sum on_top x_top early late in_lows in_highs
+    in_bounds room start above low_x =
+    let items' = set items kept x in
+    let bounds' = set bounds (last + 1) (kept + 1) in
+    let lows' = set lows last low in
+    let highs' = set highs last top in
+    let old_item : (p : ℕ) → p < kept → get_elem? items' p ≡ get_elem? items p =
+      λ p below. at_set_other items kept p x (λ e. omega only (e, below)) in
+    let new_item : get_elem? items' kept ≡ some x = at_set_same items kept x room in
+    let old_bound : (b : ℕ) → b ≤ last → get_elem? bounds' b ≡ get_elem? bounds b =
+      λ b le. at_set_other bounds (last + 1) b (kept + 1) (λ e. omega only (e, le)) in
+    let new_bound : get_elem? bounds' (last + 1) ≡ some (kept + 1) = at_set_same bounds (last + 1) (kept + 1) in_bounds in
+    let old_low : (b : ℕ) → b < last → get_elem? lows' b ≡ get_elem? lows b =
+      λ b lt. at_set_other lows last b low (λ e. omega only (e, lt)) in
+    let new_low : get_elem? lows' last ≡ some low = at_set_same lows last low in_lows in
+    let old_high : (b : ℕ) → b < last → get_elem? highs' b ≡ get_elem? highs b =
+      λ b lt. at_set_other highs last b top (λ e. omega only (e, lt)) in
+    let new_high : get_elem? highs' last ≡ some top = at_set_same highs last top in_highs in
+    let s_kept : s ≤ kept = sum.6 last s early start in
+    -- An item of `items'` before `end`, where `end ≤ kept`, is one of `items`.
+    let old_before : (end p v : ℕ) → end ≤ kept → p < end → get_elem? items' p ≡ some v → get_elem? items p ≡ some v =
+      λ end p v short below found. sym (old_item p (omega only (short, below))) ∙ found in
+    -- Each item from `s` up to `kept + 1` is at least `low`.
+    let last_low : AtLeast low s (kept + 1) items' =
+      λ p v after below found. let le : p ≤ kept = omega only below in elim (eq-or-lt_of_le le) [
+        | inl at_end ↦ omega only (low_x, same_value items' p kept at_end found new_item)
+        | inr inside ↦ above p v after inside (sym (old_item p inside) ∙ found)
+      ] in
+    -- Each item before `kept + 1` is at most `top`.
+    let last_high : AtMost top (kept + 1) items' =
+      λ p v below found. let le : p ≤ kept = omega only below in elim (eq-or-lt_of_le le) [
+        | inl at_end ↦ omega only (x_top, same_value items' p kept at_end found new_item)
+        | inr inside ↦ on_top p v inside (sym (old_item p inside) ∙ found)
+      ] in
+    ( omega only (in_bounds, length-set bounds (last + 1) (kept + 1))
+    , omega only (in_lows, length-set lows last low)
+    , omega only (in_highs, length-set highs last top)
+    , omega only (room, length-set items kept x)
+    , old_bound 0 omega ∙ sum.4
+    , new_bound
+    , (λ b e le found. elim (eq-or-lt_of_le le) [
+        | inl at_end ↦ omega only (same_value bounds' b (last + 1) at_end found new_bound)
+        | inr inside ↦ omega only (sum.6 b e (omega only (inside, early)) (sym (old_bound b (omega only inside)) ∙ found))
+      ])
+    , (λ b s1 e lt found_s found_e. let le : b ≤ last = omega only lt in elim (eq-or-lt_of_le le) [
+        | inl at_last ↦
+            let same_s : s1 ≡ s = same_value bounds b last at_last (sym (old_bound b le) ∙ found_s) start in
+            let same_e : e ≡ kept + 1 = same_value bounds' (b + 1) (last + 1) (ap (λ k. k + 1) at_last) found_e new_bound in
+            omega only (same_s, same_e, s_kept)
+        | inr inside ↦
+            sum.7 b s1 e (omega only (inside, early)) (sym (old_bound b le) ∙ found_s)
+              (sym (old_bound (b + 1) (omega only inside)) ∙ found_e)
+      ])
+    , (λ b s1 e lo lt found_s found_e found_lo. let le : b ≤ last = omega only lt in elim (eq-or-lt_of_le le) [
+        | inl at_last ↦
+            let same_s : s1 ≡ s = same_value bounds b last at_last (sym (old_bound b le) ∙ found_s) start in
+            let same_e : e ≡ kept + 1 = same_value bounds' (b + 1) (last + 1) (ap (λ k. k + 1) at_last) found_e new_bound in
+            let same_lo : lo ≡ low = same_value lows' b last at_last found_lo new_low in
+            λ p v after below found.
+              omega only (same_lo, last_low p v (omega only (after, same_s)) (omega only (below, same_e)) found)
+        | inr inside ↦
+            let found_e' = sym (old_bound (b + 1) (omega only inside)) ∙ found_e in
+            let e_kept : e ≤ kept = sum.6 (b + 1) e (omega only (inside, early)) found_e' in
+            let old = sum.8 b s1 e lo (omega only (inside, early)) (sym (old_bound b le) ∙ found_s) found_e'
+              (sym (old_low b inside) ∙ found_lo) in
+            λ p v after below found. old p v after below (old_before e p v e_kept below found)
+      ])
+    , (λ b e hi lt found_e found_hi. let le : b ≤ last = omega only lt in elim (eq-or-lt_of_le le) [
+        | inl at_last ↦
+            let same_e : e ≡ kept + 1 = same_value bounds' (b + 1) (last + 1) (ap (λ k. k + 1) at_last) found_e new_bound in
+            let same_hi : hi ≡ top = same_value highs' b last at_last found_hi new_high in
+            λ p v below found. omega only (same_hi, last_high p v (omega only (below, same_e)) found)
+        | inr inside ↦
+            let found_e' = sym (old_bound (b + 1) (omega only inside)) ∙ found_e in
+            let e_kept : e ≤ kept = sum.6 (b + 1) e (omega only (inside, early)) found_e' in
+            let old = sum.9 b e hi (omega only (inside, early)) found_e' (sym (old_high b inside) ∙ found_hi) in
+            λ p v below found. old p v below (old_before e p v e_kept below found)
+      ])
+    )
+
+-- Keeping `x` at `kept` leaves no item above a `high` that is at least `top` and `x`.
+pub at_most_grows : (items : List ℕ) (kept top high x : ℕ)
+    → AtMost top kept items → top ≤ high → x ≤ high → kept < length items
+    → AtMost high (kept + 1) (set items kept x)
+at_most_grows items kept top high x below top_high x_high room = λ p v lt found.
+    let le : p ≤ kept = omega only lt in
+    elim (eq-or-lt_of_le le) [
+    | inl at_end ↦ omega only (x_high, same_value (set items kept x) p kept at_end found (at_set_same items kept x room))
+    | inr inside ↦
+        omega only (top_high, below p v inside (sym (at_set_other items kept p x (λ e. omega only (e, inside))) ∙ found))
+    ]

@@ -1,0 +1,110 @@
+//! What the stakeholder requires of `stock`, as callers whose contracts state it.
+//! Each public function here calls the API and states a required property in its `ensures`.
+//! A function in module `accepted` names an API function whose every allowed result is accepted.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use get_or, length, set };
+
+/// Requirement 1: `reserve` succeeds exactly when `amount` is not 0, `item < stock.len()` and
+/// `amount <= stock[item]` (change request 1: a request for 0 units fails, for any item).
+pub fn reserve_decides(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures { (result ≡ true) ↔ ((0 < amount) × (item < length stock.old) × (amount ≤ get_or stock.old item 0)) }
+{
+    stock::reserve(stock, item, amount)
+}
+
+/// Change request 1: `reserve` of 0 units returns `false`, for any item, and leaves the table as it was.
+pub fn reserve_zero_fails(stock: &mut [u32], item: usize) -> bool
+    ensures { result ≡ false }
+    ensures { stock.new ≡ stock.old }
+{
+    stock::reserve(stock, item, 0)
+}
+
+/// Requirement 1: when `reserve` succeeds, `stock[item]` goes down by `amount`, and no other count changes.
+pub fn reserve_takes(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures { result ≡ true → stock.new ≡ set stock.old item (get_or stock.old item 0 - amount) }
+{
+    stock::reserve(stock, item, amount)
+}
+
+/// Requirement 1: when `reserve` fails, the table is unchanged.
+pub fn reserve_fails_cleanly(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures { result ≡ false → stock.new ≡ stock.old }
+{
+    stock::reserve(stock, item, amount)
+}
+
+/// Requirement 2: `release` succeeds exactly when `amount` is not 0, `item < stock.len()` and
+/// `stock[item] + amount <= u32::MAX` (change request 1: a request for 0 units fails, for any item).
+pub fn release_decides(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures { (result ≡ true) ↔ ((0 < amount) × (item < length stock.old) × (get_or stock.old item 0 + amount ≤ 4294967295)) }
+{
+    stock::release(stock, item, amount)
+}
+
+/// Change request 1: `release` of 0 units returns `false`, for any item, and leaves the table as it was.
+pub fn release_zero_fails(stock: &mut [u32], item: usize) -> bool
+    ensures { result ≡ false }
+    ensures { stock.new ≡ stock.old }
+{
+    stock::release(stock, item, 0)
+}
+
+/// Requirement 2: when `release` succeeds, `stock[item]` goes up by `amount`, and no other count changes.
+pub fn release_puts(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures { result ≡ true → stock.new ≡ set stock.old item (get_or stock.old item 0 + amount) }
+{
+    stock::release(stock, item, amount)
+}
+
+/// Requirement 2: when `release` fails, the table is unchanged.
+pub fn release_fails_cleanly(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures { result ≡ false → stock.new ≡ stock.old }
+{
+    stock::release(stock, item, amount)
+}
+
+/// Change request 2: `reserve_order` succeeds exactly when the order has no more entries than the table has items
+/// and each item has at least the units that the order needs (0 entries need nothing).
+pub fn reserve_order_decides(stock: &mut [u32], amounts: &[u32]) -> bool
+    ensures { (result ≡ true) ↔ ((length amounts.now ≤ length stock.old) × ((i : ℕ) → i < length amounts.now → get_or amounts.now i 0 ≤ get_or stock.old i 0)) }
+{
+    stock::reserve_order(stock, amounts)
+}
+
+/// Change request 2: when `reserve_order` succeeds, each item's count goes down by what the order needs of it.
+pub fn reserve_order_takes(stock: &mut [u32], amounts: &[u32]) -> bool
+    ensures { result ≡ true → (i : ℕ) → get_or stock.new i 0 + get_or amounts.now i 0 ≡ get_or stock.old i 0 }
+{
+    stock::reserve_order(stock, amounts)
+}
+
+/// Change request 2: when `reserve_order` fails, the table is exactly as it was.
+pub fn reserve_order_fails_cleanly(stock: &mut [u32], amounts: &[u32]) -> bool
+    ensures { result ≡ false → stock.new ≡ stock.old }
+{
+    stock::reserve_order(stock, amounts)
+}
+
+/// Answer Q-order-empty, Q-order-zero-entries: an order that needs nothing, and fits the table, succeeds and changes
+/// nothing.
+pub fn reserve_order_needs_nothing(stock: &mut [u32], amounts: &[u32]) -> bool
+    ensures { length amounts.now ≤ length stock.old → ((i : ℕ) → get_or amounts.now i 0 ≡ 0) → result ≡ true }
+    ensures { ((i : ℕ) → get_or amounts.now i 0 ≡ 0) → (i : ℕ) → get_or stock.new i 0 ≡ get_or stock.old i 0 }
+{
+    stock::reserve_order(stock, amounts)
+}
+
+/// Answer Q-order-longer: an order with more entries than the table has items is refused, even if they are zeros.
+pub fn reserve_order_longer_refused(stock: &mut [u32], amounts: &[u32]) -> bool
+    ensures { length stock.old < length amounts.now → result ≡ false }
+    ensures { length stock.old < length amounts.now → stock.new ≡ stock.old }
+{
+    stock::reserve_order(stock, amounts)
+}
+
+/// Freedoms that the stakeholder accepts: none. The contracts fix every result and the whole table after each call.
+pub mod accepted {}

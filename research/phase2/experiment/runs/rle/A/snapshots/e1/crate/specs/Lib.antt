@@ -1,0 +1,17 @@
+-- What a run-length encoding means.
+
+from Prim.Native.Nat use ℕ, ◌<◌
+from native.List use replicate
+from std.List use List, [], ◌++◌, ◌∷◌
+
+-- The bytes that an encoding stands for: each pair `count, byte` stands for `count` copies of `byte`.
+abbrev pub Expand : List ℕ → List ℕ
+Expand [] = []
+Expand (_ ∷ []) = []
+Expand (count ∷ byte ∷ rest) = replicate count byte ++ Expand rest
+
+-- A valid encoding is whole pairs, each with a count of at least 1. `encode` writes only these.
+abbrev pub Valid : List ℕ → Type 0
+Valid [] = Unit {0}
+Valid (_ ∷ []) = ⊥
+Valid (count ∷ _ ∷ rest) = (0 < count) × Valid rest

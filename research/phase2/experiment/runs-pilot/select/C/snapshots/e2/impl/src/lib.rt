@@ -1,0 +1,118 @@
+//! Picking items out of a list of numbers: a largest one, the best fit within a limit, and the k-th smallest.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// The position of a largest item, or `None` if there are no items.
+pub fn max_index(items: &[u32]) -> Option<usize>
+    ensures empty { result ≡ None → length items.now ≡ 0 }
+    ensures largest { (at : ℕ) → result ≡ Some at → specs.IsMaxAt items.now at }
+{
+    let len = items.len();
+    if len == 0 {
+        return None;
+    }
+    let mut best = 0;
+    let mut top = items[0];
+    let mut index = 1;
+    while index < len {
+        let item = items[index];
+        if item > top {
+            best = index;
+            top = item;
+        }
+        index += 1;
+    }
+    Some(best)
+}
+
+/// The position of the largest item that fits within `limit`, or `None` if no item fits. An item fits when it is
+/// at most `limit`, so an item equal to `limit` (an exact fit) fits and is the best fit.
+pub fn best_fit(items: &[u32], limit: u32) -> Option<usize>
+    ensures none_fit { result ≡ None → specs.NoneFits items.now limit }
+    ensures best { (at : ℕ) → result ≡ Some at → specs.IsBestFitAt items.now limit at }
+{
+    let len = items.len();
+    let mut found = false;
+    let mut best = 0;
+    let mut top = 0;
+    let mut index = 0;
+    while index < len {
+        let item = items[index];
+        if item <= limit {
+            if item == limit {
+                // Nothing that fits is larger than an exact fit.
+                return Some(index);
+            }
+            if found {
+                if item > top {
+                    best = index;
+                    top = item;
+                }
+            } else {
+                found = true;
+                best = index;
+                top = item;
+            }
+        }
+        index += 1;
+    }
+    if found { Some(best) } else { None }
+}
+
+/// The k-th smallest item, counting from 0 and counting repeated values: the item that sorting would put at
+/// position `k`. If `k` is past the end (at least the number of items), the last such item: a largest item, as
+/// for the 100th percentile. `None` only if there are no items.
+pub fn kth_smallest(items: &[u32], k: usize) -> Option<u32>
+    ensures empty { result ≡ None → length items.now ≡ 0 }
+    ensures kth { (value : ℕ) → result ≡ Some value → k < length items.now → specs.IsKth items.now k value }
+    ensures past_end {
+        (value : ℕ) → result ≡ Some value → length items.now ≤ k
+            → specs.IsKth items.now (length items.now - 1) value
+    }
+{
+    let len = items.len();
+    if len == 0 {
+        return None;
+    }
+    let rank = if k < len { k } else { len - 1 };
+    // The answer lies between the smallest item and the largest.
+    let mut low = items[0];
+    let mut high = low;
+    let mut index = 1;
+    while index < len {
+        let item = items[index];
+        if item < low {
+            low = item;
+        }
+        if item > high {
+            high = item;
+        }
+        index += 1;
+    }
+    // Search the values for the least one with more than `rank` items at most it. At most `rank` items are below
+    // `low`, and more than `rank` are at most `high`.
+    while low < high {
+        let middle = low + (high - low) / 2;
+        if rank < count_at_most(items, middle) {
+            high = middle;
+        } else {
+            low = middle + 1;
+        }
+    }
+    Some(low)
+}
+
+/// How many items are at most `value`.
+fn count_at_most(items: &[u32], value: u32) -> usize
+    ensures { result ≡ specs.at_most value items.now }
+{
+    let mut count = 0;
+    for &item in items {
+        if item <= value {
+            count += 1;
+        }
+    }
+    count
+}

@@ -107,5 +107,16 @@ single valuation would be arbitrary.
   state. Censored events are reported.
 - Pilot: 2 families × 4 workflows × first 2 events, then protocol fixes, recorded below, before the full run.
 
-### Changes after the pilot
-(recorded here)
+### Changes after the pilot (pilot: search, select × A–D × events 1–2, 2026-12-19)
+1. **Tool defect found by a participant (critical, fixed before the campaign).** In select/D, adequacy.sh reported 60
+   "verified" alternative implementations that break the contract (e.g. `max_index([]) -> Some(0)`). Cause: a candidate
+   literal didn't fit `u32`, the alternatives crate failed to compile, and the report still listed the rows of a table
+   that no passing build had proved. The spec owner noticed and refused to trust it. Fix: a table counts only after a
+   passing build (others, cases, claims); candidate values are filtered by type. Regression case added.
+2. **Packages with `rattle_test` were refused** ("other rules"), so follows/adequacy said UNKNOWN for the baseline
+   implementations. Fix: the rules that `rattle_test` writes are allowed.
+3. **Shared tool work folder.** Concurrent follows.sh runs from different cells waited on one lock, and an edit of the
+   lock during the pilot crashed one run. Fix: `FOLLOWS_RUN` gives each cell its own folder.
+4. **Reasoning effort varied by agent** (low/medium/high chosen automatically). The campaign pins every participant
+   role to the same effort (see the runs' logs for the setting used).
+5. Pilot data stay in `runs-pilot/` and are not pooled with the campaign.

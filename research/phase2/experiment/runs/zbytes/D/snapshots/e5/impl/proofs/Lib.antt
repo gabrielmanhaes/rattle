@@ -1,0 +1,188 @@
+from RattleGenerated.Prelude use ThisTarget, inl, inr, ℕ, ◌+◌, ◌<◌, ◌≤◌
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Words
+
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.bytes.crate.needs as needs
+from Rattle.bytes.crate.proofs.Words use
+    differ_after, equal_low_bytes, extend, first_difference, in_word, loaded, not_in_word, one_byte,
+    one_byte_differs, reaches, shorter, zeros-differ, zeros-le, zeros-same
+from Rattle.format.specs.Bytes use little_endian
+from native.List use take
+from std.List use [], ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- loads
+
+pub load16-returns {𝓁} : needs.load16-returns-goal {𝓁}
+load16-returns known =
+    loaded 2 _ _ _ known.from_le_bytes.range known.from_le_bytes.ensures.value.1
+      known.copy_chunk_at.ensures.value
+
+pub load32-returns {𝓁} : needs.load32-returns-goal {𝓁}
+load32-returns known =
+    loaded 4 _ _ _ known.from_le_bytes.range known.from_le_bytes.ensures.value.1
+      known.copy_chunk_at.ensures.value
+
+pub load64-returns {𝓁} : needs.load64-returns-goal {𝓁}
+load64-returns known =
+    loaded 8 _ _ _ known.from_le_bytes.range known.from_le_bytes.ensures.value.1
+      known.copy_chunk_at.ensures.value
+
+-- ---- equal_bytes
+
+pub equal_bytes-returns-clause-differ {𝓁} : needs.equal_bytes-returns-clause-differ-goal {𝓁}
+equal_bytes-returns-clause-differ known =
+    λ ne. omega (zeros-differ _ _ _ known.trailing_zeros.ensures.value ne)
+
+pub equal_bytes-returns-clause-same {𝓁} : needs.equal_bytes-returns-clause-same-goal {𝓁}
+equal_bytes-returns-clause-same known =
+    λ e. omega (zeros-same _ _ _ known.trailing_zeros.ensures.value e)
+
+pub equal_bytes-returns-clause-equal {𝓁} : needs.equal_bytes-returns-clause-equal-goal {𝓁}
+equal_bytes-returns-clause-equal known =
+    let t = known.trailing_zeros.ensures.value in
+    equal_low_bytes _ _ _ (zeros-le _ _ t) t.zeros
+
+pub equal_bytes-returns-clause-longest {𝓁} : needs.equal_bytes-returns-clause-longest-goal {𝓁}
+equal_bytes-returns-clause-longest known = first_difference _ _ _ known.trailing_zeros.ensures.value
+
+-- ---- same_words
+
+pub same_words-words-preserved {𝓁} : needs.same_words-words-preserved-goal {𝓁}
+same_words-words-preserved known =
+    let inv = known.words.invariant in
+    let len = known.len.result in
+    let s = known.args.s.now in
+    (omega (inv.0, known.len.is),
+      omega (known.requires.a.1, inv.0, known.if-len-most.is, known.len.is),
+      omega (known.requires.b.1, inv.0, known.if-len-most.is, known.len.is),
+      extend known.words.len 8 len known.args.a known.args.b s known.len.is inv.3
+        (in_word 8 known.words.x known.words.y _ _ omega inv.4 inv.5
+          (ap (λ (v : ℕ). take 8 (little_endian 8 v)) known.if-x-y.is)),
+      known.load64-x-then-len-most.ensures.value.value,
+      known.load64-y-then-len-most.ensures.value.value)
+
+pub same_words-returns-clause-equal {𝓁} : needs.same_words-returns-clause-equal-goal {𝓁}
+same_words-returns-clause-equal known =
+    let inv = known.words.invariant in
+    let eb = known.equal_bytes in
+    let s = known.args.s.now in
+    shorter known.min.result (known.words.len + eb.result) _ _ (omega (known.min.ensures.value))
+      (extend known.words.len eb.result (known.words.len + eb.result) known.args.a known.args.b s refl
+        inv.3
+        (in_word eb.result known.words.x known.words.y _ _ eb.ensures.few inv.4 inv.5
+          eb.ensures.equal))
+
+pub same_words-returns-clause-longest {𝓁} : needs.same_words-returns-clause-longest-goal {𝓁}
+same_words-returns-clause-longest known = λ lt.
+    let inv = known.words.invariant in
+    let eb = known.equal_bytes in
+    let s = known.args.s.now in
+    elim known.not-then-x-y.branch [
+      | inl way ↦
+          let few : eb.result < 8 = eb.ensures.differ way.if-x-y.is in
+          differ_after known.words.len (eb.result + 1) (known.min.result + 1) known.args.a
+            known.args.b s (omega (known.min.ensures.value, lt))
+            (not_in_word (eb.result + 1) known.words.x known.words.y _ _ omega inv.4 inv.5
+              (eb.ensures.longest few))
+      | inr way ↦
+          absurd (omega (eb.ensures.same way.if-x-y.is, way.if-len-most.is, known.min.ensures.value,
+            lt))
+    ]
+
+-- ---- extend_match
+
+pub extend_match-returns-then-x-y-clause-equal {𝓁} :
+    needs.extend_match-returns-then-x-y-clause-equal-goal {𝓁}
+extend_match-returns-then-x-y-clause-equal known =
+    let eb = known.equal_bytes in
+    extend known.words.len eb.result (known.words.len + eb.result) known.args.a known.args.b
+      known.args.s.now refl known.words.invariant.2
+      (in_word eb.result known.load64.result known.load64-2.result _ _ eb.ensures.few
+        known.load64.ensures.value.value known.load64-2.ensures.value.value eb.ensures.equal)
+
+pub extend_match-returns-then-x-y-clause-longest {𝓁} :
+    needs.extend_match-returns-then-x-y-clause-longest-goal {𝓁}
+extend_match-returns-then-x-y-clause-longest known = λ lt.
+    let eb = known.equal_bytes in
+    let few : eb.result < 8 = eb.ensures.differ known.if-x-y.is in
+    differ_after known.words.len (eb.result + 1) (known.words.len + eb.result + 1) known.args.a
+      known.args.b known.args.s.now omega
+      (not_in_word (eb.result + 1) known.load64.result known.load64-2.result _ _ omega
+        known.load64.ensures.value.value known.load64-2.ensures.value.value (eb.ensures.longest few))
+
+pub extend_match-words-preserved {𝓁} : needs.extend_match-words-preserved-goal {𝓁}
+extend_match-words-preserved known =
+    let inv = known.words.invariant in
+    (omega (inv.0, known.len.is), omega (inv.1, known.len.is, known.words-test.is),
+      extend known.words.len 8 known.len.result known.args.a known.args.b known.args.s.now
+        known.len.is inv.2
+        (in_word 8 known.load64.result known.load64-2.result _ _ omega
+          known.load64.ensures.value.value known.load64-2.ensures.value.value
+          (ap (λ (v : ℕ). take 8 (little_endian 8 v)) known.if-x-y.is)))
+
+-- The last word overlaps the match so far, so it matches at least as far.
+reached {𝓁} : (known : needs.extend_match-at-returns-then-most-ge8-clause-within {𝓁})
+    → known.words.len ≤ known.last.result + known.equal_bytes-then-most-ge8.result
+reached known =
+    let inv = known.words.invariant in
+    let eb = known.equal_bytes-then-most-ge8 in
+    reaches known.words.len known.last.result eb.result known.args.a known.args.b _ _ known.args.s.now
+      (omega (known.last.is, known.words-test.is, known.if-most-ge8.is, inv.1))
+      (omega (known.last.is, known.if-most-ge8.is, inv.1))
+      eb.ensures.few inv.2 known.load64-then-most-ge8.ensures.value.value
+      known.load64-then-most-ge8-2.ensures.value.value eb.ensures.longest
+
+pub extend_match-returns-then-most-ge8-clause-within {𝓁} :
+    needs.extend_match-returns-then-most-ge8-clause-within-goal {𝓁}
+extend_match-returns-then-most-ge8-clause-within known =
+    let eb = known.equal_bytes-then-most-ge8 in
+    (omega (reached known, known.words.invariant.0),
+      omega (known.last.is, known.if-most-ge8.is, eb.ensures.few))
+
+pub extend_match-returns-then-most-ge8-clause-equal {𝓁} :
+    needs.extend_match-returns-then-most-ge8-clause-equal-goal {𝓁}
+extend_match-returns-then-most-ge8-clause-equal known =
+    let eb = known.equal_bytes-then-most-ge8 in
+    let last = known.last.result in
+    extend last eb.result (last + eb.result) known.args.a known.args.b known.args.s.now refl
+      (shorter last known.words.len _ _
+        (omega (known.last.is, known.words-test.is, known.if-most-ge8.is))
+        known.words.invariant.2)
+      (in_word eb.result _ _ _ _ eb.ensures.few known.load64-then-most-ge8.ensures.value.value
+        known.load64-then-most-ge8-2.ensures.value.value eb.ensures.equal)
+
+pub extend_match-returns-then-most-ge8-clause-longest {𝓁} :
+    needs.extend_match-returns-then-most-ge8-clause-longest-goal {𝓁}
+extend_match-returns-then-most-ge8-clause-longest known = λ lt.
+    let eb = known.equal_bytes-then-most-ge8 in
+    let last = known.last.result in
+    let few : eb.result < 8 = omega (known.last.is, known.if-most-ge8.is, lt) in
+    differ_after last (eb.result + 1) (last + eb.result + 1) known.args.a known.args.b
+      known.args.s.now omega
+      (not_in_word (eb.result + 1) _ _ _ _ omega known.load64-then-most-ge8.ensures.value.value
+        known.load64-then-most-ge8-2.ensures.value.value (eb.ensures.longest few))
+
+pub extend_match-tail-preserved {𝓁} : needs.extend_match-tail-preserved-goal {𝓁}
+extend_match-tail-preserved known =
+    let inv = known.tail.invariant in
+    let s = known.args.s.now in
+    let byte_a = one_byte s (known.args.a + known.tail.len) _ known.element-s.is in
+    let byte_b = one_byte s (known.args.b + known.tail.len) _ known.element-s-2.is in
+    (omega (inv.0, known.len.is), omega (known.if-len-most.is, known.len.is),
+      extend known.tail.len 1 known.len.result known.args.a known.args.b s known.len.is inv.2
+        (byte_a ∙ ap (λ (v : ℕ). v ∷ []) known.if-s-s.is ∙ sym byte_b))
+
+pub extend_match-returns-clause-longest {𝓁} : needs.extend_match-returns-clause-longest-goal {𝓁}
+extend_match-returns-clause-longest known = λ lt.
+    elim known.not-then-len-most.branch [
+      | inl way ↦ absurd (omega (way.if-len-most.is, lt))
+      | inr way ↦
+          differ_after known.tail.len 1 (known.tail.len + 1) known.args.a known.args.b
+            known.args.s.now refl
+            (one_byte_differs known.args.s.now _ _ _ _ way.element-s.is way.element-s-2.is
+              way.if-s-s.is)
+    ]

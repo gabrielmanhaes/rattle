@@ -1,0 +1,26 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.stock.crate.given use reserve_order-given
+from Rattle.stock.specs use count
+from native.List use length
+from std.Path use ◌≡◌
+
+abbrev pub reserve_order {𝓁} : reserve_order-given {𝓁, _}
+reserve_order = record {
+  loop-i = λ now.
+    (now.i ≤ length now.amounts.now)
+    × (length now.amounts.now ≤ length now.stock.old)
+    × (now.stock.old ≡ now.args.stock.old)
+    × ((k : ℕ) → k < now.i → count now.amounts.now k ≤ count now.stock.old k);
+  loop-i-measure = λ now. length now.amounts - now.i;
+  loop-j = λ now.
+    (now.j ≤ length now.amounts.now)
+    × (length now.amounts.now ≤ length now.args.stock.old)
+    × (length now.stock.old ≡ length now.args.stock.old)
+    × ((k : ℕ) → k < length now.amounts.now → count now.amounts.now k ≤ count now.args.stock.old k)
+    × ((k : ℕ) → k < now.j → count now.stock.old k + count now.amounts.now k ≡ count now.args.stock.old k)
+    × ((k : ℕ) → now.j ≤ k → count now.stock.old k ≡ count now.args.stock.old k);
+  loop-j-measure = λ now. length now.amounts - now.j;
+}

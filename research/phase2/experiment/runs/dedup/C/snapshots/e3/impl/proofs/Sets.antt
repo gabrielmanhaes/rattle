@@ -1,0 +1,205 @@
+-- The runs of a sorted list's nonzero items are its distinct nonzero values, each once.
+from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
+from Rattle.core.specs.Traits.Cmp use Greater, nat_cmp
+from Rattle.dedup.crate.proofs.Lists use ends_with-snoc
+from Rattle.dedup.specs use ends_with, firsts, firsts_after, has, nonzero, runs, runs_after
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff
+from native.List use get_elem?
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.HLevel use ⊥_prop
+from std.List use
+    List, Mem, Memᴰ, Nodup, Nodup-cons, Nodup-nil, Perm, [], eq-or-mem_of_mem-cons, mem-cons_of_mem,
+    not-mem-nil, perm_append_singleton, perm_ext_iff_of_Nodup, ◌++◌, ◌∷◌
+use std.List.Perm
+from std.Logic use ◌↔◌, ◌≢◌
+use std.Logic.Or
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Order
+
+-- Each item is at least `m`.
+abbrev pub AtLeast : ℕ → List ℕ → Type 0
+AtLeast _ [] = Unit {0}
+AtLeast m (x ∷ rest) = (m ≤ x) × AtLeast m rest
+
+-- Each item is at most `m`.
+abbrev pub AtMost : ℕ → List ℕ → Type 0
+AtMost _ [] = Unit {0}
+AtMost m (x ∷ rest) = (x ≤ m) × AtMost m rest
+
+-- Each item is at most each later one.
+abbrev pub Rising : List ℕ → Type 0
+Rising [] = Unit {0}
+Rising (x ∷ rest) = AtLeast x rest × Rising rest
+
+-- The same, by positions.
+abbrev pub SortedAt : List ℕ → Type 0
+SortedAt l = (i j x y : ℕ) → i < j → get_elem? l i ≡ some x → get_elem? l j ≡ some y → x ≤ y
+
+pub le-of-cmp : (x y : ℕ) → (nat_cmp x y ≡ Greater → ⊥) → x ≤ y
+le-of-cmp x y h = grind_qf
+
+at_least-of : (x : ℕ) (rest : List ℕ) → ((j y : ℕ) → get_elem? rest j ≡ some y → x ≤ y) → AtLeast x rest
+at_least-of x [] _ = tt
+at_least-of x (y ∷ rest) below = (below 0 y refl, at_least-of x rest (λ j z found. below (suc j) z found))
+
+pub rising-of : (l : List ℕ) → SortedAt l → Rising l
+rising-of [] _ = tt
+rising-of (x ∷ rest) sorted =
+    (at_least-of x rest (λ j y found. sorted 0 (suc j) x y (omega only) refl found),
+      rising-of rest (λ i j a b lt fa fb. sorted (suc i) (suc j) a b (omega only lt) fa fb))
+
+at_least-nonzero : (m : ℕ) (l : List ℕ) → AtLeast m l → AtLeast m (nonzero l)
+at_least-nonzero m [] _ = tt
+at_least-nonzero m (x ∷ rest) h = pick (eqb x 0) (at_least-nonzero m rest h.1)
+  where
+    pick : (b : Bool) → AtLeast m (nonzero rest) → AtLeast m (cond b (nonzero rest) (x ∷ nonzero rest))
+    pick true r = r
+    pick false r = (h.0, r)
+
+pub rising-nonzero : (l : List ℕ) → Rising l → Rising (nonzero l)
+rising-nonzero [] _ = tt
+rising-nonzero (x ∷ rest) h = pick (eqb x 0) (rising-nonzero rest h.1)
+  where
+    pick : (b : Bool) → Rising (nonzero rest) → Rising (cond b (nonzero rest) (x ∷ nonzero rest))
+    pick true r = r
+    pick false r = (at_least-nonzero x rest h.0, r)
+
+at_most-snoc : (m x : ℕ) (kept : List ℕ) → AtMost m kept → m ≤ x → AtMost x (kept ++ [ m ])
+at_most-snoc m x [] _ le = (le, tt)
+at_most-snoc m x (y ∷ kept) h le = (omega only (h.0, le), at_most-snoc m x kept h.1 le)
+
+-- ---- Membership, as `has` tests it
+
+pub has-append : (x : ℕ) (front back : List ℕ) → has x (front ++ back) ≡ (has x front || has x back)
+has-append x [] back = refl
+has-append x (y ∷ front) back = grind_qf (has-append x front back)
+
+has-at_most : (x m : ℕ) (kept : List ℕ) → AtMost m kept → m < x → has x kept ≡ false
+has-at_most x m [] _ _ = refl
+has-at_most x m (y ∷ kept) h above =
+    ap (λ b. cond b true (has x kept)) ((eqb-eq-false_iff x y).1 (omega only (h.0, above)))
+    ∙ has-at_most x m kept h.1 above
+
+ends-has : (y : ℕ) (kept : List ℕ) → ends_with y kept ≡ true → has y kept ≡ true
+ends-has y [] e = e
+ends-has y (a ∷ []) e = grind_qf
+ends-has y (a ∷ b ∷ kept) e = grind_qf (ends-has y (b ∷ kept) e)
+
+pub not-mem : (x : ℕ) (l : List ℕ) → has x l ≡ false → Mem x l → ⊥
+not-mem x [] _ m = not-mem-nil m
+not-mem x (y ∷ l) fresh m =
+    Or.elim ⊥_prop (eq-or-mem_of_mem-cons m) (λ e. grind_qf) (not-mem x l grind_qf)
+
+pub mem-of-has : (x : ℕ) (l : List ℕ) → has x l ≡ true → Mem x l
+mem-of-has x [] found = absurd (grind_qf only found)
+mem-of-has x (y ∷ l) found = pick (eqb x y) refl (mem-of-has x l)
+  where
+    pick : (b : Bool) → eqb x y ≡ b → (has x l ≡ true → Mem x l) → Mem x (y ∷ l)
+    pick true same _ = ∣ Memᴰ.head ((eqb-eq-true_iff x y).0 same) ∣₁
+    pick false differs later = mem-cons_of_mem y (later grind_qf)
+
+pub has-of-mem : (x : ℕ) (l : List ℕ) → Mem x l → has x l ≡ true
+has-of-mem x l m = pick (has x l) refl
+  where
+    pick : (b : Bool) → has x l ≡ b → has x l ≡ true
+    pick true e = e
+    pick false e = absurd (not-mem x l e m)
+
+false-of-not-mem : (x : ℕ) (l : List ℕ) → (Mem x l → ⊥) → has x l ≡ false
+false-of-not-mem x l absent = pick (has x l) refl
+  where
+    pick : (b : Bool) → has x l ≡ b → has x l ≡ false
+    pick true e = absurd (absent (mem-of-has x l e))
+    pick false e = e
+
+pub has-of-perm : (x : ℕ) (l₁ l₂ : List ℕ) → Perm l₁ l₂ → has x l₁ ≡ has x l₂
+has-of-perm x l₁ l₂ p = pick (has x l₁) refl
+  where
+    pick : (b : Bool) → has x l₁ ≡ b → has x l₁ ≡ has x l₂
+    pick true e = e ∙ sym (has-of-mem x l₂ ((Perm.mem_iff p).0 (mem-of-has x l₁ e)))
+    pick false e = e ∙ sym (false-of-not-mem x l₂ (λ m. not-mem x l₁ e ((Perm.mem_iff p).1 m)))
+
+pub mem-iff-of-has : (x : ℕ) (l₁ l₂ : List ℕ) → has x l₁ ≡ has x l₂ → Mem x l₁ ↔ Mem x l₂
+mem-iff-of-has x l₁ l₂ same =
+    (λ m. mem-of-has x l₂ (sym same ∙ has-of-mem x l₁ m),
+      λ m. mem-of-has x l₁ (same ∙ has-of-mem x l₂ m))
+
+-- ---- What the lists of the specs hold
+
+pub has-nonzero : (x : ℕ) (l : List ℕ) → has x (nonzero l) ≡ cond (eqb x 0) false (has x l)
+has-nonzero x [] = grind_qf
+has-nonzero x (y ∷ l) = grind_qf (has-nonzero x l)
+
+pub has-firsts_after : (x : ℕ) (kept l : List ℕ) → has x (firsts_after kept l) ≡ (has x kept || has x l)
+has-firsts_after x kept [] = grind_qf
+has-firsts_after x kept (y ∷ l) =
+    has-firsts_after x (cond (has y kept) kept (kept ++ [ y ])) l ∙ grind_qf (has-append x kept [ y ])
+
+pub has-runs_after : (x : ℕ) (kept l : List ℕ) → has x (runs_after kept l) ≡ (has x kept || has x l)
+has-runs_after x kept [] = grind_qf
+has-runs_after x kept (y ∷ l) =
+    has-runs_after x (cond (ends_with y kept) kept (kept ++ [ y ])) l ∙ pick (ends_with y kept) refl
+  where
+    pick : (b : Bool) → ends_with y kept ≡ b
+        → (has x (cond b kept (kept ++ [ y ])) || has x l) ≡ (has x kept || cond (eqb x y) true (has x l))
+    pick true e = grind_qf (ends-has y kept e)
+    pick false _ = grind_qf (has-append x kept [ y ])
+
+-- ---- Each value once
+
+pub nodup-snoc : (kept : List ℕ) (x : ℕ) → Nodup kept → has x kept ≡ false → Nodup (kept ++ [ x ])
+nodup-snoc kept x distinct fresh =
+    Perm.nodup (Perm.symm (perm_append_singleton x kept)) (Nodup-cons.1 (not-mem x kept fresh, distinct))
+
+pub nodup-firsts_after : (kept l : List ℕ) → Nodup kept → Nodup (firsts_after kept l)
+nodup-firsts_after kept [] distinct = distinct
+nodup-firsts_after kept (y ∷ l) distinct =
+    nodup-firsts_after (cond (has y kept) kept (kept ++ [ y ])) l (pick (has y kept) refl)
+  where
+    pick : (b : Bool) → has y kept ≡ b → Nodup (cond b kept (kept ++ [ y ]))
+    pick true _ = distinct
+    pick false fresh = nodup-snoc kept y distinct fresh
+
+nodup-runs : (kept : List ℕ) (last : ℕ) (l : List ℕ)
+    → Nodup (kept ++ [ last ]) → AtMost last kept → AtLeast last l → Rising l
+    → Nodup (runs_after (kept ++ [ last ]) l)
+nodup-runs kept last [] distinct _ _ _ = distinct
+nodup-runs kept last (x ∷ l) distinct below above rising =
+    subst (λ b. Nodup (runs_after (cond b (kept ++ [ last ]) ((kept ++ [ last ]) ++ [ x ])) l))
+      (sym (ends_with-snoc x kept last))
+      (pick (eqb x last) refl (nodup-runs kept last l distinct below above.1 rising.1)
+        (nodup-runs (kept ++ [ last ]) x l))
+  where
+    pick : (b : Bool) → eqb x last ≡ b
+        → Nodup (runs_after (kept ++ [ last ]) l)
+        → (Nodup ((kept ++ [ last ]) ++ [ x ]) → AtMost x (kept ++ [ last ]) → AtLeast x l → Rising l
+            → Nodup (runs_after ((kept ++ [ last ]) ++ [ x ]) l))
+        → Nodup (runs_after (cond b (kept ++ [ last ]) ((kept ++ [ last ]) ++ [ x ])) l)
+    pick true _ same _ = same
+    pick false differs _ more =
+        let apart : x ≢ last = (eqb-eq-false_iff x last).0 differs in
+        let lt : last < x = omega only (above.0, apart) in
+        more
+          (nodup-snoc (kept ++ [ last ]) x distinct
+            (grind_qf (has-append x kept [ last ], has-at_most x last kept below lt)))
+          (at_most-snoc last x kept below above.0) rising.0 rising.1
+
+pub nodup-runs-rising : (l : List ℕ) → Rising l → Nodup (runs l)
+nodup-runs-rising [] _ = Nodup-nil
+nodup-runs-rising (x ∷ l) rising =
+    nodup-runs [] x l (Nodup-cons.1 (not-mem-nil, Nodup-nil)) tt rising.0 rising.1
+
+-- ---- The theorem
+
+pub kept-perm : (old sorted : List ℕ) → Perm old sorted → SortedAt sorted
+    → Perm (runs (nonzero sorted)) (firsts (nonzero old))
+kept-perm old sorted moved order =
+    (perm_ext_iff_of_Nodup
+        (nodup-runs-rising (nonzero sorted) (rising-nonzero sorted (rising-of sorted order)))
+        (nodup-firsts_after [] (nonzero old) Nodup-nil)).1
+      (λ a. mem-iff-of-has a (runs (nonzero sorted)) (firsts (nonzero old))
+        (has-runs_after a [] (nonzero sorted) ∙ has-nonzero a sorted
+          ∙ ap (cond (eqb a 0) false) (has-of-perm a sorted old (Perm.symm moved))
+          ∙ sym (has-nonzero a old) ∙ sym (has-firsts_after a [] (nonzero old))))

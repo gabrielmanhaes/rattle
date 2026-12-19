@@ -1,0 +1,44 @@
+//! Reading unsigned decimal numbers from the fields of a text protocol.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// The number that `text` spells in ASCII decimal digits, or `None` if it isn't one.
+/// Only digits: any other byte, spaces included (`b" 42"`, `b"42 "`, `b"4 2"`), gives `None`.
+/// An empty `text` is not a number: it gives `None`.
+/// Numbers of up to ten digits (leading zeros included) are always read. A number written with more than
+/// ten digits, such as `00000000000000000042`, may be read or may give `None`, but is never misread.
+/// A number above `u32::MAX` (4294967295) gives `None`.
+pub fn parse_u32(text: &[u8]) -> Option<u32>
+    ensures reads {
+        0 < length text.now → length text.now ≤ 10
+          → specs.AreDigits text.now
+          → specs.value text.now < 4294967296
+          → result ≡ Some (specs.value text.now)
+    }
+    ensures rejects { ¬ specs.AreDigits text.now → result ≡ None }
+    ensures rejects_empty { length text.now ≡ 0 → result ≡ None }
+    ensures rejects_too_big {
+        specs.AreDigits text.now → 4294967296 ≤ specs.value text.now
+          → result ≡ None
+    }
+    ensures long_never_misread {
+        10 < length text.now → specs.AreDigits text.now
+          → (result ≡ None) ⊎ (result ≡ Some (specs.value text.now))
+    }
+{
+    unimplemented!()
+}
+
+/// The number that the ASCII digits at the start of `text` spell. `used[0]` gets how many there are.
+pub fn parse_prefix(text: &[u8], used: &mut [usize]) -> Option<u32>
+    requires { length used.old ≡ 1 }
+    ensures reads {
+        specs.StartsWithDigit text.now → specs.lead_value text.now < 4294967296
+          → (result ≡ Some (specs.lead_value text.now)) × (used.new ≡ [ specs.lead_count text.now ])
+    }
+    ensures rejects { ¬ specs.StartsWithDigit text.now → result ≡ None }
+{
+    unimplemented!()
+}

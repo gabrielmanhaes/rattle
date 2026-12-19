@@ -1,0 +1,227 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- How far the bytes at two positions agree: lane by lane, and a run at a time.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Numbers.Simd use any, leading_unset
+from Rattle.lemmas.specs.Base use drop_at, eqb-false, eqb-true, length-chunk, read_at, split, take-take
+from native.Bool use eqb
+from native.List use drop, drop-drop, drop-eq-get_or-cons, get_elem?, length, take, take-add
+from native.Numerals use add-one
+from std.Bool use Bool, cond, false, not, true, ◌||◌
+from std.List use List, [], head-eq_of_cons-eq, map, tail-eq_of_cons-eq, zip_with, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌↔◌, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- which lanes of two runs differ
+abbrev pub differ : List ℕ → List ℕ → List Bool
+differ x y = map not (zip_with eqb x y)
+
+-- ---- the first lane that differs
+
+pub same_before : (x y : List ℕ) → take (leading_unset (differ x y)) x ≡ take (leading_unset (differ x y)) y
+unfolding map zip_with
+same_before [] y = refl
+same_before (a ∷ x) [] = refl
+same_before (a ∷ x) (b ∷ y) = step (eqb a b) refl (same_before x y)
+  where
+    step : (c : Bool) → eqb a b ≡ c
+        → take (leading_unset (differ x y)) x ≡ take (leading_unset (differ x y)) y
+        → take (leading_unset (not c ∷ differ x y)) (a ∷ x) ≡ take (leading_unset (not c ∷ differ x y)) (b ∷ y)
+    step true t ih = ap₂ (λ (v : ℕ) (r : List ℕ). v ∷ r) (eqb-true a b t) ih
+    step false t ih = refl
+
+pub differs_at : (x y : List ℕ)
+    → leading_unset (differ x y) < length x
+    → leading_unset (differ x y) < length y
+    → take (suc (leading_unset (differ x y))) x ≢ take (suc (leading_unset (differ x y))) y
+unfolding map zip_with
+differs_at [] y h _ = absurd (omega only (h))
+differs_at (a ∷ x) [] _ h = absurd (omega only (h))
+differs_at (a ∷ x) (b ∷ y) h₁ h₂ = step (eqb a b) refl h₁ h₂ (differs_at x y)
+  where
+    step : (c : Bool) → eqb a b ≡ c
+        → leading_unset (not c ∷ differ x y) < suc (length x)
+        → leading_unset (not c ∷ differ x y) < suc (length y)
+        → (leading_unset (differ x y) < length x
+          → leading_unset (differ x y) < length y
+          → take (suc (leading_unset (differ x y))) x ≢ take (suc (leading_unset (differ x y))) y)
+        → take (suc (leading_unset (not c ∷ differ x y))) (a ∷ x)
+          ≢ take (suc (leading_unset (not c ∷ differ x y))) (b ∷ y)
+    step true t h₁ h₂ ih e = ih (omega only (h₁)) (omega only (h₂)) (tail-eq_of_cons-eq e)
+    step false t h₁ h₂ ih e = eqb-false a b t (head-eq_of_cons-eq e)
+
+pub none_differ : (x y : List ℕ)
+    → length x ≡ length y
+    → any (differ x y) ≡ false
+    → leading_unset (differ x y) ≡ length x
+unfolding map zip_with
+none_differ [] [] _ _ = refl
+none_differ [] (b ∷ y) h _ = absurd (omega only (h))
+none_differ (a ∷ x) [] h _ = absurd (omega only (h))
+none_differ (a ∷ x) (b ∷ y) h n = step (eqb a b) refl n (none_differ x y (omega only (h)))
+  where
+    step : (c : Bool) → eqb a b ≡ c
+        → (not c || any (differ x y)) ≡ false
+        → (any (differ x y) ≡ false → leading_unset (differ x y) ≡ length x)
+        → leading_unset (not c ∷ differ x y) ≡ suc (length x)
+    step true t n ih = ap suc (ih n)
+    step false t n ih = absurd (grind_qf only (n))
+
+pub unset_le : (x y : List ℕ) → leading_unset (differ x y) ≤ length x
+unfolding map zip_with
+unset_le [] y = omega
+unset_le (a ∷ x) [] = omega
+unset_le (a ∷ x) (b ∷ y) = step (eqb a b) refl (unset_le x y)
+  where
+    step : (c : Bool) → eqb a b ≡ c
+        → leading_unset (differ x y) ≤ length x
+        → leading_unset (not c ∷ differ x y) ≤ suc (length x)
+    step true t ih = omega only (ih)
+    step false t ih = omega
+
+-- ---- the runs in a slice
+
+-- The `n` bytes at `a` agree with those at `b` for the first `r`, and not for one more.
+abbrev pub Agree : (s : List ℕ) (a b n r : ℕ) → Type 0
+Agree s a b n r =
+    (take r (drop a s) ≡ take r (drop b s)) × (r < n → take (r + 1) (drop a s) ≢ take (r + 1) (drop b s))
+
+-- A vector compare of `n` lanes, and the lane that `first_set` picks.
+pub compared : (s : List ℕ) (a b n r : ℕ)
+    → a + n ≤ length s
+    → b + n ≤ length s
+    → r ≡ leading_unset (differ (take n (drop a s)) (take n (drop b s)))
+    → Agree s a b n r
+compared s a b n r ha hb e =
+    let x : List ℕ = take n (drop a s) in
+    let y : List ℕ = take n (drop b s) in
+    let lx : length x ≡ n = length-chunk a n s ha in
+    let ly : length y ≡ n = length-chunk b n s hb in
+    let le : r ≤ n = omega only (e, lx, unset_le x y) in
+    let equal : take r (drop a s) ≡ take r (drop b s) =
+      sym (take-take r n (drop a s) le)
+      ∙ ap (λ (k : ℕ). take k x) e
+      ∙ same_before x y
+      ∙ ap (λ (k : ℕ). take k y) (sym e)
+      ∙ take-take r n (drop b s) le in
+    let longest : r < n → take (r + 1) (drop a s) ≢ take (r + 1) (drop b s) = λ lt same.
+      let below : r + 1 ≤ n = omega only (lt) in
+      differs_at x y (omega only (e, lt, lx)) (omega only (e, lt, ly))
+        (ap (λ (k : ℕ). take (suc k) x) (sym e)
+          ∙ ap (λ (k : ℕ). take k x) (sym (add-one r))
+          ∙ take-take (r + 1) n (drop a s) below
+          ∙ same
+          ∙ sym (take-take (r + 1) n (drop b s) below)
+          ∙ ap (λ (k : ℕ). take k y) (add-one r)
+          ∙ ap (λ (k : ℕ). take (suc k) y) e) in
+    (equal, longest)
+
+-- What `first_set` returns, and the value that a match on it gives.
+pub picked : (lanes : List Bool) (o : Option ℕ) (v n : ℕ)
+    → o ≡ cond (any lanes) (some (leading_unset lanes)) none
+    → (any lanes ≡ false → leading_unset lanes ≡ n)
+    → ((i : ℕ) × (o ≡ some i) × (v ≡ i)) ⊎ ((o ≡ none) × (v ≡ n))
+    → v ≡ leading_unset lanes
+picked lanes o v n first all which = step (any lanes) refl
+  where
+    step : (c : Bool) → any lanes ≡ c → v ≡ leading_unset lanes
+    step true t = grind_qf (first, t, which)
+    step false t = grind_qf (first, t, which, all t)
+
+-- A vector compare, from the facts of its calls.
+pub vector : (s : List ℕ) (a b n : ℕ) (x y : List ℕ) (lanes : List Bool) (o : Option ℕ) (v : ℕ)
+    → a + n ≤ length s
+    → b + n ≤ length s
+    → x ≡ take n (drop a s)
+    → y ≡ take n (drop b s)
+    → lanes ≡ map not (zip_with eqb x y)
+    → o ≡ cond (any lanes) (some (leading_unset lanes)) none
+    → ((i : ℕ) × (o ≡ some i) × (v ≡ i)) ⊎ ((o ≡ none) × (v ≡ n))
+    → Agree s a b n v
+vector s a b n x y lanes o v ha hb ex ey el first which =
+    let xs : List ℕ = take n (drop a s) in
+    let ys : List ℕ = take n (drop b s) in
+    let lanes_is : lanes ≡ differ xs ys = el ∙ ap₂ (λ (p q : List ℕ). map not (zip_with eqb p q)) ex ey in
+    let all : any lanes ≡ false → leading_unset lanes ≡ n = λ f.
+      ap leading_unset lanes_is
+      ∙ none_differ xs ys (length-chunk a n s ha ∙ sym (length-chunk b n s hb)) (ap any (sym lanes_is) ∙ f)
+      ∙ length-chunk a n s ha in
+    compared s a b n v ha hb (picked lanes o v n first all which ∙ ap leading_unset lanes_is)
+
+-- ---- a run after a run
+
+pub runs : (s : List ℕ) (a len m : ℕ) → take (len + m) (drop a s) ≡ take len (drop a s) ++ take m (drop (a + len) s)
+runs s a len m = take-add len m (drop a s) ∙ ap (λ (l : List ℕ). take len (drop a s) ++ take m l) (drop-drop len a s)
+
+pub extended : (s : List ℕ) (a b len m : ℕ)
+    → a + len ≤ length s
+    → take len (drop a s) ≡ take len (drop b s)
+    → (take m (drop (a + len) s) ≡ take m (drop (b + len) s))
+      ↔ (take (len + m) (drop a s) ≡ take (len + m) (drop b s))
+extended s a b len m ha same =
+    let la : length (take len (drop a s)) ≡ len = length-chunk a len s ha in
+    let lb : length (take len (drop b s)) ≡ len = sym (ap length same) ∙ la in
+    ( λ e. runs s a len m ∙ ap₂ (λ (p q : List ℕ). p ++ q) same e ∙ sym (runs s b len m)
+    , λ e.
+        sym (drop_at (take len (drop a s)) (take m (drop (a + len) s)) len la)
+        ∙ ap (drop len) (sym (runs s a len m) ∙ e ∙ runs s b len m)
+        ∙ drop_at (take len (drop b s)) (take m (drop (b + len) s)) len lb )
+
+-- A loop that adds `m` bytes that agree to `len` that do.
+pub further : (s : List ℕ) (a b len m r : ℕ)
+    → a + len ≤ length s
+    → r ≡ len + m
+    → take len (drop a s) ≡ take len (drop b s)
+    → take m (drop (a + len) s) ≡ take m (drop (b + len) s)
+    → take r (drop a s) ≡ take r (drop b s)
+further s a b len m r ha e same more = rw e ((extended s a b len m ha same).0 more)
+
+-- And one more that doesn't.
+pub stops : (s : List ℕ) (a b len m r : ℕ)
+    → a + len ≤ length s
+    → r ≡ len + m
+    → take len (drop a s) ≡ take len (drop b s)
+    → take (m + 1) (drop (a + len) s) ≢ take (m + 1) (drop (b + len) s)
+    → take (r + 1) (drop a s) ≢ take (r + 1) (drop b s)
+stops s a b len m r ha e same differ eq =
+    let k : r + 1 ≡ len + (m + 1) = omega only (e) in
+    differ ((extended s a b len (m + 1) ha same).1 (subst (λ (j : ℕ). take j (drop a s) ≡ take j (drop b s)) k eq))
+
+-- A compare of the `n` bytes from `w` on, which overlap the `len` that agree: it agrees for `m` more.
+pub window : (s : List ℕ) (a b len w n m : ℕ)
+    → w ≤ len
+    → len ≤ w + n
+    → a + len ≤ length s
+    → take len (drop a s) ≡ take len (drop b s)
+    → take m (drop (a + w) s) ≡ take m (drop (b + w) s)
+    → (m < n → take (m + 1) (drop (a + w) s) ≢ take (m + 1) (drop (b + w) s))
+    → (len ≤ w + m)
+      × (take (w + m) (drop a s) ≡ take (w + m) (drop b s))
+      × (m < n → take (w + m + 1) (drop a s) ≢ take (w + m + 1) (drop b s))
+window s a b len w n m before after ha same more stop =
+    let hw : a + w ≤ length s = omega only (before, ha) in
+    let start : take w (drop a s) ≡ take w (drop b s) =
+      sym (take-take w len (drop a s) before) ∙ ap (take w) same ∙ take-take w len (drop b s) before in
+    let whole : len ≡ w + (len - w) = omega only (before) in
+    let overlap : take (len - w) (drop (a + w) s) ≡ take (len - w) (drop (b + w) s) =
+      (extended s a b w (len - w) hw start).1
+        (subst (λ (k : ℕ). take k (drop a s) ≡ take k (drop b s)) whole same) in
+    let reaches : len ≤ w + m = split len (w + m) (λ le. le) λ gt.
+      let short : m + 1 ≤ len - w = omega only (gt, before) in
+      absurd
+        (stop (omega only (short, after))
+          (sym (take-take (m + 1) (len - w) (drop (a + w) s) short)
+            ∙ ap (take (m + 1)) overlap
+            ∙ take-take (m + 1) (len - w) (drop (b + w) s) short)) in
+    ( reaches
+    , further s a b w m (w + m) hw refl start more
+    , λ lt. stops s a b w m (w + m) hw refl start (stop lt) )
+
+-- One byte, read by an index.
+pub one_at : (s : List ℕ) (i v : ℕ) → get_elem? s i ≡ some v → take 1 (drop i s) ≡ v ∷ []
+one_at s i v e =
+    let r = read_at s i v v e in
+    ap (take 1) (drop-eq-get_or-cons s i v r.0) ∙ ap (λ (x : ℕ). x ∷ []) r.1

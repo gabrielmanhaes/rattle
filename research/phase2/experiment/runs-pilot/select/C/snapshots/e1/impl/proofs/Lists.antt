@@ -1,0 +1,16 @@
+-- Counting items below or at most a value.
+
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.select.specs use at_most, below
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- No item is below zero.
+pub below_zero : (items : List ℕ) → below 0 items ≡ 0
+below_zero [] = refl
+below_zero (_ ∷ rest) = grind only (below_zero rest)
+
+-- An item is below `v + 1` when it is at most `v`.
+pub below_suc : (v : ℕ) (items : List ℕ) → below (v + 1) items ≡ at_most v items
+below_suc _ [] = refl
+below_suc v (_ ∷ rest) = grind only (below_suc v rest)

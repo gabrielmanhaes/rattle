@@ -1,0 +1,91 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+mod Cells
+
+from Prim.Native.Nat use ◌<◌
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.freemap.crate.needs
+from Rattle.freemap.crate.proofs.Cells use read_cell, same_outside_none
+from native.Decide use dec_lt
+from native.List use get_or, get_or-set-ne, get_or-set_same, length, set
+from std.Bool use false, false≢true
+from std.Logic use inl, inr, ◌≢◌
+from std.Option use some-injective
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- The block that `allocate` returns is the run of free cells that it found.
+pub allocate-returns-then-index-size-clause-fits {𝓁} : needs.allocate-returns-then-index-size-clause-fits-goal {𝓁}
+allocate-returns-then-index-size-clause-fits known = λ start found.
+    let inv = known.loop-index.invariant in
+    let index = known.loop-index.index in
+    let cells = known.args.free.old in
+    let is_start : known.if-not-free.at ≡ start = some-injective _ _ found in
+    let last : get_or cells index false ≡ known.element-free.value = read_cell cells index known.element-free.is in
+    elim known.if-not-free.branch [
+      inl way ↦ absurd omega
+    | inr way ↦
+        (omega (inv.0, known.len.ensures.value),
+         λ i low high. elim (dec_lt i index) [
+             yes before ↦ inv.3 i omega before
+           | no after ↦
+               let here : i ≡ index = omega in
+               ap (λ k. get_or cells k false) here ∙ last ∙ way.if-not-free.is
+           ])
+    ]
+
+-- A used cell ends every block that holds it, and a free one extends the run.
+pub allocate-loop-index-preserved {𝓁} : needs.allocate-loop-index-preserved-goal {𝓁}
+allocate-loop-index-preserved known =
+    let inv = known.loop-index.invariant in
+    let index = known.loop-index.index in
+    let cells = known.args.free.old in
+    let last : get_or cells index false ≡ known.element-free.value = read_cell cells index known.element-free.is in
+    elim known.if-not-free.branch [
+      inl way ↦
+        (omega, omega (known.len.ensures.value), omega,
+         λ i low high. absurd omega,
+         λ start before fits.
+           elim (dec_lt start known.loop-index.at) [
+             yes earlier ↦ inv.4 start earlier fits
+           | no later ↦ false≢true (sym way.if-not-free.is ∙ sym last ∙ fits index omega omega)
+           ])
+    | inr way ↦
+        (omega (inv.0), omega (known.len.ensures.value), omega (inv.0, inv.2),
+         λ i low high. elim (dec_lt i index) [
+             yes before ↦ inv.3 i omega before
+           | no after ↦
+               let here : i ≡ index = omega in
+               ap (λ k. get_or cells k false) here ∙ last ∙ way.if-not-free.is
+           ],
+         λ start before fits. inv.4 start omega fits)
+    ]
+
+-- Releasing no cells leaves the map as it was.
+pub release-returns-clause-empty {𝓁} : needs.release-returns-clause-empty-goal {𝓁}
+release-returns-clause-empty known = λ empty.
+    known.end-free
+    ∙ same_outside_none known.args.free.old known.borrow-fill.new known.args.at known.args.size empty
+        known.fill.ensures.same
+
+-- Writing the cell at `index` moves it into the filled part, and leaves the others alone.
+pub fill-loop-index-preserved {𝓁} : needs.fill-loop-index-preserved-goal {𝓁}
+fill-loop-index-preserved known =
+    let inv = known.loop-index.invariant in
+    let cells = known.loop-index.free in
+    let index = known.loop-index.index in
+    let value = known.args.value in
+    let inside : index < length cells = omega in
+    (omega (inv.0), omega (inv.1),
+     λ i low high. elim (dec_lt i index) [
+         yes before ↦ get_or-set-ne cells index i value false (λ e. omega) ∙ inv.2 i low before
+       | no after ↦
+           let here : i ≡ index = omega in
+           ap (λ k. get_or (set cells index value) k false) here ∙ get_or-set_same cells index value false inside
+       ],
+     λ i outside.
+       let differs : index ≢ i = λ e. elim outside [ inl below ↦ omega (inv.0) | inr above ↦ omega ] in
+       get_or-set-ne cells index i value false differs
+       ∙ inv.3 i (elim outside [ inl below ↦ inl below | inr above ↦ inr omega ]))

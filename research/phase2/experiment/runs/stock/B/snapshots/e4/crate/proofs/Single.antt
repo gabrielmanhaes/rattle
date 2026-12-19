@@ -1,0 +1,14 @@
+-- `reserve` and `release` change only the item that they name.
+from RattleGenerated.Prelude use ThisTarget
+mod Single ⦃this_target : ThisTarget⦄ where
+
+from Rattle.stock.crate.needs use release-returns-clause-others-goal, reserve-returns-clause-others-goal
+from Rattle.stock.crate.proofs.Counts use count_set_other
+
+pub reserve-returns-clause-others {𝓁} : reserve-returns-clause-others-goal {𝓁}
+reserve-returns-clause-others known _ other differs =
+    rw known.end-stock (count_set_other known.args.stock.old known.args.item other _ differs)
+
+pub release-returns-clause-others {𝓁} : release-returns-clause-others-goal {𝓁}
+release-returns-clause-others known _ other differs =
+    rw known.end-stock (count_set_other known.args.stock.old known.args.item other _ differs)

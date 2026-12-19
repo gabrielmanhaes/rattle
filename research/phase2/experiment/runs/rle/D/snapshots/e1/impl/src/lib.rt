@@ -1,0 +1,57 @@
+//! Run-length encoding of bytes.
+//!
+//! An encoding is a sequence of pairs `count, byte`, each standing for `count` copies of `byte`.
+//! A valid encoding (`specs.IsEncoding`) has an even length and no pair with a count of 0; `encode` writes only
+//! valid encodings, and `decode` rejects anything else as corrupt.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// Encodes `input` into the front of `out`, and returns how many bytes it wrote, or `None` if `out` is too short.
+/// What it writes is a valid encoding: whole pairs, each with a count from 1 to 255.
+pub fn encode(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures decodes { (n : ℕ) → result ≡ Some n → (n ≤ length out.new) × (specs.Expand (take n out.new) ≡ input.now) }
+    ensures valid { (n : ℕ) → result ≡ Some n → specs.IsEncoding (take n out.new) }
+    ensures fits { 2 * length input.now ≤ length out.old → ¬ (result ≡ None) }
+{
+    let mut rest = input;
+    let mut written = 0;
+    'runs: while rest.len() != 0 {
+        let byte = rest[0];
+        let mut count = 1;
+        'same: while count < rest.len() && count < 255 && rest[count] == byte {
+            count += 1;
+        }
+        if out.len() - written < 2 {
+            return None;
+        }
+        out[written] = count as u8;
+        out[written + 1] = byte;
+        written += 2;
+        rest = &rest[count..];
+    }
+    Some(written)
+}
+
+/// Decodes `input` into the front of `out`, and returns how many bytes it wrote, or `None` if `input` is not a
+/// valid encoding (odd length, or a pair with a count of 0) or `out` is too short.
+pub fn decode(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures decodes { (n : ℕ) → result ≡ Some n → (n ≤ length out.new) × (take n out.new ≡ specs.Expand input.now) }
+    ensures valid { (n : ℕ) → result ≡ Some n → specs.IsEncoding input.now }
+    ensures fits { specs.IsEncoding input.now → length (specs.Expand input.now) ≤ length out.old → ¬ (result ≡ None) }
+{
+    let mut rest = input;
+    let mut written = 0;
+    'pairs: while rest.len() >= 2 {
+        let count = rest[0] as usize;
+        let byte = rest[1];
+        if count == 0 || out.len() - written < count {
+            return None;
+        }
+        core::slice::fill_bytes(&mut out[written..written + count], byte);
+        written += count;
+        rest = &rest[2..];
+    }
+    if rest.len() == 0 { Some(written) } else { None }
+}

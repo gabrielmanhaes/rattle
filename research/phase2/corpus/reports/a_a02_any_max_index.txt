@@ -1,0 +1,22 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: //build/adequacy_corpus/a/a02_any_max_index/crate:subject
+
+argmax(items: &[u32]) -> usize  (src/lib.rt:7)
+    requires requires { 1 ≤ length items.now }
+    ensures result < length items.now
+    ensures specs.IsMaxAt items.now result
+  Result: not shown to be fixed: the proof that two calls return the same failed, without values
+  Ran at 39 of 40 inputs tried: those that the requires was proved to admit
+  Result: OPEN: other verified implementations differ from this one; 11 of 60 tried were proved against this contract:
+    at ([0, 0]): this one gives 0; another gives 1
+    at ([1, 1]): this one gives 0; another gives 1
+    at ([0, 0, 0, 0, 0, 0, 0, 0]): this one gives 0; another gives 1
+    at ([0, 0, 0]): this one gives 0; another gives 1
+    and 7 more (--json lists all)
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 47

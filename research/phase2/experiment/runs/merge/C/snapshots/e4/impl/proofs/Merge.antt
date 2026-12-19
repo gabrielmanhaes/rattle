@@ -1,0 +1,60 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Merge ⦃this_target : ThisTarget⦄ where
+
+use Rattle.merge.crate.needs as needs
+from Prim.Native.Nat use ◌+◌, ◌<◌, ◌≤◌
+from Rattle.merge.crate.proofs.Lists use elem, ordered_prefix
+from Rattle.merge.crate.proofs.Steps use merge_step_a, merge_step_b, merged_prefix, merging_eq
+from std.Logic use inl, inr
+from std.Path use refl, ◌∙◌
+
+pub merge-both-preserved {𝓁} : needs.merge-both-preserved-goal {𝓁}
+merge-both-preserved known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let s = known.both.invariant in
+    let x = elem a known.both.i known.element-a.value known.element-a.is in
+    let y = elem b known.both.j known.element-b.value known.element-b.is in
+    elim known.if-y-x.branch [
+        inl way ↦
+          merging_eq way.out-is way.i-is (way.j-is ∙ way.j.is) known.k.is
+            (merge_step_b a b known.both.out known.both.i known.both.j known.both.k known.element-b.value
+              known.requires.sorted_b s omega omega y (λ _. omega (way.if-y-x.is, x)))
+      | inr way ↦
+          merging_eq way.out-is (way.i-is ∙ way.i.is) way.j-is known.k.is
+            (merge_step_a a b known.both.out known.both.i known.both.j known.both.k known.element-a.value
+              known.requires.sorted_a s omega omega x (λ _. omega (way.if-y-x.is, y))) ]
+
+pub merge-rest_a-preserved {𝓁} : needs.merge-rest_a-preserved-goal {𝓁}
+merge-rest_a-preserved known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let s = known.rest_a.invariant.0 in
+    let x = elem a known.rest_a.i known.element-a.value known.element-a.is in
+    let b_done = known.rest_a.invariant.1 known.if-k-n-2.is known.if-i-na-then-k-n.is in
+    (merging_eq refl known.i.is refl known.k.is
+       (merge_step_a a b known.rest_a.out known.rest_a.i known.both.j known.rest_a.k known.element-a.value
+         known.requires.sorted_a s omega omega x (λ h. absurd omega)),
+     λ _ _. b_done)
+
+pub merge-rest_b-preserved {𝓁} : needs.merge-rest_b-preserved-goal {𝓁}
+merge-rest_b-preserved known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let s = known.rest_b.invariant.0 in
+    let y = elem b known.rest_b.j known.element-b.value known.element-b.is in
+    let a_done = known.rest_b.invariant.1 known.if-k-n-3.is in
+    (merging_eq refl refl known.j.is known.k.is
+       (merge_step_b a b known.rest_b.out known.rest_a.i known.rest_b.j known.rest_b.k known.element-b.value
+         known.requires.sorted_b s omega omega y (λ h. absurd omega)),
+     λ _. a_done)
+
+pub merge-returns-clause-merged {𝓁} : needs.merge-returns-clause-merged-goal {𝓁}
+merge-returns-clause-merged known =
+    rw known.end-out
+      (merged_prefix known.args.a.now known.args.b.now known.rest_b.out known.rest_a.i known.rest_b.j
+        known.rest_b.k known.rest_b.invariant.0)
+
+pub merge-returns-clause-sorted {𝓁} : needs.merge-returns-clause-sorted-goal {𝓁}
+merge-returns-clause-sorted known =
+    rw known.end-out (ordered_prefix known.rest_b.out known.rest_b.k known.rest_b.invariant.0.ordered)

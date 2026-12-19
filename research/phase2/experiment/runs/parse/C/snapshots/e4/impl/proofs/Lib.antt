@@ -1,0 +1,185 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+mod Field
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.parse.crate.needs use
+    parse_prefix-loop-count-preserved-goal, parse_prefix-returns-clause-reads-goal,
+    parse_prefix-returns-then-value-digit-clause-reads-goal, parse_u32-loop-at-init-goal,
+    parse_u32-loop-at-preserved-goal, parse_u32-loop-start-2-init-goal,
+    parse_u32-loop-start-2-preserved-goal, parse_u32-loop-start-preserved-goal,
+    parse_u32-overflow_add-value-goal, parse_u32-overflow_mul-value-goal, parse_u32-prove-goal,
+    parse_u32-returns-then-byte-gt57-clause-reads-goal
+from Rattle.parse.crate.proofs.Field use
+    digit_in_slice, digits_one, lead_end, lead_grows, lead_next, lead_other, leading_end, leading_kept,
+    leading_space, power_next, set_single, slice_empty, slice_next, small_power, starts_with,
+    trailing_empty, trailing_kept, trailing_space, value_one
+from Rattle.parse.specs use AreDigits, drop_leading, drop_trailing, lead_count, lead_value_after, value_after
+from native.List use drop, get_elem?, take, take-length
+from native.Nat use one-le-pow
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- parse_u32
+
+pub parse_u32-loop-start-preserved {𝓁} : parse_u32-loop-start-preserved-goal {𝓁}
+parse_u32-loop-start-preserved known =
+    let text = known.args.text.now in
+    let s = known.loop-start.start in
+    let next : s + 1 ≡ known.start.result = sym known.start.is in
+    (omega,
+      known.loop-start.invariant.1
+        ∙ leading_space text s known.element-text.value known.element-text.is known.if-text-eq32.is
+        ∙ ap (λ n. drop_leading (drop n text)) next)
+
+pub parse_u32-loop-start-2-init {𝓁} : parse_u32-loop-start-2-init-goal {𝓁}
+parse_u32-loop-start-2-init known =
+    let text = known.args.text.now in
+    let s = known.loop-start.start in
+    let len = known.len-len.result in
+    let kept : drop_leading (drop s text) ≡ drop s text = elim known.not-then-start-len.branch [
+      | inl way ↦ leading_end text s omega
+      | inr way ↦ leading_kept text s way.element-text.value way.element-text.is way.if-text-eq32.is
+      ] in
+    let whole : take len text ≡ text = ap (λ n. take n text) known.len-len.ensures.value ∙ take-length text in
+    (omega, omega,
+      ap drop_trailing (known.loop-start.invariant.1 ∙ kept)
+        ∙ ap (λ l. drop_trailing (drop s l)) (sym whole))
+
+pub parse_u32-loop-start-2-preserved {𝓁} : parse_u32-loop-start-2-preserved-goal {𝓁}
+parse_u32-loop-start-2-preserved known =
+    let text = known.args.text.now in
+    let s = known.loop-start.start in
+    let e = known.loop-start-2.end in
+    (omega, omega,
+      known.loop-start-2.invariant.2
+        ∙ trailing_space text s e known.element-text.value known.if-start-end.is known.element-text.is
+            known.if-text-eq32-then-start-end.is
+        ∙ ap (λ n. drop_trailing (drop s (take n text))) (sym known.end.is))
+
+pub parse_u32-prove {𝓁} : parse_u32-prove-goal {𝓁}
+parse_u32-prove known =
+    let text = known.args.text.now in
+    let s = known.loop-start.start in
+    let e = known.loop-start-2.end in
+    let kept : drop_trailing (drop s (take e text)) ≡ drop s (take e text) =
+      elim known.not-then-start-end.branch [
+      | inl way ↦ trailing_empty text s e way.if-start-end.is
+      | inr way ↦ trailing_kept text s e way.element-text.value way.if-start-end.is way.element-text.is
+          way.if-text-eq32-then-start-end.is
+      ] in
+    known.loop-start-2.invariant.2 ∙ kept
+
+pub parse_u32-loop-at-init {𝓁} : parse_u32-loop-at-init-goal {𝓁}
+parse_u32-loop-at-init known =
+    let text = known.args.text.now in
+    let s = known.loop-start.start in
+    let empty : drop s (take s text) ≡ [] = slice_empty text s s omega in
+    (omega, omega, subst AreDigits (sym empty) tt, ap (value_after 0) (sym empty), one-le-pow (s - s) 10 omega)
+
+pub parse_u32-returns-then-byte-gt57-clause-reads {𝓁} : parse_u32-returns-then-byte-gt57-clause-reads-goal {𝓁}
+parse_u32-returns-then-byte-gt57-clause-reads known = λ _ _ are _.
+    let text = known.args.text.now in
+    let s = known.loop-start.start in
+    let e = known.loop-start-2.end in
+    let a = known.loop-at.at in
+    let v = known.element-text.value in
+    let is_digit = digit_in_slice text s a e v known.loop-at.invariant.0 known.loop-at-test.is
+      (subst AreDigits known.prove are) known.element-text.is in
+    absurd (elim known.after-if-byte-lt48-2.branch [
+      | inl way ↦ omega only (way.if-byte-lt48.is, is_digit.0)
+      | inr way ↦ omega only (way.if-byte-gt57.is, is_digit.1)
+      ])
+
+pub parse_u32-overflow_mul-value {𝓁} : parse_u32-overflow_mul-value-goal {𝓁}
+parse_u32-overflow_mul-value known =
+    let s = known.loop-start.start in
+    let a = known.loop-at.at in
+    let bound = small_power (a - s) omega in
+    omega only (bound, known.loop-at.invariant.4)
+
+pub parse_u32-overflow_add-value {𝓁} : parse_u32-overflow_add-value-goal {𝓁}
+parse_u32-overflow_add-value known =
+    let s = known.loop-start.start in
+    let a = known.loop-at.at in
+    let bound = small_power (a - s) omega in
+    omega only (bound, known.loop-at.invariant.4, known.if-byte-gt57.is)
+
+pub parse_u32-loop-at-preserved {𝓁} : parse_u32-loop-at-preserved-goal {𝓁}
+parse_u32-loop-at-preserved known =
+    let text = known.args.text.now in
+    let s = known.loop-start.start in
+    let a = known.loop-at.at in
+    let a' = known.at.result in
+    let v = known.element-text.value in
+    let before = drop s (take a text) in
+    let step : drop s (take a' text) ≡ before ++ [ v ] =
+      ap (λ n. drop s (take n text)) known.at.is ∙ slice_next text s a v known.loop-at.invariant.0 known.element-text.is in
+    let read : known.value.result ≡ value_after 0 (drop s (take a' text)) =
+      known.value.is
+        ∙ ap (λ x. x * 10 + (v - 48)) known.loop-at.invariant.3
+        ∙ sym (value_one 0 before v)
+        ∙ ap (value_after 0) (sym step) in
+    let power : 10 ^ (a' - s) ≡ 10 ^ (a - s) * 10 =
+      ap (λ n. 10 ^ (n - s)) known.at.is ∙ power_next a s known.loop-at.invariant.0 in
+    (omega, omega,
+      subst AreDigits (sym step)
+        (digits_one before v known.loop-at.invariant.2 known.if-byte-lt48.is known.if-byte-gt57.is),
+      read,
+      omega only (power, known.loop-at.invariant.4, known.value.is, known.if-byte-gt57.is))
+
+-- ---- parse_prefix
+
+pub parse_prefix-returns-then-value-digit-clause-reads {𝓁} : parse_prefix-returns-then-value-digit-clause-reads-goal {𝓁}
+parse_prefix-returns-then-value-digit-clause-reads known = λ _ small.
+    let text = known.args.text.now in
+    let c = known.loop-count.count in
+    let x = known.loop-count.value in
+    let v = known.element-text.value in
+    let step = lead_next text c v x known.element-text.is known.if-text-ge48.is known.if-text-le57.is in
+    let grows = lead_grows (x * 10 + (v - 48)) (drop (c + 1) text) in
+    absurd (omega only (small, known.loop-count.invariant.1, step.0, grows, known.digit.is,
+      known.if-value-digit.is, known.if-text-ge48.is))
+
+pub parse_prefix-loop-count-preserved {𝓁} : parse_prefix-loop-count-preserved-goal {𝓁}
+parse_prefix-loop-count-preserved known =
+    let text = known.args.text.now in
+    let c = known.loop-count.count in
+    let c' = known.count.result in
+    let x = known.loop-count.value in
+    let x' = known.value.result in
+    let v = known.element-text.value in
+    let step = lead_next text c v x known.element-text.is known.if-text-ge48.is known.if-text-le57.is in
+    let next : c + 1 ≡ c' = sym known.count.is in
+    let read : x * 10 + (v - 48) ≡ x' = omega only (known.value.is, known.digit.is) in
+    (omega,
+      known.loop-count.invariant.1
+        ∙ step.0
+        ∙ ap (λ y. lead_value_after y (drop (c + 1) text)) read
+        ∙ ap (λ n. lead_value_after x' (drop n text)) next,
+      omega only (known.loop-count.invariant.2, step.1, ap (λ n. lead_count (drop n text)) next, next),
+      elim known.loop-count.invariant.3 [
+      | inl first ↦ inr (starts_with text v (subst (λ n. get_elem? text n ≡ some v) first known.element-text.is)
+          known.if-text-ge48.is known.if-text-le57.is)
+      | inr starts ↦ inr starts
+      ])
+
+pub parse_prefix-returns-clause-reads {𝓁} : parse_prefix-returns-clause-reads-goal {𝓁}
+parse_prefix-returns-clause-reads known = λ _ _.
+    let text = known.args.text.now in
+    let c = known.loop-count.count in
+    let x = known.loop-count.value in
+    let stop : (lead_value_after x (drop c text) ≡ x) × (lead_count (drop c text) ≡ 0) =
+      elim known.not-then-count-len.branch [
+      | inl way ↦ lead_end text c x omega
+      | inr (inl way) ↦ lead_other text c way.element-text.value x way.element-text.is (inl way.if-text-ge48.is)
+      | inr (inr way) ↦ lead_other text c way.element-text.value x way.element-text.is (inr way.if-text-le57.is)
+      ] in
+    let counted : c ≡ lead_count text = omega only (known.loop-count.invariant.2, stop.1) in
+    (ap some (sym (known.loop-count.invariant.1 ∙ stop.0)),
+      known.end-used ∙ set_single known.args.used.old c known.requires ∙ ap (λ n. [ n ]) counted)

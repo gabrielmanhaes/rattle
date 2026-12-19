@@ -1,0 +1,108 @@
+//! Looking up keys in a record log: an unsorted list of `u32` keys, in the order the records arrived,
+//! where a key may occur more than once.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use get_elem? as item_at };
+
+/// The key that marks a deleted slot. No lookup reports it, and nothing counts it.
+const DELETED: u32 = u32::MAX;
+
+/// A position of `key` in `items`, or `None` if `key` doesn't occur.
+pub fn find(items: &[u32], key: u32) -> Option<usize>
+    ensures hit { (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key }
+    ensures miss { result ≡ None → key ≢ specs.DELETED → ¬ specs.Has items.now key }
+    ensures deleted { key ≡ specs.DELETED → result ≡ None }
+{
+    if key == DELETED {
+        return None;
+    }
+    let mut i = 0;
+    while i < items.len() {
+        if items[i] == key {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The first position of `key` in the window `start..end` of `items`, or `None` if it doesn't occur there.
+/// A window that runs past the end of `items` stops at its end, and an empty or backwards window has no match.
+pub fn find_in(items: &[u32], key: u32, start: usize, end: usize) -> Option<usize>
+    ensures hit { (i : ℕ) → result ≡ Some i → (start ≤ i) × (i < end) × (item_at items.now i ≡ Some key) }
+    ensures miss { result ≡ None → key ≢ specs.DELETED → ¬ specs.HasIn items.now key start end }
+    ensures first { (i : ℕ) → result ≡ Some i → ¬ specs.HasIn items.now key start i }
+    ensures deleted { key ≡ specs.DELETED → result ≡ None }
+{
+    if key == DELETED {
+        return None;
+    }
+    let stop = if end < items.len() { end } else { items.len() };
+    let mut i = start;
+    while i < stop {
+        if items[i] == key {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// How many times `key` occurs in `items`, or 0 for the deleted marker.
+pub fn count(items: &[u32], key: u32) -> usize
+    ensures counted { key ≢ specs.DELETED → result ≡ specs.occurrences key items.now }
+    ensures deleted { key ≡ specs.DELETED → result ≡ 0 }
+{
+    if key == DELETED {
+        return 0;
+    }
+    let mut n = 0;
+    for &x in items {
+        if x == key {
+            n += 1;
+        }
+    }
+    n
+}
+
+/// The first position whose item is at least `key`, or the length if there is none.
+fn lower_bound(items: &[u32], key: u32) -> usize
+    requires { specs.IsSorted items.now }
+    ensures within { result ≤ length items.now }
+    ensures below { specs.AllBelow items.now key result }
+    ensures above { specs.NoneBelow items.now key result }
+{
+    let mut lo: usize = 0;
+    let mut hi: usize = items.len();
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if items[mid] < key {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+/// The first position of `key` in `items`, which are sorted in ascending order, in logarithmic time.
+pub fn find_sorted(items: &[u32], key: u32) -> Option<usize>
+    requires { specs.IsSorted items.now }
+    ensures hit { (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key }
+    ensures miss { result ≡ None → key ≢ specs.DELETED → ¬ specs.Has items.now key }
+    ensures first { (i : ℕ) → result ≡ Some i → ¬ specs.HasIn items.now key 0 i }
+    ensures deleted { key ≡ specs.DELETED → result ≡ None }
+{
+    if key == DELETED {
+        return None;
+    }
+    let at = lower_bound(items, key);
+    if at < items.len() {
+        if items[at] == key {
+            return Some(at);
+        }
+    }
+    None
+}

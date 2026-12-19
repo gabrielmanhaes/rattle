@@ -1,0 +1,256 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+mod Steps
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use min, suc, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+use Rattle.merge.crate.needs as needs
+from Rattle.merge.crate.proofs.Steps use
+    check_done, check_fails, check_start, check_step, meet_done, meet_keep, meet_skip_a, meet_skip_b,
+    meet_start, meeting_at, merge_a, merge_b, merge_done, merge_start, merging_at, read
+from Rattle.merge.specs use Common, FromBoth, FromEither, Sorted
+from native.List use get_or, length, take
+from std.Bool use false≢true
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst⁻¹, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- is_sorted
+
+pub is_sorted-loop-i-init {𝓁} : needs.is_sorted-loop-i-init-goal {𝓁}
+is_sorted-loop-i-init known = check_start known.args.xs.now
+
+pub is_sorted-overflow_sub-i {𝓁} : needs.is_sorted-overflow_sub-i-goal {𝓁}
+is_sorted-overflow_sub-i known = known.loop-i.invariant.started
+
+pub is_sorted-in_bounds-xs-2 {𝓁} : needs.is_sorted-in_bounds-xs-2-goal {𝓁}
+is_sorted-in_bounds-xs-2 known =
+    omega only (known.loop-i.invariant.started, known.loop-i-test.is, known.len.ensures.value)
+
+pub is_sorted-returns-then-xs-xs {𝓁} : needs.is_sorted-returns-then-xs-xs-goal {𝓁}
+is_sorted-returns-then-xs-xs known =
+    let xs = known.args.xs.now in
+    let i = known.loop-i.i in
+    let inside : i < length xs = omega only (known.loop-i-test.is, known.len.ensures.value) in
+    let down : get_or xs i 0 < get_or xs (i - 1) 0 =
+      omega only (known.if-xs-xs.is, read xs i known.element-xs.value known.element-xs.is,
+        read xs (i - 1) known.element-xs-2.value known.element-xs-2.is) in
+    ( λ wrong. absurd (false≢true wrong)
+    , λ sorted. absurd (check_fails known.loop-i.invariant.started inside down sorted) )
+
+pub is_sorted-loop-i-preserved {𝓁} : needs.is_sorted-loop-i-preserved-goal {𝓁}
+is_sorted-loop-i-preserved known =
+    let xs = known.args.xs.now in
+    let i = known.loop-i.i in
+    let inside : i < length xs = omega only (known.loop-i-test.is, known.len.ensures.value) in
+    let step : get_or xs (i - 1) 0 ≤ get_or xs i 0 =
+      omega only (known.if-xs-xs.is, read xs i known.element-xs.value known.element-xs.is,
+        read xs (i - 1) known.element-xs-2.value known.element-xs-2.is) in
+    check_step known.loop-i.invariant inside step known.i.is
+
+pub is_sorted-loop-i-smaller {𝓁} : needs.is_sorted-loop-i-smaller-goal {𝓁}
+is_sorted-loop-i-smaller known = omega only (known.i.is, known.loop-i-test.is, known.len.ensures.value)
+
+pub is_sorted-returns {𝓁} : needs.is_sorted-returns-goal {𝓁}
+is_sorted-returns known =
+    ( λ _. check_done known.loop-i.invariant (omega only (known.loop-i-test.is, known.len.ensures.value))
+    , λ _. refl )
+
+-- ---- merge
+
+pub merge-loop-k-init {𝓁} : needs.merge-loop-k-init-goal {𝓁}
+merge-loop-k-init known = merge_start known.args.a.now known.args.b.now known.args.out.old
+
+pub merge-loop-k-preserved {𝓁} : needs.merge-loop-k-preserved-goal {𝓁}
+merge-loop-k-preserved known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let i = known.loop-k.i in
+    let j = known.loop-k.j in
+    let sorted_a = known.requires.sorted_a in
+    let sorted_b = known.requires.sorted_b in
+    let now = known.loop-k.invariant in
+    let room : known.loop-k.k < length known.loop-k.out =
+      omega only (known.loop-k-test.is, known.len.ensures.value) in
+    let next : known.k.result ≡ suc known.loop-k.k = omega only known.k.is in
+    elim known.if-i-len.branch [
+      | inl way ↦
+          let ina : i < length a = omega only (way.if-i-len.is, known.len-2.ensures.value) in
+          elim way.after-if-j-len.branch [
+            | inl took ↦
+                let inb : j < length b = omega only (took.if-j-len.is, way.len-then-i-len.ensures.value) in
+                let y = took.element-b.value in
+                merging_at (way.out-is ∙ took.out-is) (way.i-is ∙ took.i-is)
+                  (omega only (way.j-is, took.j-is, took.j.is)) next
+                  (merge_b sorted_a sorted_b now room inb (read b j y took.element-b.is)
+                    (λ _. omega only (took.if-b-a.is, read a i took.element-a.value took.element-a.is)))
+            | inr took ↦
+                let x = took.element-a.value in
+                merging_at (way.out-is ∙ took.out-is) (omega only (way.i-is, took.i-is, took.i.is))
+                  (way.j-is ∙ took.j-is) next
+                  (merge_a sorted_a sorted_b now room ina (read a i x took.element-a.is)
+                    (λ inb. elim took.not-then-j-len.branch [
+                      | inl over ↦
+                          absurd (omega only (over.if-j-len.is, way.len-then-i-len.ensures.value, inb))
+                      | inr fine ↦
+                          omega only (fine.if-b-a.is, read b j fine.element-b.value fine.element-b.is,
+                            read a i fine.element-a.value fine.element-a.is, read a i x took.element-a.is)
+                    ]))
+          ]
+      | inr way ↦
+          let inb : j < length b =
+            omega only (way.if-j-len-else-i-len.is, way.len-else-i-len.ensures.value) in
+          merging_at way.out-is way.i-is (omega only (way.j-is, way.j.is)) next
+            (merge_b sorted_a sorted_b now room inb (read b j way.element-b.value way.element-b.is)
+              (λ ina. absurd (omega only (ina, way.if-i-len.is, known.len-2.ensures.value))))
+    ]
+
+pub merge-loop-k-smaller {𝓁} : needs.merge-loop-k-smaller-goal {𝓁}
+merge-loop-k-smaller known =
+    omega only (known.if-i-len.out-keeps_length, known.k.is, known.loop-k-test.is, known.len.ensures.value)
+
+-- When `out` is full.
+
+pub merge-returns-clause-count {𝓁} : needs.merge-returns-clause-count-goal {𝓁}
+merge-returns-clause-count known =
+    let (count, _, _, _) = merge_done known.loop-k.invariant
+      (inl (omega only (known.loop-k-test.is, known.len.ensures.value))) in
+    count ∙ ap (λ n. min (length known.args.a.now + length known.args.b.now) n) known.loop-k.out-keeps_length
+
+pub merge-returns-clause-merged {𝓁} : needs.merge-returns-clause-merged-goal {𝓁}
+merge-returns-clause-merged known =
+    let (_, merged, _, _) = merge_done known.loop-k.invariant
+      (inl (omega only (known.loop-k-test.is, known.len.ensures.value))) in
+    ap (take known.loop-k.k) known.end-out ∙ merged
+
+pub merge-returns-clause-sorted {𝓁} : needs.merge-returns-clause-sorted-goal {𝓁}
+merge-returns-clause-sorted known =
+    let (_, _, sorted, _) = merge_done known.loop-k.invariant
+      (inl (omega only (known.loop-k-test.is, known.len.ensures.value))) in
+    subst⁻¹ (λ o. Sorted (take known.loop-k.k o)) known.end-out sorted
+
+pub merge-returns-clause-from_inputs {𝓁} : needs.merge-returns-clause-from_inputs-goal {𝓁}
+merge-returns-clause-from_inputs known =
+    let (_, _, _, from_inputs) = merge_done known.loop-k.invariant
+      (inl (omega only (known.loop-k-test.is, known.len.ensures.value))) in
+    subst⁻¹ (λ o. FromEither o known.loop-k.k known.args.a.now known.args.b.now) known.end-out from_inputs
+
+-- When `a` and `b` are both used up.
+
+pub merge-returns-else-j-len-clause-count {𝓁} : needs.merge-returns-else-j-len-clause-count-goal {𝓁}
+merge-returns-else-j-len-clause-count known =
+    let (count, _, _, _) = merge_done known.loop-k.invariant
+      (inr ( omega only (known.if-i-len.is, known.len-2.ensures.value)
+           , omega only (known.if-j-len-else-i-len.is, known.len-else-i-len.ensures.value) )) in
+    count ∙ ap (λ n. min (length known.args.a.now + length known.args.b.now) n) known.loop-k.out-keeps_length
+
+pub merge-returns-else-j-len-clause-merged {𝓁} : needs.merge-returns-else-j-len-clause-merged-goal {𝓁}
+merge-returns-else-j-len-clause-merged known =
+    let (_, merged, _, _) = merge_done known.loop-k.invariant
+      (inr ( omega only (known.if-i-len.is, known.len-2.ensures.value)
+           , omega only (known.if-j-len-else-i-len.is, known.len-else-i-len.ensures.value) )) in
+    ap (take known.loop-k.k) known.end-out ∙ merged
+
+pub merge-returns-else-j-len-clause-sorted {𝓁} : needs.merge-returns-else-j-len-clause-sorted-goal {𝓁}
+merge-returns-else-j-len-clause-sorted known =
+    let (_, _, sorted, _) = merge_done known.loop-k.invariant
+      (inr ( omega only (known.if-i-len.is, known.len-2.ensures.value)
+           , omega only (known.if-j-len-else-i-len.is, known.len-else-i-len.ensures.value) )) in
+    subst⁻¹ (λ o. Sorted (take known.loop-k.k o)) known.end-out sorted
+
+pub merge-returns-else-j-len-clause-from_inputs {𝓁} :
+    needs.merge-returns-else-j-len-clause-from_inputs-goal {𝓁}
+merge-returns-else-j-len-clause-from_inputs known =
+    let (_, _, _, from_inputs) = merge_done known.loop-k.invariant
+      (inr ( omega only (known.if-i-len.is, known.len-2.ensures.value)
+           , omega only (known.if-j-len-else-i-len.is, known.len-else-i-len.ensures.value) )) in
+    subst⁻¹ (λ o. FromEither o known.loop-k.k known.args.a.now known.args.b.now) known.end-out from_inputs
+
+-- ---- intersect
+
+pub intersect-loop-i-init {𝓁} : needs.intersect-loop-i-init-goal {𝓁}
+intersect-loop-i-init known = meet_start known.args.a.now known.args.b.now known.args.out.old
+
+pub intersect-loop-i-preserved {𝓁} : needs.intersect-loop-i-preserved-goal {𝓁}
+intersect-loop-i-preserved known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let i = known.loop-i.i in
+    let j = known.loop-i.j in
+    let now = known.loop-i.invariant in
+    let ina : i < length a = omega only (known.if-i-len.is, known.len.ensures.value) in
+    let inb : j < length b = omega only (known.if-j-len.is, known.len-then-i-len.ensures.value) in
+    let at_a = read a i known.element-a.value known.element-a.is in
+    let at_b = read b j known.element-b.value known.element-b.is in
+    elim known.if-a-b.branch [
+      | inl way ↦
+          meeting_at way.out-is (omega only (way.i-is, way.i.is)) way.j-is way.k-is
+            (meet_skip_a now ina inb (omega only (way.if-a-b.is, at_a, at_b)))
+      | inr way ↦ elim way.if-b-a.branch [
+          | inl took ↦
+              meeting_at (way.out-is ∙ took.out-is) (way.i-is ∙ took.i-is)
+                (omega only (way.j-is, took.j-is, took.j.is)) (way.k-is ∙ took.k-is)
+                (meet_skip_b now ina inb (omega only (took.if-b-a.is, at_a, at_b)))
+          | inr took ↦
+              let room : known.loop-i.k < length known.loop-i.out =
+                omega only (known.if-k-len.is, known.len-then-j-len.ensures.value) in
+              meeting_at (way.out-is ∙ took.out-is) (omega only (way.i-is, took.i-is, took.i.is))
+                (omega only (way.j-is, took.j-is, took.j.is)) (omega only (way.k-is, took.k-is, took.k.is))
+                (meet_keep known.requires.sorted_a now room ina inb at_a
+                  (omega only (way.if-a-b.is, took.if-b-a.is, at_a, at_b)))
+        ]
+    ]
+
+pub intersect-loop-i-smaller {𝓁} : needs.intersect-loop-i-smaller-goal {𝓁}
+intersect-loop-i-smaller known =
+    let ina : known.loop-i.i < length known.args.a.now =
+      omega only (known.if-i-len.is, known.len.ensures.value) in
+    let inb : known.loop-i.j < length known.args.b.now =
+      omega only (known.if-j-len.is, known.len-then-i-len.ensures.value) in
+    elim known.if-a-b.branch [
+      | inl way ↦ omega only (way.i-is, way.i.is, way.j-is, ina)
+      | inr way ↦ elim way.if-b-a.branch [
+          | inl took ↦ omega only (way.i-is, took.i-is, way.j-is, took.j-is, took.j.is, inb)
+          | inr took ↦
+              omega only (way.i-is, took.i-is, took.i.is, way.j-is, took.j-is, took.j.is, ina, inb)
+        ]
+    ]
+
+pub intersect-returns-clause-count {𝓁} : needs.intersect-returns-clause-count-goal {𝓁}
+intersect-returns-clause-count known =
+    let (count, _, _, _) = meet_done known.loop-i.invariant (elim known.not-then-i-len.branch [
+      | inl way ↦ inl (omega only (way.if-i-len.is, known.len.ensures.value))
+      | inr (inl way) ↦ inr (inl (omega only (way.if-j-len.is, way.len-then-i-len.ensures.value)))
+      | inr (inr way) ↦ inr (inr (omega only (way.if-k-len.is, way.len-then-j-len.ensures.value)))
+    ]) in
+    count
+    ∙ ap (λ n. min (length (Common known.args.a.now known.args.b.now)) n) known.loop-i.out-keeps_length
+
+pub intersect-returns-clause-common {𝓁} : needs.intersect-returns-clause-common-goal {𝓁}
+intersect-returns-clause-common known =
+    let (_, common, _, _) = meet_done known.loop-i.invariant (elim known.not-then-i-len.branch [
+      | inl way ↦ inl (omega only (way.if-i-len.is, known.len.ensures.value))
+      | inr (inl way) ↦ inr (inl (omega only (way.if-j-len.is, way.len-then-i-len.ensures.value)))
+      | inr (inr way) ↦ inr (inr (omega only (way.if-k-len.is, way.len-then-j-len.ensures.value)))
+    ]) in
+    ap (take known.loop-i.k) known.end-out ∙ common
+
+pub intersect-returns-clause-sorted {𝓁} : needs.intersect-returns-clause-sorted-goal {𝓁}
+intersect-returns-clause-sorted known =
+    let (_, _, sorted, _) = meet_done known.loop-i.invariant (elim known.not-then-i-len.branch [
+      | inl way ↦ inl (omega only (way.if-i-len.is, known.len.ensures.value))
+      | inr (inl way) ↦ inr (inl (omega only (way.if-j-len.is, way.len-then-i-len.ensures.value)))
+      | inr (inr way) ↦ inr (inr (omega only (way.if-k-len.is, way.len-then-j-len.ensures.value)))
+    ]) in
+    subst⁻¹ (λ o. Sorted (take known.loop-i.k o)) known.end-out sorted
+
+pub intersect-returns-clause-from_inputs {𝓁} : needs.intersect-returns-clause-from_inputs-goal {𝓁}
+intersect-returns-clause-from_inputs known =
+    let (_, _, _, from_inputs) = meet_done known.loop-i.invariant (elim known.not-then-i-len.branch [
+      | inl way ↦ inl (omega only (way.if-i-len.is, known.len.ensures.value))
+      | inr (inl way) ↦ inr (inl (omega only (way.if-j-len.is, way.len-then-i-len.ensures.value)))
+      | inr (inr way) ↦ inr (inr (omega only (way.if-k-len.is, way.len-then-j-len.ensures.value)))
+    ]) in
+    subst⁻¹ (λ o. FromBoth o known.loop-i.k known.args.a.now known.args.b.now) known.end-out from_inputs

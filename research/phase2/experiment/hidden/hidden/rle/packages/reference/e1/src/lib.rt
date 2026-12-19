@@ -1,0 +1,62 @@
+//! Run-length encoding of bytes.
+//!
+//! An encoding is a sequence of pairs `count, byte`, each standing for `count` copies of `byte`.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod tests;
+
+/// Encodes `input` into the front of `out`, and returns how many bytes it wrote, or `None` if `out` is too short.
+pub fn encode(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures decodes { (n : ℕ) → result ≡ Some n → (n ≤ length out.new) × (specs.Expand (take n out.new) ≡ input.now) }
+    ensures fits { 2 * length input.now ≤ length out.old → ¬ (result ≡ None) }
+{
+    let mut i = 0;
+    let mut o = 0;
+    while i < input.len() {
+        let byte = input[i];
+        let mut run = 1;
+        while run < 255 && run < input.len() - i && input[i + run] == byte {
+            run += 1;
+        }
+        if out.len() - o < 2 {
+            return None;
+        }
+        out[o] = run as u8;
+        out[o + 1] = byte;
+        o += 2;
+        i += run;
+    }
+    Some(o)
+}
+
+/// Decodes `input` into the front of `out`, and returns how many bytes it wrote, or `None` if `out` is too short
+/// or `input` is malformed: of odd length, or with a pair whose count is 0.
+pub fn decode(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures decodes { (n : ℕ) → result ≡ Some n → (n ≤ length out.new) × (take n out.new ≡ specs.Expand input.now) }
+    ensures valid { (n : ℕ) → result ≡ Some n → specs.WellFormed input.now }
+    ensures fits { specs.WellFormed input.now → length (specs.Expand input.now) ≤ length out.old → ¬ (result ≡ None) }
+{
+    if input.len() % 2 == 1 {
+        return None;
+    }
+    let mut i = 0;
+    let mut o = 0;
+    while i < input.len() {
+        let count = input[i] as usize;
+        let byte = input[i + 1];
+        if count == 0 || out.len() - o < count {
+            return None;
+        }
+        let mut k = 0;
+        while k < count {
+            out[o] = byte;
+            o += 1;
+            k += 1;
+        }
+        i += 2;
+    }
+    Some(o)
+}

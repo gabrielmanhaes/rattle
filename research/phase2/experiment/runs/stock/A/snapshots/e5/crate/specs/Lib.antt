@@ -1,0 +1,26 @@
+-- What the stock table's contracts mean.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use List
+from native.List use get_or, length
+
+-- The units of `item` on hand, or 0 for an item that the table doesn't have.
+abbrev pub count : List ℕ → ℕ → ℕ
+count stock item = get_or stock item 0
+
+-- The most units that an item's bin holds, as `BIN_CAPACITY` in the code.
+abbrev pub CAPACITY : ℕ
+CAPACITY = 1000000
+
+-- `amount` is nonzero, and `item` is in the table and has at least `amount` units on hand.
+abbrev pub CanTake : List ℕ → ℕ → ℕ → Type 0
+CanTake stock item amount = (0 < amount) × (item < length stock) × (amount ≤ count stock item)
+
+-- `amount` is nonzero, and `item` is in the table and has room in its bin for `amount` more units.
+abbrev pub CanPut : List ℕ → ℕ → ℕ → Type 0
+CanPut stock item amount = (0 < amount) × (item < length stock) × (count stock item + amount ≤ CAPACITY)
+
+-- The table has, for every item, at least as many units on hand as `order` asks for. An order asks for
+-- `count order item` units of `item`, so for none of an item that it doesn't list.
+abbrev pub CanTakeOrder : List ℕ → List ℕ → Type 0
+CanTakeOrder stock order = (item : ℕ) → count order item ≤ count stock item

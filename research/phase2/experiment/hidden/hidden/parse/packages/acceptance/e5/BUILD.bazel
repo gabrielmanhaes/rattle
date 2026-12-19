@@ -1,0 +1,14 @@
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "acceptance",
+    proved = False,
+    deps = ["//build/exp_hidden/parse/reference/e5:parse"],
+)
+
+rattle_test(
+    name = "acceptance_test",
+    size = "small",
+    crate = ":acceptance",
+    proved = False,
+)

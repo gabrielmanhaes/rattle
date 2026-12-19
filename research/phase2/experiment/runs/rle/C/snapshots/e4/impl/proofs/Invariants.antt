@@ -1,0 +1,37 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from Rattle.rle.crate.given {𝓁} use decode-given, encode-given
+from Rattle.rle.specs use Encode, EncodeRun, Expand
+from native.List use drop, length, take
+from std.List use ◌++◌
+from std.Path use ◌≡◌
+
+-- The pairs written so far, then the pair being built and what the rest of the input makes, are the whole encoding.
+abbrev pub encode : encode-given
+encode = record {
+  bytes = λ now.
+      (1 ≤ now.count) × (now.count ≤ 255)
+      × (now.at ≤ now.len)
+      × (length now.out.old ≡ now.room)
+      × (now.pos ≤ now.room)
+      × (now.pos + 2 * now.count ≤ 2 * now.at)
+      × (take now.pos now.out.old ++ EncodeRun now.byte now.count (drop now.at now.input.now) ≡ Encode now.input.now);
+  bytes-measure = λ now. now.len - now.at;
+}
+
+-- `left` is the room that the counts before `at` leave; the runs before `from` are written before `pos`.
+abbrev pub decode : decode-given
+decode = record {
+  check = λ now.
+      (now.at ≤ now.len) × (now.at % 2 ≡ 0)
+      × (now.left + length (Expand now.input.now) ≡ length now.out.old + length (Expand (drop now.at now.input.now)));
+  check-measure = λ now. now.len - now.at;
+  write = λ now.
+      (now.from ≤ now.len) × (now.from % 2 ≡ 0)
+      × (length now.out.old ≡ length now.args.out.old)
+      × (length (Expand now.input.now) ≤ length now.out.old)
+      × (now.pos ≤ length now.out.old)
+      × (take now.pos now.out.old ++ Expand (drop now.from now.input.now) ≡ Expand now.input.now);
+  write-measure = λ now. now.len - now.from;
+}

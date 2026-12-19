@@ -1,0 +1,44 @@
+-- What the contracts of `merge` mean.
+
+pub mod Order
+pub from Order use *
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use List, ◌⊎◌
+from native.List use get_or, length
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌
+
+-- `x` is one of the items of `xs`.
+abbrev pub In : ℕ → List ℕ → Type 0
+In x xs = (q : ℕ) × (q < length xs) × (get_or xs q 0 ≡ x)
+
+-- Each of the first `n` items of `out` is an item of `a` or of `b`.
+abbrev pub FromEither : List ℕ → ℕ → List ℕ → List ℕ → Type 0
+FromEither out n a b = (p : ℕ) → p < n → In (get_or out p 0) a ⊎ In (get_or out p 0) b
+
+-- The first `i` items of `a` and the first `j` items of `b` are interleaved in the first `n` items of `out`:
+-- `fa` and `fb` say where each of them went. Each keeps its own order, and no two share a place, so with
+-- `i + j ≡ n` every item is placed exactly once, as often as it occurs in `a` and `b` together.
+abbrev pub Interleaves : List ℕ → ℕ → List ℕ → ℕ → List ℕ → ℕ → Type 0
+Interleaves out n a i b j =
+  (fa : ℕ → ℕ) × (fb : ℕ → ℕ)
+  × ((p : ℕ) → p < i → (fa p < n) × (get_or out (fa p) 0 ≡ get_or a p 0))
+  × ((q : ℕ) → q < j → (fb q < n) × (get_or out (fb q) 0 ≡ get_or b q 0))
+  × ((p p' : ℕ) → p < p' → p' < i → fa p < fa p')
+  × ((q q' : ℕ) → q < q' → q' < j → fb q < fb q')
+  × ((p q : ℕ) → p < i → q < j → fa p ≢ fb q)
+
+-- None of the first `n` items of `out` is larger than an item of `a` from `i` on or of `b` from `j` on.
+abbrev pub AtMostRest : List ℕ → ℕ → List ℕ → ℕ → List ℕ → ℕ → Type 0
+AtMostRest out n a i b j =
+  ((p q : ℕ) → p < n → i ≤ q → q < length a → get_or out p 0 ≤ get_or a q 0)
+  × ((p q : ℕ) → p < n → j ≤ q → q < length b → get_or out p 0 ≤ get_or b q 0)
+
+-- The first `n` items of `out` are the first `n` items of the merge of `a` and `b` (with `Sorted (take n out)`):
+-- for some split `n ≡ i + j`, they are the first `i` items of `a` and the first `j` of `b`, interleaved, and
+-- none of them is larger than an item that was left out. With `n ≡ length a + length b`, that is all of them.
+abbrev pub MergedFront : List ℕ → ℕ → List ℕ → List ℕ → Type 0
+MergedFront out n a b =
+  (i : ℕ) × (j : ℕ) × (i ≤ length a) × (j ≤ length b) × (i + j ≡ n)
+  × Interleaves out n a i b j × AtMostRest out n a i b j

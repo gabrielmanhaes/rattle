@@ -1,0 +1,153 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Canonical
+pub mod Runs
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+use Rattle.rle.crate.needs as needs
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, has_some
+from Rattle.rle.crate.proofs.Canonical use canonical_count, canonical_next, unique
+from Rattle.rle.crate.proofs.Runs use
+    decode_end, decode_next, decode_start, decode_step, decode_too_long, encode_step, encode_well_formed,
+    expand_short, pair_length, run_grows, run_start, written_pair
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.rle.specs use Expand, IsCanonical, IsEncoding
+from native.List use drop, get_elem?, length, length-drop, length-set, length-take_of_le, set, take, take-length
+from std.List use [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub encode-loop-run-init {𝓁} : needs.encode-loop-run-init-goal {𝓁}
+encode-loop-run-init known =
+    (omega, omega, omega (known.len.ensures.value, known.loop-i-test.is),
+      run_start _ _ _ known.element-input.is)
+
+pub encode-loop-run-preserved {𝓁} : needs.encode-loop-run-preserved-goal {𝓁}
+encode-loop-run-preserved known =
+    let (one, most, fits, runs) = known.loop-run.invariant in
+    (omega (known.run.is, one), omega (known.run.is, known.if-run-lt255.is),
+      omega (known.run.is, known.if-run-len.is, known.len-then-run-lt255.ensures.value, fits),
+      run_grows _ _ _ _ _ _ known.run.is runs known.element-input-2.is known.if-input-byte.is)
+
+pub encode-loop-i-preserved {𝓁} : needs.encode-loop-i-preserved-goal {𝓁}
+encode-loop-i-preserved known =
+    let (read, wrote, ahead, even, so_far, valid, canonical, closed) = known.loop-i.invariant in
+    let (one, most, fits, runs) = known.loop-run.invariant in
+    let room : known.loop-i.o + 2 ≤ length known.loop-i.out =
+      omega (known.if-len-lt2.is, known.len-2.ensures.value) in
+    let longer = length-set (set known.loop-i.out known.loop-i.o known.loop-run.run) (known.loop-i.o + 1) known.element-input.value
+      ∙ length-set known.loop-i.out known.loop-i.o known.loop-run.run in
+    let whole : length (take known.loop-i.o known.loop-i.out) ≡ 2 * (known.loop-i.o / 2) =
+      length-take_of_le known.loop-i.o known.loop-i.out (omega only room) ∙ even in
+    let written = set (set known.loop-i.out known.loop-i.o known.loop-run.run) (known.loop-i.o + 1) known.element-input.value in
+    let wrote_pair : take known.o.result written ≡ take known.loop-i.o known.loop-i.out ++ known.loop-run.run ∷ known.element-input.value ∷ [] =
+      ap (λ n. take n written) known.o.is ∙ written_pair known.loop-i.out known.loop-i.o known.loop-run.run known.element-input.value room in
+    let now_canonical = canonical_count (take known.loop-i.o known.loop-i.out) known.loop-run.run known.element-input.value
+      (known.loop-i.o / 2) whole (omega only one) most (closed known.element-input.value known.element-input.is) in
+    let ends : (v : ℕ) → get_elem? known.args.input.now known.i.result ≡ some v → v ≡ known.element-input.value
+        → known.loop-run.run ≡ 255 = λ v at_v same.
+      let at_end : get_elem? known.args.input.now (known.loop-i.i + known.loop-run.run) ≡ some v =
+        ap (get_elem? known.args.input.now) (sym known.i.is) ∙ at_v in
+      elim known.not-then-run-lt255.branch [
+        inl way ↦ omega (way.if-run-lt255.is, most)
+      | inr other ↦ elim other [
+          inl way ↦ absurd (omega (way.if-run-len.is, way.len-then-run-lt255.ensures.value,
+            at_bound known.args.input.now (known.loop-i.i + known.loop-run.run) at_end))
+        | inr way ↦ absurd (way.if-input-byte.is (some-injective _ _ (sym way.element-input-2.is ∙ at_end) ∙ same)) ] ] in
+    (omega (known.i.is, fits), omega (known.o.is, room, longer), omega (known.o.is, known.i.is, ahead, one),
+      omega (known.o.is, even),
+      encode_step _ _ _ _ _ _ _ _ (known.loop-i.o / 2) known.o.is known.i.is room even so_far runs,
+      encode_well_formed _ _ _ _ _ (known.loop-i.o / 2) known.o.is room even one valid,
+      subst IsCanonical (sym wrote_pair) now_canonical,
+      λ v at_v. subst (λ l. IsCanonical (l ++ 1 ∷ v ∷ [])) (sym wrote_pair)
+        (canonical_next (take known.loop-i.o known.loop-i.out) known.loop-run.run known.element-input.value 1 v
+          (known.loop-i.o / 2) whole now_canonical omega omega (ends v at_v)))
+
+pub encode-returns-clause-decodes {𝓁} : needs.encode-returns-clause-decodes-goal {𝓁}
+encode-returns-clause-decodes known n same =
+    let (read, wrote, ahead, even, so_far, _, _, _) = known.loop-i.invariant in
+    let is : known.loop-i.o ≡ n = some-injective _ _ same in
+    let all : known.loop-i.i ≡ length known.args.input.now = omega (read, known.loop-i-test.is, known.len.ensures.value) in
+    (omega (is, wrote, known.end-out, known.loop-i.out-keeps_length, known.ranges.out-last_length),
+      ap (λ m. Expand (take m known.args.out.new)) (sym is) ∙ ap (λ o. Expand (take known.loop-i.o o)) known.end-out
+      ∙ so_far ∙ ap (λ m. take m known.args.input.now) all ∙ take-length known.args.input.now)
+
+pub encode-returns-clause-well_formed {𝓁} : needs.encode-returns-clause-well_formed-goal {𝓁}
+encode-returns-clause-well_formed known n same =
+    let (_, _, _, _, _, valid, _, _) = known.loop-i.invariant in
+    let is : known.loop-i.o ≡ n = some-injective _ _ same in
+    subst IsEncoding
+      (sym (ap (λ m. take m known.args.out.new) (sym is) ∙ ap (λ o. take known.loop-i.o o) known.end-out)) valid
+
+pub encode-returns-clause-unique {𝓁} : needs.encode-returns-clause-unique-goal {𝓁}
+encode-returns-clause-unique known n same other other_canonical expands =
+    let (_, _, _, _, _, _, canonical, _) = known.loop-i.invariant in
+    let is : known.loop-i.o ≡ n = some-injective _ _ same in
+    let ours : IsCanonical (take n known.args.out.new) = subst IsCanonical
+      (sym (ap (λ m. take m known.args.out.new) (sym is) ∙ ap (λ o. take known.loop-i.o o) known.end-out)) canonical in
+    unique (take n known.args.out.new) other ours other_canonical
+      ((encode-returns-clause-decodes known n same).1 ∙ sym expands)
+
+pub total_within-returns-then-limit-count-clause-fits {𝓁} : needs.total_within-returns-then-limit-count-clause-fits-goal {𝓁}
+total_within-returns-then-limit-count-clause-fits known _ fits _ =
+    let (_, _, sum) = known.loop-input.invariant in
+    let (b, at_b) = has_some known.args.input.now (known.loop-input.checked + 1)
+      (omega (known.loop-input-test.is, known.len-2.ensures.value)) in
+    absurd (omega (fits, sum, known.if-limit-count.is, known.count.is,
+      pair_length known.args.input.now known.loop-input.checked _ b known.element-input.is at_b))
+
+pub total_within-loop-input-preserved {𝓁} : needs.total_within-loop-input-preserved-goal {𝓁}
+total_within-loop-input-preserved known =
+    let (read, room, sum) = known.loop-input.invariant in
+    let input = known.args.input.now in
+    let checked = known.loop-input.checked in
+    let (b, at_b) = has_some input (checked + 1) (omega (known.loop-input-test.is, known.len-2.ensures.value)) in
+    (omega (known.checked.is, known.loop-input-test.is, known.len-2.ensures.value),
+      omega (known.total.is, known.if-limit-count.is, room),
+      omega (known.total.is, sum, known.count.is, ap (λ n. length (Expand (drop n input))) known.checked.is,
+        pair_length input checked _ b known.element-input.is at_b))
+
+pub total_within-returns-clause-counts {𝓁} : needs.total_within-returns-clause-counts-goal {𝓁}
+total_within-returns-clause-counts known n same =
+    let (read, room, sum) = known.loop-input.invariant in
+    let is : known.loop-input.total ≡ n = some-injective _ _ same in
+    let rest = drop known.loop-input.checked known.args.input.now in
+    let shorter = length-drop known.loop-input.checked known.args.input.now in
+    let short : length rest ≤ 1 = omega (shorter, known.loop-input-test.is, known.len-2.ensures.value) in
+    (omega (known.if-len-ne0.is, known.len.ensures.value), omega (is, sum, ap length (expand_short rest short)),
+      omega (is, room))
+
+pub decode-loop-k-init {𝓁} : needs.decode-loop-k-init-goal {𝓁}
+decode-loop-k-init known =
+    let (read, wrote, so_far, fits) = known.loop-input.invariant in
+    (omega (known.loop-input-test.is, known.len-2.ensures.value), omega,
+      omega (fits, known.count.is,
+        decode_too_long known.loop-input.out known.args.input.now _ known.loop-input.o known.loop-input.i _ _
+          known.element-input.is known.element-input-2.is wrote so_far),
+      decode_start known.loop-input.out known.args.input.now _ known.loop-input.o known.loop-input.i _ _ _
+        known.count.is known.element-input.is known.element-input-2.is so_far,
+      fits)
+
+pub decode-loop-k-preserved {𝓁} : needs.decode-loop-k-preserved-goal {𝓁}
+decode-loop-k-preserved known =
+    let (pair, done, room, so_far, fits) = known.loop-k.invariant in
+    let longer = length-set known.loop-k.out known.loop-k.o known.element-input-2.value in
+    (pair, omega (known.k.is, known.loop-k-test.is), omega (known.k.is, known.o.is, known.loop-k-test.is, room, longer),
+      decode_step _ _ _ _ _ _ _ _ _ known.o.is known.k.is known.loop-k-test.is (omega (room, known.loop-k-test.is)) so_far,
+      omega (fits, longer))
+
+pub decode-loop-input-preserved {𝓁} : needs.decode-loop-input-preserved-goal {𝓁}
+decode-loop-input-preserved known =
+    let (pair, done, room, so_far, fits) = known.loop-k.invariant in
+    (omega (known.i.is, pair), omega (room),
+      decode_next _ _ _ _ _ _ _ _ _ known.i.is known.loop-k-test.is done so_far, fits)
+
+pub decode-returns-clause-decodes {𝓁} : needs.decode-returns-clause-decodes-goal {𝓁}
+decode-returns-clause-decodes known n same =
+    let (read, wrote, so_far, _) = known.loop-input.invariant in
+    let is : known.loop-input.o ≡ n = some-injective _ _ same in
+    (omega (is, wrote, known.end-out, known.loop-input.out-keeps_length, known.ranges.out-last_length),
+      ap (λ m. take m known.args.out.new) (sym is) ∙ ap (λ o. take known.loop-input.o o) known.end-out
+      ∙ decode_end known.loop-input.out known.args.input.now _ known.loop-input.o known.loop-input.i
+        (omega (known.loop-input-test.is, known.len-2.ensures.value)) so_far)

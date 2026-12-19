@@ -1,0 +1,87 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod Matches {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.bytes.crate.needs {𝓁} as needs
+from Rattle.bytes.crate.proofs.Lemmas use agree-add, agree-one, no_lane, some_lane
+from native.List use drop, length-drop
+from std.Logic use inl, inr
+from std.Path use ◌∙◌
+
+pub match16-returns-clause-equal : needs.match16-returns-clause-equal-goal
+match16-returns-clause-equal known =
+    let s = known.args.s.now in
+    let at_x = known.from_array-x.ensures.value ∙ known.copy_chunk_at.ensures.value in
+    let at_y = known.from_array-y.ensures.value ∙ known.copy_chunk_at-2.ensures.value in
+    elim known.match-first_set.branch [
+      | inl way ↦
+          rw way.value-is
+            (some_lane 16 (drop known.args.a s) (drop known.args.b s) _ _ _ _ _ at_x at_y
+              known.simd_ne.ensures.value known.first_set.ensures.first way.in-Some.is
+              (known.first_set.ensures.fits _ way.in-Some.is))
+      | inr way ↦
+          rw way.value-is
+            (no_lane 16 (drop known.args.a s) (drop known.args.b s) _ _ _ _ at_x at_y
+              known.simd_ne.ensures.value known.first_set.ensures.first way.in-None.is
+              (omega (known.requires.a, length-drop known.args.a s))
+              (omega (known.requires.b, length-drop known.args.b s)))
+    ]
+
+pub match32-returns-clause-equal : needs.match32-returns-clause-equal-goal
+match32-returns-clause-equal known =
+    let s = known.args.s.now in
+    let at_x = known.from_array-x.ensures.value ∙ known.copy_chunk_at.ensures.value in
+    let at_y = known.from_array-y.ensures.value ∙ known.copy_chunk_at-2.ensures.value in
+    elim known.match-first_set.branch [
+      | inl way ↦
+          rw way.value-is
+            (some_lane 32 (drop known.args.a s) (drop known.args.b s) _ _ _ _ _ at_x at_y
+              known.simd_ne.ensures.value known.first_set.ensures.first way.in-Some.is
+              (known.first_set.ensures.fits _ way.in-Some.is))
+      | inr way ↦
+          rw way.value-is
+            (no_lane 32 (drop known.args.a s) (drop known.args.b s) _ _ _ _ at_x at_y
+              known.simd_ne.ensures.value known.first_set.ensures.first way.in-None.is
+              (omega (known.requires.a, length-drop known.args.a s))
+              (omega (known.requires.b, length-drop known.args.b s)))
+    ]
+
+pub match_about-returns-then-len-most-clause-equal : needs.match_about-returns-then-len-most-clause-equal-goal
+match_about-returns-then-len-most-clause-equal known =
+    rw known.len.is
+      (agree-add known.args.s.now known.args.a known.args.b known.loop-more.len known.match32-more.result
+        known.loop-more.invariant.1 known.match32-more.ensures.equal)
+
+pub extend_match-returns-then-more-lt8-clause-equal :
+    needs.extend_match-returns-then-more-lt8-clause-equal-goal
+extend_match-returns-then-more-lt8-clause-equal known =
+    rw known.len.is
+      (agree-add known.args.s.now known.args.a known.args.b known.loop-most.len known.match8-more.result
+        known.loop-most.invariant.2 known.match8-more.ensures.equal)
+
+pub extend_match-loop-most-preserved : needs.extend_match-loop-most-preserved-goal
+extend_match-loop-most-preserved known =
+    let it = known.loop-most.invariant in
+    let few = known.match8-more.ensures.few in
+    (omega (it.0, known.len.is),
+     omega (it.1, known.len.is, few, known.loop-most-test.is),
+     rw known.len.is
+      (agree-add known.args.s.now known.args.a known.args.b known.loop-most.len known.match8-more.result
+        it.2 known.match8-more.ensures.equal))
+
+pub extend_match-loop-len-preserved : needs.extend_match-loop-len-preserved-goal
+extend_match-loop-len-preserved known =
+    let it = known.loop-len.invariant in
+    (omega (it.0, known.len.is),
+     omega (known.if-len-most.is, known.len.is),
+     rw known.len.is
+      (agree-one known.args.s.now known.args.a known.args.b known.loop-len.len known.element-s.value
+        known.element-s-2.value it.2 known.element-s.is known.element-s-2.is known.if-s-s.is))
+
+pub match_about-loop-more-preserved : needs.match_about-loop-more-preserved-goal
+match_about-loop-more-preserved known =
+    (omega (known.if-len-most.is, known.len.is),
+     rw known.len.is
+      (agree-add known.args.s.now known.args.a known.args.b known.loop-more.len known.match32-more.result
+        known.loop-more.invariant.1 known.match32-more.ensures.equal))

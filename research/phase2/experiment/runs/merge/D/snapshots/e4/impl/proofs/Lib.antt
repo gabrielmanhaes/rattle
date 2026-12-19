@@ -1,0 +1,231 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.merge.crate.invariants.Lists use
+    common-advance_a, common-advance_b, common-advance_both, common_end, common_skip, common_step,
+    elem-get, below-none, below-of-drop, gallop_end, gallop_past, merge_end, merge_step, merged-rest_a,
+    merged-rest_b, merged-take_a, merged-take_b, sorted_below-broken, sorted_below-step
+from Rattle.merge.crate.needs use
+    gallop-loop-hi-preserved-goal, gallop-loop-lo-preserved-goal, gallop-returns-clause-below-goal,
+    intersect-loop-i-preserved-goal, intersect-returns-clause-common-goal,
+    intersect-returns-clause-sorted-goal, is_sorted-loop-i-preserved-goal,
+    is_sorted-returns-then-xs-xs-goal, merge-loop-k-preserved-goal, merge-returns-clause-merged-goal,
+    merge-returns-clause-sorted-goal
+from Prim.Native.Nat use ◌+◌, ◌<◌, ◌≤◌
+from native.List use length
+from std.Bool use false≢true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- is_sorted
+
+pub is_sorted-returns-then-xs-xs {𝓁} : is_sorted-returns-then-xs-xs-goal {𝓁}
+is_sorted-returns-then-xs-xs known =
+    (λ e. absurd (false≢true e),
+      λ s. absurd (sorted_below-broken known.args.xs.now known.loop-i.i known.element-xs.value
+        known.element-xs-2.value s known.loop-i.invariant.0 known.element-xs.is known.element-xs-2.is
+        known.if-xs-xs.is))
+
+pub is_sorted-loop-i-preserved {𝓁} : is_sorted-loop-i-preserved-goal {𝓁}
+is_sorted-loop-i-preserved known =
+    rw known.i.is
+      (omega,
+        sorted_below-step known.args.xs.now known.loop-i.i known.element-xs.value known.element-xs-2.value
+          known.loop-i.invariant.1 known.loop-i.invariant.0 known.element-xs.is known.element-xs-2.is
+          known.if-xs-xs.is)
+
+-- ---- merge
+
+pub merge-loop-k-preserved {𝓁} : merge-loop-k-preserved-goal {𝓁}
+merge-loop-k-preserved known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let orig = known.args.out.old in
+    let out = known.loop-k.out in
+    let i = known.loop-k.i in
+    let j = known.loop-k.j in
+    let k = known.loop-k.k in
+    let state = known.loop-k.invariant in
+    let same : length out ≡ length orig = known.loop-k.out-keeps_length in
+    let fits : k < length orig = omega (known.loop-k-test.is, known.len-no.ensures.value) in
+    let na : known.len-na.result ≡ length a = known.len-na.ensures.value in
+    let nb : known.len-nb.result ≡ length b = known.len-nb.ensures.value in
+    rw known.k.is (elim known.if-i-na.branch [
+      | inl way ↦ rw (way.out-is, way.i-is, way.j-is) (elim way.after-if-j-nb.branch [
+          | inl first_b ↦ rw (first_b.out-is, first_b.i-is, first_b.j-is, first_b.j.is)
+              (merge_step a b out orig i j k i (j + 1) first_b.element-b.value state same fits
+                state.0 (omega (first_b.if-j-nb.is, nb)) (omega state.2)
+                (merged-take_b a b i j first_b.element-a.value first_b.element-b.value first_b.element-a.is
+                  first_b.element-b.is first_b.if-b-a.is))
+          | inr first_a ↦ rw (first_a.out-is, first_a.i-is, first_a.j-is, first_a.i.is)
+              (merge_step a b out orig i j k (i + 1) j first_a.element-a.value state same fits
+                (omega (way.if-i-na.is, na)) state.1 (omega state.2)
+                (elim first_a.not-then-j-nb.branch [
+                  | inl ends ↦
+                      merged-rest_a a b i j first_a.element-a.value first_a.element-a.is
+                        (omega (ends.if-j-nb.is, nb))
+                  | inr more ↦
+                      merged-take_a a b i j first_a.element-a.value more.element-b.value first_a.element-a.is
+                        more.element-b.is
+                        (omega (more.if-b-a.is, elem-get a i more.element-a.value more.element-a.is,
+                          elem-get a i first_a.element-a.value first_a.element-a.is))
+                ]))
+        ])
+      | inr way ↦ rw (way.out-is, way.i-is, way.j-is, way.j.is)
+          (merge_step a b out orig i j k i (j + 1) way.element-b.value state same fits
+            state.0 (omega (way.if-j-nb-else-i-na.is, nb)) (omega state.2)
+            (merged-rest_b a b i j way.element-b.value (omega (way.if-i-na.is, na)) way.element-b.is))
+    ])
+
+pub merge-returns-clause-sorted {𝓁} : merge-returns-clause-sorted-goal {𝓁}
+merge-returns-clause-sorted known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let na : known.len-na.result ≡ length a = known.len-na.ensures.value in
+    let nb : known.len-nb.result ≡ length b = known.len-nb.ensures.value in
+    let ends : ((length a ≤ known.loop-k.i) × (length b ≤ known.loop-k.j)) ⊎ (length known.args.out.old ≤ known.loop-k.k) =
+        elim known.after-loop-k.branch [
+          | inl way ↦ inl (omega (way.if-i-na.is, na), omega (way.if-j-nb-else-i-na.is, nb))
+          | inr way ↦ inr (omega (way.loop-k-test.is, known.len-no.ensures.value))
+        ] in
+    (merge_end a b known.loop-k.out known.args.out.new known.args.out.old known.loop-k.i known.loop-k.j
+      known.loop-k.k known.requires.sorted_a known.requires.sorted_b known.loop-k.invariant known.end-out ends).1
+
+pub merge-returns-clause-merged {𝓁} : merge-returns-clause-merged-goal {𝓁}
+merge-returns-clause-merged known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let na : known.len-na.result ≡ length a = known.len-na.ensures.value in
+    let nb : known.len-nb.result ≡ length b = known.len-nb.ensures.value in
+    let ends : ((length a ≤ known.loop-k.i) × (length b ≤ known.loop-k.j)) ⊎ (length known.args.out.old ≤ known.loop-k.k) =
+        elim known.after-loop-k.branch [
+          | inl way ↦ inl (omega (way.if-i-na.is, na), omega (way.if-j-nb-else-i-na.is, nb))
+          | inr way ↦ inr (omega (way.loop-k-test.is, known.len-no.ensures.value))
+        ] in
+    (merge_end a b known.loop-k.out known.args.out.new known.args.out.old known.loop-k.i known.loop-k.j
+      known.loop-k.k known.requires.sorted_a known.requires.sorted_b known.loop-k.invariant known.end-out ends).2
+
+-- ---- intersect
+
+pub intersect-loop-i-preserved {𝓁} : intersect-loop-i-preserved-goal {𝓁}
+intersect-loop-i-preserved known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let orig = known.args.out.old in
+    let out = known.loop-i.out in
+    let i = known.loop-i.i in
+    let j = known.loop-i.j in
+    let k = known.loop-i.k in
+    let x = known.element-a.value in
+    let y = known.element-b.value in
+    let state = known.loop-i.invariant in
+    let room_a : i + 1 ≤ length a = omega (known.if-i-na.is, known.len-na.ensures.value) in
+    let room_b : j + 1 ≤ length b = omega (known.if-j-nb.is, known.len-nb.ensures.value) in
+    elim known.if-x-y.branch [
+      | inl way ↦ rw (way.out-is, way.j-is, way.k-is, way.i-is) (elim way.if-skewed.branch [
+          | inl leap ↦
+              let g = leap.gallop-i.ensures in
+              rw leap.i-is
+                (common_skip a b out orig i j k leap.gallop-i.result j state g.inside state.1
+                  (common-advance_a a b i j leap.gallop-i.result x y known.element-a.is known.element-b.is
+                    way.if-x-y.is g.after g.inside (below-of-drop a y (i + 1) leap.gallop-i.result g.inside g.below)))
+          | inr step ↦
+              rw (step.i-is, step.i.is)
+                (common_skip a b out orig i j k (i + 1) j state room_a state.1
+                  (common-advance_a a b i j (i + 1) x y known.element-a.is known.element-b.is
+                    way.if-x-y.is (omega) room_a (below-none a y (i + 1))))
+        ])
+      | inr way ↦ rw (way.out-is, way.j-is, way.k-is, way.i-is) (elim way.if-y-x.branch [
+          | inl skip_b ↦ rw (skip_b.out-is, skip_b.i-is, skip_b.k-is, skip_b.j-is)
+              (elim skip_b.if-skewed-then-y-x.branch [
+                | inl leap ↦
+                    let g = leap.gallop-j.ensures in
+                    rw leap.j-is
+                      (common_skip a b out orig i j k i leap.gallop-j.result state state.0 g.inside
+                        (common-advance_b a b i j leap.gallop-j.result x y known.element-a.is known.element-b.is
+                          skip_b.if-y-x.is g.after g.inside
+                          (below-of-drop b x (j + 1) leap.gallop-j.result g.inside g.below)))
+                | inr step ↦
+                    rw (step.j-is, step.j.is)
+                      (common_skip a b out orig i j k i (j + 1) state state.0 room_b
+                        (common-advance_b a b i j (j + 1) x y known.element-a.is known.element-b.is
+                          skip_b.if-y-x.is (omega) room_b (below-none b x (j + 1))))
+              ])
+          | inr both ↦
+              rw (both.out-is, both.i-is, both.k-is, both.j-is, both.k.is, both.i.is, both.j.is)
+                (common_step a b out orig i j k x state known.loop-i.out-keeps_length
+                  (omega (known.if-k-no.is, known.len-no.ensures.value)) room_a room_b
+                  (common-advance_both a b i j x y known.element-a.is known.element-b.is way.if-x-y.is both.if-y-x.is))
+        ])
+    ]
+
+pub intersect-returns-clause-sorted {𝓁} : intersect-returns-clause-sorted-goal {𝓁}
+intersect-returns-clause-sorted known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let orig = known.args.out.old in
+    let ends : (length a ≤ known.loop-i.i) ⊎ ((length b ≤ known.loop-i.j) ⊎ (length orig ≤ known.loop-i.k)) =
+        elim known.not-then-i-na.branch [
+          | inl way ↦ inl (omega (way.if-i-na.is, known.len-na.ensures.value))
+          | inr rest ↦ inr (elim rest [
+              | inl way ↦ inl (omega (way.if-j-nb.is, known.len-nb.ensures.value))
+              | inr way ↦ inr (omega (way.if-k-no.is, known.len-no.ensures.value))
+            ])
+        ] in
+    (common_end a b known.loop-i.out known.args.out.new orig known.loop-i.i known.loop-i.j known.loop-i.k
+      known.requires.sorted_a known.requires.sorted_b known.loop-i.invariant known.loop-i.out-keeps_length
+      known.end-out ends).0
+
+pub intersect-returns-clause-common {𝓁} : intersect-returns-clause-common-goal {𝓁}
+intersect-returns-clause-common known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let orig = known.args.out.old in
+    let ends : (length a ≤ known.loop-i.i) ⊎ ((length b ≤ known.loop-i.j) ⊎ (length orig ≤ known.loop-i.k)) =
+        elim known.not-then-i-na.branch [
+          | inl way ↦ inl (omega (way.if-i-na.is, known.len-na.ensures.value))
+          | inr rest ↦ inr (elim rest [
+              | inl way ↦ inl (omega (way.if-j-nb.is, known.len-nb.ensures.value))
+              | inr way ↦ inr (omega (way.if-k-no.is, known.len-no.ensures.value))
+            ])
+        ] in
+    (common_end a b known.loop-i.out known.args.out.new orig known.loop-i.i known.loop-i.j known.loop-i.k
+      known.requires.sorted_a known.requires.sorted_b known.loop-i.invariant known.loop-i.out-keeps_length
+      known.end-out ends).1
+
+-- ---- gallop
+
+pub gallop-loop-hi-preserved {𝓁} : gallop-loop-hi-preserved-goal {𝓁}
+gallop-loop-hi-preserved known =
+    let state = known.loop-hi.invariant in
+    let bounds : (known.loop-hi.hi + 1 ≤ known.if-gap-n.hi) × (known.if-gap-n.hi ≤ length known.args.xs.now) =
+        elim known.if-gap-n.branch [
+          | inl way ↦ omega (way.hi-is, way.hi.is, known.gap.is, way.if-gap-n.is, known.len-n.ensures.value)
+          | inr way ↦ omega (way.hi-is, known.if-hi-n.is, known.len-n.ensures.value)
+        ] in
+    rw known.lo.is
+      (gallop_past known.args.xs.now known.args.x known.args.from known.loop-hi.lo known.loop-hi.hi
+        known.loop-hi.hi known.element-xs.value known.if-gap-n.hi known.requires.sorted state state.1
+        known.element-xs.is known.if-xs-x.is bounds.0 bounds.1)
+
+pub gallop-loop-lo-preserved {𝓁} : gallop-loop-lo-preserved-goal {𝓁}
+gallop-loop-lo-preserved known =
+    let state = known.loop-lo.invariant in
+    let middle : (known.loop-lo.lo ≤ known.mid.result) × (known.mid.result < known.loop-lo.hi) =
+        omega (known.mid.is, known.loop-lo-test.is) in
+    elim known.if-xs-x-2.branch [
+      | inl way ↦ rw (way.lo-is, way.hi-is, way.lo.is)
+          (gallop_past known.args.xs.now known.args.x known.args.from known.loop-lo.lo known.loop-lo.hi
+            known.mid.result known.element-xs.value known.loop-lo.hi known.requires.sorted state middle.0
+            known.element-xs.is way.if-xs-x-2.is (omega middle.1) state.2)
+      | inr way ↦ rw (way.lo-is, way.hi-is)
+          (state.0, middle.0, omega (middle.1, state.2), state.3)
+    ]
+
+pub gallop-returns-clause-below {𝓁} : gallop-returns-clause-below-goal {𝓁}
+gallop-returns-clause-below known =
+    (gallop_end known.args.xs.now known.args.x known.args.from known.loop-lo.lo known.loop-lo.hi
+      known.loop-lo.invariant).2

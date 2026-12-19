@@ -1,0 +1,78 @@
+//! Run-length encoding of bytes.
+//!
+//! An encoding is a sequence of pairs `count, byte`, each standing for `count` copies of `byte`.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod tests;
+
+/// Encodes `input` into the front of `out`, and returns how many bytes it wrote, or `None` if `out` is too short.
+///
+/// What it writes is the canonical encoding of `input` (see `specs.Canonical`): each run of equal bytes takes as few
+/// pairs as it can, all of them with a count of 255 but the last, and no count is 0. Each input has exactly one such
+/// encoding, so equal inputs always encode to equal bytes.
+pub fn encode(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures decodes { (n : ℕ) → result ≡ Some n → (n ≤ length out.new) × (specs.Expand (take n out.new) ≡ input.now) }
+    ensures canonical { (n : ℕ) → result ≡ Some n → specs.Canonical (take n out.new) }
+    ensures fits { 2 * length input.now ≤ length out.old → ¬ (result ≡ None) }
+{
+    let mut i = 0;
+    let mut o = 0;
+    while i < input.len() {
+        let byte = input[i];
+        let mut run = 1;
+        while run < 255 && run < input.len() - i && input[i + run] == byte {
+            run += 1;
+        }
+        if out.len() - o < 2 {
+            return None;
+        }
+        out[o] = run as u8;
+        out[o + 1] = byte;
+        o += 2;
+        i += run;
+    }
+    Some(o)
+}
+
+/// Decodes `input` into the front of `out`, and returns how many bytes it wrote, or `None` if `out` is too short or
+/// `input` is not a valid encoding (it has odd length, or a pair with a count of 0).
+pub fn decode(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures decodes { (n : ℕ) → result ≡ Some n → (n ≤ length out.new) × (take n out.new ≡ specs.Expand input.now) }
+    ensures fits { specs.Valid input.now → length (specs.Expand input.now) ≤ length out.old → ¬ (result ≡ None) }
+{
+    if input.len() % 2 != 0 {
+        return None;
+    }
+    // Check the counts before writing anything, so that a call that fails reads only the counts.
+    let mut room = out.len();
+    let mut j = 0;
+    while 1 < input.len() - j {
+        let count = input[j] as usize;
+        if count == 0 {
+            return None;
+        }
+        if room < count {
+            return None;
+        }
+        room -= count;
+        j += 2;
+    }
+    prove! { specs.Valid input.now × (length (specs.Expand input.now) ≤ length out.old) };
+    let mut i = 0;
+    let mut o = 0;
+    while 1 < input.len() - i {
+        let count = input[i] as usize;
+        let byte = input[i + 1];
+        let mut k = 0;
+        while k < count {
+            out[o] = byte;
+            o += 1;
+            k += 1;
+        }
+        i += 2;
+    }
+    Some(o)
+}

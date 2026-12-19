@@ -1,0 +1,35 @@
+-- What the contracts of `merge` mean.
+
+pub mod Order
+pub from Order use *
+
+from Prim.Native.Nat use ℕ, ◌<◌
+from RattleGenerated.Prelude use ◌⊎◌
+from native.Bool use ltb
+from native.List use get_or, length
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- `x` is one of the items of `xs`.
+abbrev pub In : ℕ → List ℕ → Type 0
+In x xs = (q : ℕ) × (q < length xs) × (get_or xs q 0 ≡ x)
+
+-- Each of the first `n` items of `out` is an item of `a` or of `b`.
+abbrev pub FromEither : List ℕ → ℕ → List ℕ → List ℕ → Type 0
+FromEither out n a b = (p : ℕ) → p < n → In (get_or out p 0) a ⊎ In (get_or out p 0) b
+
+-- `x ∷ a` merged with `ys`, given `rest ys`, which is `a` merged with `ys`.
+abbrev pub merge_into : ℕ → (List ℕ → List ℕ) → List ℕ → List ℕ
+merge_into x rest [] = x ∷ rest []
+merge_into x rest (y ∷ ys) = cond (ltb y x) (y ∷ merge_into x rest ys) (x ∷ rest (y ∷ ys))
+
+-- The whole merged list of `a` and `b`: each step takes the smaller of their first items, and the one of `a` when
+-- they are equal. So, by definition,
+--   Merged [] b ≡ b
+--   Merged (x ∷ a) [] ≡ x ∷ Merged a []
+--   Merged (x ∷ a) (y ∷ b) ≡ cond (ltb y x) (y ∷ Merged (x ∷ a) b) (x ∷ Merged a (y ∷ b))
+-- When `a` and `b` are sorted, it is sorted, and holds each item as often as `a` and `b` together do.
+abbrev pub Merged : List ℕ → List ℕ → List ℕ
+Merged [] b = b
+Merged (x ∷ a) b = merge_into x (Merged a) b

@@ -1,0 +1,25 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌
+from Rattle.parse.crate.given use parse_u32-given, read_digits-given
+from Rattle.parse.specs use all_spaces, drop_leading, lead_count, lead_value, lead_value_after
+from native.List use drop
+from std.Path use ◌≡◌
+
+-- The spaces skipped so far change nothing that is read after them.
+abbrev pub parse_u32 {𝓁} : parse_u32-given {𝓁, _}
+parse_u32 = record {
+  loop-start = λ now. drop_leading now.text.now ≡ drop_leading (drop now.start now.text.now);
+  loop-start-measure = λ now. now.len - now.start;
+  loop-end = λ now. all_spaces (drop now.after now.text.now) ≡ all_spaces (drop now.end now.text.now);
+  loop-end-measure = λ now. now.len - now.end;
+}
+
+-- `value` is what the digits read so far spell, and the digits that are left finish the number and the count.
+abbrev pub read_digits {𝓁} : read_digits-given {𝓁, _}
+read_digits = record {
+  loop-index = λ now.
+      (lead_value (drop now.start now.text.now) ≡ lead_value_after now.value (drop now.index now.text.now))
+      × (now.start + lead_count (drop now.start now.text.now) ≡ now.index + lead_count (drop now.index now.text.now));
+  loop-index-measure = λ now. now.len - now.index;
+}

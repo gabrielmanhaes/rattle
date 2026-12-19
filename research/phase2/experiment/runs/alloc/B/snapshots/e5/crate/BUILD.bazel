@@ -1,0 +1,11 @@
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "freemap",
+)
+
+rattle_test(
+    name = "freemap_test",
+    size = "small",
+    crate = ":freemap",
+)

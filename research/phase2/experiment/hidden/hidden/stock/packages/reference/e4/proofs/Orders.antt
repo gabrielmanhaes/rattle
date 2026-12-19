@@ -1,0 +1,66 @@
+-- Taking an order out of stock one item at a time, and putting it back if an item runs short.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Orders ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, same_or_not
+from Rattle.stock.crate.proofs.Counts use count_at, count_set_same, count_set_other, length_set, same_counts
+use Rattle.stock.crate.needs
+from std.Logic use inl, inr
+from std.Path use ◌∙◌
+
+pub reserve_order-loop-i-preserved {𝓁} : needs.reserve_order-loop-i-preserved-goal {𝓁}
+reserve_order-loop-i-preserved known =
+    let (within, short, same_length, enough, done, left) = known.loop-i.invariant in
+    let s = known.loop-i.stock in
+    let i = known.loop-i.i in
+    let a = known.args.amounts.now in
+    let v = known.element-stock.value - known.element-amounts.value in
+    let small = at_bound s i known.element-stock.is in
+    let at_i = count_at s i known.element-stock.is in
+    let wanted = count_at a i known.element-amounts.is in
+    let was = left i omega in
+    (grind_qf only (known.i.is, known.loop-i-test.is, known.len-3.ensures.value),
+      short,
+      grind_qf only (length_set s i v, same_length),
+      (λ k below. elim (same_or_not k i) [
+        | inl same ↦ grind_qf only (same, at_i, was, wanted, known.if-amounts-stock.is)
+        | inr other ↦ enough k (grind_qf only (below, other, known.i.is))
+      ]),
+      (λ k below. elim (same_or_not k i) [
+        | inl same ↦
+            grind_qf only (same, count_set_same s i v small, at_i, was, wanted, known.if-amounts-stock.is)
+        | inr other ↦
+            grind_qf only (count_set_other s i k v other, done k (grind_qf only (below, other, known.i.is)))
+      ]),
+      λ k after.
+        grind_qf only (count_set_other s i k v (omega only (after, known.i.is)), left k (omega only (after, known.i.is))))
+
+pub reserve_order-loop-j-preserved {𝓁} : needs.reserve_order-loop-j-preserved-goal {𝓁}
+reserve_order-loop-j-preserved known =
+    let (within, same_length, done, left) = known.loop-j.invariant in
+    let t = known.loop-j.stock in
+    let j = known.j.result in
+    let a = known.args.amounts.now in
+    let v = known.element-stock-2.value + known.element-amounts-2.value in
+    let small = at_bound t j known.element-stock-2.is in
+    let at_j = count_at t j known.element-stock-2.is in
+    let wanted = count_at a j known.element-amounts-2.is in
+    let was = done j (omega only (known.j.is, known.loop-j-test.is)) in
+    (omega only (within, known.j.is),
+      grind_qf only (length_set t j v, same_length),
+      (λ k below. grind_qf only (count_set_other t j k v (omega only below), done k (omega only (below, known.j.is)))),
+      λ k after. elim (same_or_not k j) [
+        | inl same ↦ grind_qf only (same, count_set_same t j v small, at_j, was, wanted)
+        | inr other ↦
+            grind_qf only (count_set_other t j k v other,
+              left k (omega only (after, other, known.j.is, known.loop-j-test.is)))
+      ])
+
+pub reserve_order-returns-then-amounts-stock-clause-all_or_nothing {𝓁} :
+    needs.reserve_order-returns-then-amounts-stock-clause-all_or_nothing-goal {𝓁}
+reserve_order-returns-then-amounts-stock-clause-all_or_nothing known =
+    let (within, same_length, done, left) = known.loop-j.invariant in
+    λ _. known.end-stock
+      ∙ same_counts known.loop-j.stock known.args.stock.old same_length
+          (λ k. left k (omega only known.loop-j-test.is))

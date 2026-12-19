@@ -1,0 +1,27 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: //build/adequacy_corpus/a/a10_helper_spec/crate:subject
+
+median3(a: u8, b: u8, c: u8) -> u8  (src/lib.rt:7)
+    ensures result ≡ specs.median a b c
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 40 of 40 inputs tried: those that the requires was proved to admit
+  Other verified implementations: none of the 72 tried proved
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+between(a: u8, b: u8) -> u8  (src/lib.rt:26)
+    ensures specs.Between a b result
+  Result: not fixed: AnTT's values meet the contract with two results: at `known.between-first.result` = `1`, `known.between-second.result` = `0`, `known.args.b` = `1`, `Prim.Native.Nat.max known.args.a known.args.b` = `1`, `known.args.a` = `0`, `Prim.Native.Nat.min known.args.a known.args.b` = `0`
+  Ran at 25 of 25 inputs tried: those that the requires was proved to admit
+  Result: OPEN: other verified implementations differ from this one; 27 of 65 tried were proved against this contract:
+    at (0, 1): this one gives 0; another gives 1
+    at (1, 0): this one gives 1; another gives 0
+    at (0, 2): this one gives 0; another gives 1
+    at (2, 0): this one gives 2; another gives 1
+    and 23 more (--json lists all)
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 101

@@ -1,0 +1,250 @@
+-- The merge of two lists, as a function on lists, and what the loop of `merge` keeps of it.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.merge.specs use BeginsMerge
+from Rattle.merge.specs.Order use Sorted
+from native.Bool use ltb, ltb-eq-false_iff, ltb-eq-true_iff
+from native.List use
+    drop, drop-set_of_lt, drop_of_length-le, get_elem?, get_or, get_or-take, length, length-set,
+    length-take, length-take_of_le, set, take, take_left
+from native.Nat use min-le_left, min-le_right
+from std.Bool use cond
+use std.List as L
+from std.List use List, Perm, [], append-nil, perm_middle, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none-ne-some, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- `xs` and `ys` merged: at each step the smaller head comes first, and `xs`'s on a tie.
+abbrev pub merged : List ℕ → List ℕ → List ℕ
+merged [] ys = ys
+merged (x ∷ xs) [] = x ∷ xs
+merged (x ∷ xs) (y ∷ ys) = cond (ltb y x) (y ∷ merged (x ∷ xs) ys) (x ∷ merged xs (y ∷ ys))
+
+-- What the loop of `merge` keeps: `out` begins with the first `k` items of the merge, which are those of the
+-- first `i` items of `a` and the first `j` of `b`, and is as it was after them.
+abbrev pub Kept : (a b old out : List ℕ) (i j k : ℕ) → Type 0
+Kept a b old out i j k =
+    (k ≡ i + j) × (i ≤ length a) × (j ≤ length b) × (k ≤ length out)
+    × (take k out ++ merged (drop i a) (drop j b) ≡ merged a b)
+    × (drop k out ≡ drop k old)
+
+-- ---- One step of the merge
+
+merged-nil_right : (xs : List ℕ) → merged xs [] ≡ xs
+merged-nil_right [] = refl
+merged-nil_right (x ∷ xs) = refl
+
+merged-left : (x y : ℕ) (xs ys : List ℕ) → x ≤ y → merged (x ∷ xs) (y ∷ ys) ≡ x ∷ merged xs (y ∷ ys)
+merged-left x y xs ys le =
+    ap (λ c. cond c (y ∷ merged (x ∷ xs) ys) (x ∷ merged xs (y ∷ ys))) ((ltb-eq-false_iff y x).1 le)
+
+merged-right : (x y : ℕ) (xs ys : List ℕ) → y < x → merged (x ∷ xs) (y ∷ ys) ≡ y ∷ merged (x ∷ xs) ys
+merged-right x y xs ys lt =
+    ap (λ c. cond c (y ∷ merged (x ∷ xs) ys) (x ∷ merged xs (y ∷ ys))) ((ltb-eq-true_iff y x).1 lt)
+
+-- `x` comes first if the right list is empty or starts with no less
+merged-cons_left : (x : ℕ) (xs ys : List ℕ) → x ≤ get_or ys 0 x → merged (x ∷ xs) ys ≡ x ∷ merged xs ys
+merged-cons_left x xs [] _ = ap (λ r. x ∷ r) (sym (merged-nil_right xs))
+merged-cons_left x xs (y ∷ ys) le = merged-left x y xs ys le
+
+-- `y` comes first if the left list is empty or starts with more
+merged-cons_right : (y : ℕ) (xs ys : List ℕ) → y < get_or xs 0 (y + 1) → merged xs (y ∷ ys) ≡ y ∷ merged xs ys
+merged-cons_right y [] ys _ = refl
+merged-cons_right y (x ∷ xs) ys lt = merged-right x y xs ys lt
+
+-- ---- Sorted lists
+
+-- `z` is at most each item of `xs`
+abbrev Below : ℕ → List ℕ → Type 0
+Below z xs = (q : ℕ) → q < length xs → z ≤ get_or xs q 0
+
+sorted-tail : (x : ℕ) (xs : List ℕ) → Sorted (x ∷ xs) → Sorted xs
+sorted-tail x xs s p q pq ql = s (suc p) (suc q) (omega only pq) (omega only ql)
+
+sorted-head : (x : ℕ) (xs : List ℕ) → Sorted (x ∷ xs) → Below x xs
+sorted-head x xs s q ql = s 0 (suc q) omega (omega only ql)
+
+sorted-cons : (x : ℕ) (xs : List ℕ) → Below x xs → Sorted xs → Sorted (x ∷ xs)
+sorted-cons x xs b s zero zero _ _ = omega
+sorted-cons x xs b s zero (suc q) _ ql = b q (omega only ql)
+sorted-cons x xs b s (suc p) zero pq _ = absurd (omega only pq)
+sorted-cons x xs b s (suc p) (suc q) pq ql = s p q (omega only pq) (omega only ql)
+
+below-cons : (z y : ℕ) (ys : List ℕ) → z ≤ y → Below z ys → Below z (y ∷ ys)
+below-cons z y ys h b zero _ = h
+below-cons z y ys h b (suc q) ql = b q (omega only ql)
+
+below-tail : (z y : ℕ) (ys : List ℕ) → Below z (y ∷ ys) → Below z ys
+below-tail z y ys b q ql = b (suc q) (omega only ql)
+
+below-head : (z y : ℕ) (ys : List ℕ) → Below z (y ∷ ys) → z ≤ y
+below-head z y ys b = b 0 omega
+
+below-lower : (z x : ℕ) (xs : List ℕ) → z ≤ x → Below x xs → Below z xs
+below-lower z x xs h b q ql = omega only (h, b q ql)
+
+below-merged : (z : ℕ) (xs ys : List ℕ) → Below z xs → Below z ys → Below z (merged xs ys)
+below-merged z [] ys _ bys = bys
+below-merged z (x ∷ xs) [] bxs _ = bxs
+below-merged z (x ∷ xs) (y ∷ ys) bxs bys =
+    let side : (y < x) ⊎ (x ≤ y) = omega in
+    elim side [
+      | inl lt ↦
+          subst (Below z) (sym (merged-right x y xs ys lt))
+            (below-cons z y (merged (x ∷ xs) ys) (below-head z y ys bys)
+              (below-merged z (x ∷ xs) ys bxs (below-tail z y ys bys)))
+      | inr le ↦
+          subst (Below z) (sym (merged-left x y xs ys le))
+            (below-cons z x (merged xs (y ∷ ys)) (below-head z x xs bxs)
+              (below-merged z xs (y ∷ ys) (below-tail z x xs bxs) bys))
+    ]
+
+pub sorted-merged : (xs ys : List ℕ) → Sorted xs → Sorted ys → Sorted (merged xs ys)
+sorted-merged [] ys _ sy = sy
+sorted-merged (x ∷ xs) [] sx _ = sx
+sorted-merged (x ∷ xs) (y ∷ ys) sx sy =
+    let side : (y < x) ⊎ (x ≤ y) = omega in
+    elim side [
+      | inl lt ↦
+          let first : Below y (x ∷ xs) =
+              below-cons y x xs (omega only lt) (below-lower y x xs (omega only lt) (sorted-head x xs sx)) in
+          subst Sorted (sym (merged-right x y xs ys lt))
+            (sorted-cons y (merged (x ∷ xs) ys) (below-merged y (x ∷ xs) ys first (sorted-head y ys sy))
+              (sorted-merged (x ∷ xs) ys sx (sorted-tail y ys sy)))
+      | inr le ↦
+          let first : Below x (y ∷ ys) = below-cons x y ys le (below-lower x y ys le (sorted-head y ys sy)) in
+          subst Sorted (sym (merged-left x y xs ys le))
+            (sorted-cons x (merged xs (y ∷ ys)) (below-merged x xs (y ∷ ys) (sorted-head x xs sx) first)
+              (sorted-merged xs (y ∷ ys) (sorted-tail x xs sx) sy))
+    ]
+
+pub perm-merged : (xs ys : List ℕ) → Perm (merged xs ys) (xs ++ ys)
+perm-merged [] ys = L.Perm.refl ys
+perm-merged (x ∷ xs) [] = subst (λ l. Perm (x ∷ xs) l) (sym (append-nil (x ∷ xs))) (L.Perm.refl (x ∷ xs))
+perm-merged (x ∷ xs) (y ∷ ys) =
+    let side : (y < x) ⊎ (x ≤ y) = omega in
+    elim side [
+      | inl lt ↦
+          subst (λ l. Perm l ((x ∷ xs) ++ (y ∷ ys))) (sym (merged-right x y xs ys lt))
+            (L.Perm.trans (L.Perm.cons y (perm-merged (x ∷ xs) ys)) (L.Perm.symm (perm_middle (x ∷ xs) ys)))
+      | inr le ↦
+          subst (λ l. Perm l ((x ∷ xs) ++ (y ∷ ys))) (sym (merged-left x y xs ys le))
+            (L.Perm.cons x (perm-merged xs (y ∷ ys)))
+    ]
+
+sorted-take : (n : ℕ) (l : List ℕ) → Sorted l → Sorted (take n l)
+sorted-take n l s p q pq ql =
+    let long = length-take n l in
+    let qn : q < n = omega only (ql, long, min-le_left n (length l)) in
+    let ql' : q < length l = omega only (ql, long, min-le_right n (length l)) in
+    omega only (s p q pq ql', get_or-take n l p 0 (omega only (pq, qn)), get_or-take n l q 0 qn)
+
+-- ---- Reading a list
+
+pub at : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → get_or l i 0 ≡ x
+at [] i x e = absurd (none-ne-some x e)
+at (y ∷ l) zero x e = some-injective y x e
+at (y ∷ l) (suc i) x e = at l i x e
+
+at-lt : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → i < length l
+at-lt [] i x e = absurd (none-ne-some x e)
+at-lt (y ∷ l) zero x e = omega
+at-lt (y ∷ l) (suc i) x e = omega only (at-lt l i x e)
+
+drop-at : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → drop i l ≡ x ∷ drop (suc i) l
+drop-at [] i x e = absurd (none-ne-some x e)
+drop-at (y ∷ l) zero x e = ap (λ z. z ∷ l) (some-injective y x e)
+drop-at (y ∷ l) (suc i) x e = drop-at l i x e
+
+-- what is left of `l` after `j` items starts with `d`, if there is nothing
+pub head_or : (l : List ℕ) (j d : ℕ) → length l ≤ j → get_or (drop j l) 0 d ≡ d
+head_or l j d le = ap (λ r. get_or r 0 d) (drop_of_length-le l le)
+
+-- what is left of `l` after `j` items starts with the `j`th
+pub head_at : (l : List ℕ) (j y d : ℕ) → get_elem? l j ≡ some y → get_or (drop j l) 0 d ≡ y
+head_at l j y d e = ap (λ r. get_or r 0 d) (drop-at l j y e)
+
+drop-one : (k : ℕ) (l : List ℕ) → drop (suc k) l ≡ drop 1 (drop k l)
+drop-one zero l = refl
+drop-one (suc k) [] = refl
+drop-one (suc k) (x ∷ l) = drop-one k l
+
+-- ---- Writing the next item
+
+put : (out rest : List ℕ) (k x : ℕ) → k < length out → take (suc k) (set out k x) ++ rest ≡ take k out ++ (x ∷ rest)
+put [] rest k x lt = absurd (omega only lt)
+put (o ∷ out) rest zero x lt = refl
+put (o ∷ out) rest (suc k) x lt = ap (λ r. o ∷ r) (put out rest k x (omega only lt))
+
+kept_drop : (out old : List ℕ) (k x : ℕ) → k < length out → drop k out ≡ drop k old
+    → drop (suc k) (set out k x) ≡ drop (suc k) old
+kept_drop out old k x lt e =
+    drop-set_of_lt (suc k) out k x omega ∙ drop-one k out ∙ ap (drop 1) e ∙ sym (drop-one k old)
+
+moved : (a b old out out' : List ℕ) (i j k i' j' k' : ℕ)
+    → out ≡ out' → i ≡ i' → j ≡ j' → k ≡ k' → Kept a b old out i j k → Kept a b old out' i' j' k'
+moved a b old out out' i j k i' j' k' p_out p_i p_j p_k =
+    subst (λ (z : List ℕ × ℕ × ℕ × ℕ). Kept a b old z.0 z.1 z.2 z.3) (λ t. (p_out t, p_i t, p_j t, p_k t))
+
+-- the loop takes the next item of `a`
+pub kept_a : (a b old out out' : List ℕ) (i j k i' j' k' x : ℕ)
+    → Kept a b old out i j k
+    → get_elem? a i ≡ some x
+    → x ≤ get_or (drop j b) 0 x
+    → k < length out
+    → out' ≡ set out k x → i' ≡ i + 1 → j' ≡ j → k' ≡ k + 1
+    → Kept a b old out' i' j' k'
+kept_a a b old out out' i j k i' j' k' x (count, inside_a, inside_b, inside_out, front, rest) e le lt
+    is_out is_i is_j is_k =
+    let step : merged (drop i a) (drop j b) ≡ x ∷ merged (drop (suc i) a) (drop j b) =
+        ap (λ l. merged l (drop j b)) (drop-at a i x e) ∙ merged-cons_left x (drop (suc i) a) (drop j b) le in
+    let after : Kept a b old (set out k x) (suc i) j (suc k) =
+        ( omega only count
+        , omega only (at-lt a i x e)
+        , inside_b
+        , omega only (lt, length-set out k x)
+        , put out (merged (drop (suc i) a) (drop j b)) k x lt ∙ ap (λ r. take k out ++ r) (sym step) ∙ front
+        , kept_drop out old k x lt rest ) in
+    moved a b old (set out k x) out' (suc i) j (suc k) i' j' k'
+      (sym is_out) (omega only is_i) (sym is_j) (omega only is_k) after
+
+-- the loop takes the next item of `b`
+pub kept_b : (a b old out out' : List ℕ) (i j k i' j' k' y : ℕ)
+    → Kept a b old out i j k
+    → get_elem? b j ≡ some y
+    → y < get_or (drop i a) 0 (y + 1)
+    → k < length out
+    → out' ≡ set out k y → i' ≡ i → j' ≡ j + 1 → k' ≡ k + 1
+    → Kept a b old out' i' j' k'
+kept_b a b old out out' i j k i' j' k' y (count, inside_a, inside_b, inside_out, front, rest) e lt room
+    is_out is_i is_j is_k =
+    let step : merged (drop i a) (drop j b) ≡ y ∷ merged (drop i a) (drop (suc j) b) =
+        ap (λ l. merged (drop i a) l) (drop-at b j y e) ∙ merged-cons_right y (drop i a) (drop (suc j) b) lt in
+    let after : Kept a b old (set out k y) i (suc j) (suc k) =
+        ( omega only count
+        , inside_a
+        , omega only (at-lt b j y e)
+        , omega only (room, length-set out k y)
+        , put out (merged (drop i a) (drop (suc j) b)) k y room ∙ ap (λ r. take k out ++ r) (sym step) ∙ front
+        , kept_drop out old k y room rest ) in
+    moved a b old (set out k y) out' i (suc j) (suc k) i' j' k'
+      (sym is_out) (sym is_i) (omega only is_j) (omega only is_k) after
+
+-- ---- When the loop ends
+
+front_of : (out rest whole : List ℕ) (k : ℕ) → k ≤ length out → take k out ++ rest ≡ whole → take k out ≡ take k whole
+front_of out rest whole k le e =
+    sym (ap (λ n. take n (take k out ++ rest)) (sym (length-take_of_le k out le)) ∙ take_left (take k out) rest)
+    ∙ ap (take k) e
+
+pub kept_sorted : (a b old out : List ℕ) (i j k : ℕ)
+    → Sorted a → Sorted b → Kept a b old out i j k → Sorted (take k out)
+kept_sorted a b old out i j k sa sb (_, _, _, inside, front, _) =
+    subst Sorted (sym (front_of out _ (merged a b) k inside front))
+      (sorted-take k (merged a b) (sorted-merged a b sa sb))
+
+pub kept_merged : (a b old out : List ℕ) (i j k : ℕ)
+    → Sorted a → Sorted b → Kept a b old out i j k → BeginsMerge out k a b
+kept_merged a b old out i j k sa sb (_, _, _, inside, front, _) =
+    (merged a b, (sorted-merged a b sa sb, perm-merged a b), front_of out _ (merged a b) k inside front)

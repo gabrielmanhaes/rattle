@@ -1,0 +1,24 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌+◌, ◌-◌
+from Rattle.freemap.crate.given use best_fit-given, fill-given, first_fit-given
+from Rattle.freemap.crate.proofs.Scan use BestInv, FillInv, FirstInv
+
+abbrev pub best_fit {𝓁} : best_fit-given {𝓁, _}
+best_fit = record {
+  loop-i = λ now. BestInv now.free.now now.size now.i now.run now.best_at now.best_len;
+  loop-i-measure = λ now. now.n + 1 - now.i;
+}
+
+abbrev pub first_fit {𝓁} : first_fit-given {𝓁, _}
+first_fit = record {
+  loop-i = λ now. FirstInv now.free.now now.from now.size now.i now.run;
+  loop-i-measure = λ now. now.n - now.i;
+}
+
+abbrev pub fill {𝓁} : fill-given {𝓁, _}
+fill = record {
+  loop-i = λ now. FillInv now.args.free.old now.free.old now.at now.size now.end now.i now.value;
+  loop-i-measure = λ now. now.end - now.i;
+}

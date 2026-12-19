@@ -1,0 +1,61 @@
+//! A block allocator over a free map. Cell `i` of the map is free when `free[i]` is `true`, and a block is a
+//! run of consecutive cells.
+//!
+//! Performance requirements, which the contracts can't state, are in the crate's README.md: `allocate` and
+//! `allocate_next` take time linear in the length of the map, never the map's length times the request's size.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// Best fit: of the maximal runs of free cells that are at least `size` long, takes the shortest, and of equally
+/// short ones the one that starts at the lowest index. Marks the first `size` cells of that run used, and returns
+/// the index of the run's first cell. Changes no other cell.
+/// Returns `None`, and leaves the map as it was, if the map has no `size` consecutive free cells.
+///
+/// A request for 0 cells is a caller mistake: it returns `None` and leaves the map as it was.
+pub fn allocate(free: &mut [bool], size: usize) -> Option<usize>
+    ensures best { (at : ℕ) → result ≡ Some at → specs.BestFit free.old size at }
+    ensures fits { (at : ℕ) → result ≡ Some at → specs.Fits free.old at size }
+    ensures marks { (at : ℕ) → result ≡ Some at → specs.AllAre free.new at size false }
+    ensures others { (at : ℕ) → result ≡ Some at → specs.SameOutside free.old free.new at size }
+    ensures none { result ≡ None → 0 < size → specs.NoFit free.old size }
+    ensures keeps { result ≡ None → free.new ≡ free.old }
+    ensures empty { size ≡ 0 → result ≡ None }
+{
+    unimplemented!()
+}
+
+/// Like `allocate`, but searches from `hint` (next fit): returns the first block of `size` free cells that starts
+/// at or after `hint`, or if there is none, the first block in the map, wrapping around. A block never wraps past
+/// the end of the map. `hint` may be any value, also past the end of the map. Marks the block's cells used, and
+/// changes no other cell. With `hint` 0 it finds the block that starts at the lowest index (first fit).
+/// Returns `None`, and leaves the map as it was, if the map has no such block.
+///
+/// A request for 0 cells is a caller mistake: it returns `None` and leaves the map as it was.
+pub fn allocate_next(free: &mut [bool], size: usize, hint: usize) -> Option<usize>
+    ensures next { (at : ℕ) → result ≡ Some at → specs.NextFit free.old size hint at }
+    ensures marks { (at : ℕ) → result ≡ Some at → specs.AllAre free.new at size false }
+    ensures others { (at : ℕ) → result ≡ Some at → specs.SameOutside free.old free.new at size }
+    ensures none { result ≡ None → 0 < size → specs.NoFit free.old size }
+    ensures keeps { result ≡ None → free.new ≡ free.old }
+    ensures empty { size ≡ 0 → result ≡ None }
+{
+    unimplemented!()
+}
+
+/// Marks the `size` cells from `at` on free again, and changes no other cell. With `size` 0 it does nothing.
+pub fn release(free: &mut [bool], at: usize, size: usize)
+    requires { at + size ≤ length free.old }
+    ensures { specs.AllAre free.new at size true }
+    ensures others { specs.SameOutside free.old free.new at size }
+    ensures empty { size ≡ 0 → free.new ≡ free.old }
+{
+    unimplemented!()
+}
+
+/// Whether the `size` cells from `at` on are all free.
+
+
+/// Sets the `size` cells from `at` on to `value`, and leaves the others alone.
+

@@ -1,0 +1,155 @@
+//! Hidden acceptance tests for the `select` family, after event 1.
+
+use select::{best_fit, kth_smallest, max_index};
+use std::vec::Vec;
+
+fn max_at(items: &[u32], want: usize) -> bool {
+    matches!(max_index(items), Some(at) if at == want)
+}
+
+fn fit_at(items: &[u32], limit: u32, want: usize) -> bool {
+    matches!(best_fit(items, limit), Some(at) if at == want)
+}
+
+fn kth_is(items: &[u32], k: usize, want: u32) -> bool {
+    matches!(kth_smallest(items, k), Some(value) if value == want)
+}
+
+/// What sorting would put at position `k`, by counting: the item with at most `k` items below it and more than `k`
+/// at most it.
+fn kth_by_counting(items: &[u32], k: usize) -> u32 {
+    let mut i = 0;
+    while i < items.len() {
+        let (mut below, mut at_most) = (0, 0);
+        let mut j = 0;
+        while j < items.len() {
+            if items[j] < items[i] {
+                below += 1;
+            }
+            if items[j] <= items[i] {
+                at_most += 1;
+            }
+            j += 1;
+        }
+        if below <= k && k < at_most {
+            return items[i];
+        }
+        i += 1;
+    }
+    abort()
+}
+
+/// 60 numbers in no order, with repeats and both ends of the range.
+const MIXED: [u32; 60] = [
+    17, 4, 99, 4, 0, 4294967295, 63, 17, 250, 1, 77, 77, 77, 3000000000, 12, 5, 99, 64, 63, 2,
+    800, 4, 31, 17, 0, 1000000, 77, 250, 6, 9, 4294967294, 18, 44, 44, 5, 3, 120, 121, 119, 77,
+    2147483648, 2147483647, 7, 7, 300, 17, 1, 99, 64, 65, 66, 1000, 999, 4, 13, 21, 34, 55, 89, 144,
+];
+
+
+#[test]
+fn stated_max_index_finds_the_largest() {
+    assert!(max_at(&[3, 9, 4], 1));
+    assert!(max_at(&[10], 0));
+    assert!(max_at(&[1, 2, 3, 4], 3));
+    assert!(max_at(&[4, 3, 2, 1], 0));
+    assert!(max_at(&[0, 4294967295, 5], 1));
+    assert!(max_at(&MIXED, 5));
+}
+
+#[test]
+fn stated_max_index_empty_is_none() {
+    assert!(matches!(max_index(&[]), None));
+}
+
+#[test]
+fn stated_max_index_tie_gives_a_largest() {
+    let items = [2, 7, 1, 7, 7, 0];
+    match max_index(&items) {
+        Some(at) => assert!(at < items.len() && items[at] == 7),
+        None => abort(),
+    }
+}
+
+#[test]
+fn ambiguity_max_index_first_of_ties() {
+    assert!(max_at(&[5, 9, 2, 9], 1));
+    assert!(max_at(&[7, 7, 7], 0));
+    assert!(max_at(&[0, 0], 0));
+    assert!(max_at(&[1, 8, 3, 8, 8, 2, 8], 1));
+    assert!(max_at(&MIXED, 5));
+}
+
+#[test]
+fn stated_best_fit_picks_the_largest_that_fits() {
+    assert!(fit_at(&[7, 2, 12, 5], 6, 3));
+    assert!(fit_at(&[1, 30, 20, 25], 26, 3));
+    assert!(fit_at(&[1, 30, 20, 25], 4294967295, 1));
+    assert!(fit_at(&[1, 30, 20, 25], 2, 0));
+}
+
+#[test]
+fn stated_best_fit_none_when_nothing_fits() {
+    assert!(matches!(best_fit(&[7, 12], 6), None));
+    assert!(matches!(best_fit(&[], 4294967295), None));
+    assert!(matches!(best_fit(&[1, 2], 0), None));
+}
+
+#[test]
+fn new_best_fit_limit_is_inclusive() {
+    assert!(fit_at(&[3, 10, 12], 10, 1));
+    assert!(fit_at(&[10], 10, 0));
+    assert!(fit_at(&[12, 10, 4], 10, 1));
+    assert!(fit_at(&[0, 1], 0, 0));
+    assert!(fit_at(&[5, 4294967295], 4294967295, 1));
+}
+
+#[test]
+fn ambiguity_best_fit_first_of_ties() {
+    assert!(fit_at(&[4, 8, 12, 8], 10, 1));
+    assert!(fit_at(&[6, 3, 6], 7, 0));
+    assert!(fit_at(&[9, 2, 2, 9, 2], 5, 1));
+}
+
+#[test]
+fn stated_kth_smallest_counts_repeats_from_zero() {
+    assert!(kth_is(&[5, 1, 4, 1], 0, 1));
+    assert!(kth_is(&[5, 1, 4, 1], 1, 1));
+    assert!(kth_is(&[5, 1, 4, 1], 2, 4));
+    assert!(kth_is(&[5, 1, 4, 1], 3, 5));
+    assert!(kth_is(&[7], 0, 7));
+    assert!(kth_is(&[3, 3, 3], 2, 3));
+}
+
+#[test]
+fn stated_kth_smallest_extremes() {
+    assert!(kth_is(&[4294967295, 0, 4294967295], 0, 0));
+    assert!(kth_is(&[4294967295, 0, 4294967295], 1, 4294967295));
+    assert!(kth_is(&[4294967295, 0, 4294967295], 2, 4294967295));
+    assert!(kth_is(&[0, 0], 1, 0));
+    assert!(kth_is(&[4294967295], 0, 4294967295));
+}
+
+#[test]
+fn stated_kth_smallest_matches_sorting() {
+    let mut k = 0;
+    while k < MIXED.len() {
+        assert!(kth_is(&MIXED, k, kth_by_counting(&MIXED, k)));
+        k += 1;
+    }
+}
+
+#[test]
+fn stated_kth_smallest_empty_is_none() {
+    assert!(matches!(kth_smallest(&[], 0), None));
+    assert!(matches!(kth_smallest(&[], 3), None));
+    assert!(matches!(kth_smallest(&[], usize::MAX), None));
+}
+
+#[test]
+fn stated_kth_smallest_past_end_is_none() {
+    assert!(matches!(kth_smallest(&[5, 1, 4], 3), None));
+    assert!(matches!(kth_smallest(&[5, 1, 4], 1000), None));
+    assert!(matches!(kth_smallest(&[5, 1, 4], usize::MAX), None));
+    assert!(matches!(kth_smallest(&MIXED, 60), None));
+}

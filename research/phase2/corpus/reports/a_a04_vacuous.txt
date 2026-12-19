@@ -1,0 +1,5 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: failed at line 298: wc -l
+adequacy: failed at line 298: tried=$(awk -F'\t' -v key="$key" '$2 == key' "$run/candidates" 2> /dev/null | wc -l)
+exit 2 seconds 84

@@ -1,0 +1,35 @@
+//! A stock table: `stock[item]` is the number of units of `item` on hand.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod tests;
+
+/// Takes `amount` units of `item` out of stock, if `amount` is not zero, the table has the item and that many units
+/// are on hand.
+/// Returns whether it did.
+pub fn reserve(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures decides { (result ≡ true) ↔ specs.CanTake stock.old item amount }
+    ensures takes { result ≡ true → specs.count stock.new item + amount ≡ specs.count stock.old item }
+{
+    if amount == 0 || item >= stock.len() || stock[item] < amount {
+        return false;
+    }
+    stock[item] -= amount;
+    true
+}
+
+/// Puts `amount` units of `item` back into stock, if `amount` is not zero, the table has the item and its count stays
+/// within a `u32`.
+/// Returns whether it did.
+pub fn release(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures decides { (result ≡ true) ↔ specs.CanPut stock.old item amount }
+    ensures puts { result ≡ true → specs.count stock.new item ≡ specs.count stock.old item + amount }
+{
+    if amount == 0 || item >= stock.len() || stock[item] > u32::MAX - amount {
+        return false;
+    }
+    stock[item] += amount;
+    true
+}

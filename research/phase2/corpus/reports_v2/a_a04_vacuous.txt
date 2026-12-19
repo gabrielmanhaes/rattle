@@ -1,0 +1,42 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: //build/adequacy_corpus/a/a04_vacuous/crate:subject
+
+no_caller(x: u8) -> u8  (src/lib.rt:7)
+    requires { (x < 10) × (20 < x) }
+    ensures result ≡ x + 1
+  NO CALLER: no input meets the requires (proved)
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 0 of 5 inputs tried: those that the requires was proved to admit
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+no_result(x: u8) -> u8  (src/lib.rt:17)
+    ensures (x < result) × (result < x)
+  NO RESULT: no implementation can return under the contract, so any that never returns meets it (proved)
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 0 of 5 inputs tried: those that the requires was proved to admit
+  Observed: this implementation did not return in 10 seconds at (0)
+  Observed: this implementation did not return in 10 seconds at (1)
+  Observed: this implementation did not return in 10 seconds at (2)
+  Observed: this implementation did not return in 10 seconds at (3)
+  Observed: this implementation did not return in 10 seconds at (255)
+  Panics and ending: the mark rules out panics, but not never returning
+
+some_inputs_no_result(x: u8) -> u8  (src/lib.rt:26)
+    ensures x < 100
+    ensures result ≡ x
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 4 of 5 inputs tried: those that the requires was proved to admit
+  Other verified implementations: none of the 10 tried proved
+  Observed: this implementation did not return in 10 seconds at (255)
+  Panics and ending: the mark rules out panics, but not never returning
+  Verified implementations that fail where this one doesn't:
+    at (0): another verified implementation never returns
+    at (1): another verified implementation never returns
+    at (2): another verified implementation never returns
+    at (3): another verified implementation never returns
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 188

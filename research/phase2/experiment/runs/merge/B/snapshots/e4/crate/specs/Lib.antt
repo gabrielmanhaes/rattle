@@ -1,0 +1,76 @@
+-- What the contracts of `merge` mean.
+
+pub mod Order
+pub from Order use *
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use List, ◌⊎◌
+from native.List use get_or, length
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌
+
+-- Each item is at most every later one. What `merge` gives is in this order, which is weaker than `Sorted`:
+-- an id that is in both lists appears twice.
+abbrev pub NonDecreasing : List ℕ → Type 0
+NonDecreasing xs = (p q : ℕ) → p ≤ q → q < length xs → get_or xs p 0 ≤ get_or xs q 0
+
+-- `x` is one of the items of `xs`.
+abbrev pub In : ℕ → List ℕ → Type 0
+In x xs = (q : ℕ) × (q < length xs) × (get_or xs q 0 ≡ x)
+
+-- Each of the first `n` items of `out` is an item of `a` or of `b`.
+abbrev pub FromEither : List ℕ → ℕ → List ℕ → List ℕ → Type 0
+FromEither out n a b = (p : ℕ) → p < n → In (get_or out p 0) a ⊎ In (get_or out p 0) b
+
+-- The first `i` items of `a` and the first `j` items of `b` are interleaved in the first `n` items of `out`:
+-- `fa` and `fb` say where each of them went. Each keeps its own order, and no two share a place, so with
+-- `i + j ≡ n` every item is placed exactly once, as often as it occurs in `a` and `b` together.
+abbrev pub Interleaves : List ℕ → ℕ → List ℕ → ℕ → List ℕ → ℕ → Type 0
+Interleaves out n a i b j =
+  (fa : ℕ → ℕ) × (fb : ℕ → ℕ)
+  × ((p : ℕ) → p < i → (fa p < n) × (get_or out (fa p) 0 ≡ get_or a p 0))
+  × ((q : ℕ) → q < j → (fb q < n) × (get_or out (fb q) 0 ≡ get_or b q 0))
+  × ((p p' : ℕ) → p < p' → p' < i → fa p < fa p')
+  × ((q q' : ℕ) → q < q' → q' < j → fb q < fb q')
+  × ((p q : ℕ) → p < i → q < j → fa p ≢ fb q)
+
+-- None of the first `n` items of `out` is larger than an item of `a` from `i` on or of `b` from `j` on.
+abbrev pub AtMostRest : List ℕ → ℕ → List ℕ → ℕ → List ℕ → ℕ → Type 0
+AtMostRest out n a i b j =
+  ((p q : ℕ) → p < n → i ≤ q → q < length a → get_or out p 0 ≤ get_or a q 0)
+  × ((p q : ℕ) → p < n → j ≤ q → q < length b → get_or out p 0 ≤ get_or b q 0)
+
+-- The first `n` items of `out` are the first `n` items of the merge of `a` and `b` (with
+-- `NonDecreasing (take n out)`):
+-- for some split `n ≡ i + j`, they are the first `i` items of `a` and the first `j` of `b`, interleaved, and
+-- none of them is larger than an item that was left out. With `n ≡ length a + length b`, that is all of them.
+abbrev pub MergedFront : List ℕ → ℕ → List ℕ → List ℕ → Type 0
+MergedFront out n a b =
+  (i : ℕ) × (j : ℕ) × (i ≤ length a) × (j ≤ length b) × (i + j ≡ n)
+  × Interleaves out n a i b j × AtMostRest out n a i b j
+
+-- `f` picks `n` places of `xs`, in increasing order, that hold the first `n` items of `out`.
+abbrev pub Picks : (ℕ → ℕ) → List ℕ → ℕ → List ℕ → Type 0
+Picks f out n xs =
+  ((p : ℕ) → p < n → (f p < length xs) × (get_or xs (f p) 0 ≡ get_or out p 0))
+  × ((p p' : ℕ) → p < p' → p' < n → f p < f p')
+
+-- Place `q` is one of the `n` places that `f` picks.
+abbrev pub Picked : (ℕ → ℕ) → ℕ → ℕ → Type 0
+Picked f n q = (p : ℕ) × (p < n) × (f p ≡ q)
+
+-- Places `q` of `a` and `q'` of `b` hold the same item.
+abbrev pub Pair : List ℕ → List ℕ → ℕ → ℕ → Type 0
+Pair a b q q' = (q < length a) × (q' < length b) × (get_or a q 0 ≡ get_or b q' 0)
+
+-- The first `n` items of `out` are the first `n` items of what `a` and `b` have in common (with
+-- `Sorted (take n out)`), where an item that `a` has `m` times and `b` has `m'` times is in common `min m m'`
+-- times. `fa` and `fb` say which places of `a` and of `b` each of those items comes from, so no place is used
+-- twice. Of two places that hold the same item, one is used, or the item is at least every one written, so
+-- nothing smaller was left out. If `n` is less than `length out`, one is always used: everything was written.
+abbrev pub CommonFront : List ℕ → ℕ → List ℕ → List ℕ → Type 0
+CommonFront out n a b =
+  (fa : ℕ → ℕ) × (fb : ℕ → ℕ) × Picks fa out n a × Picks fb out n b
+  × ((q q' : ℕ) → Pair a b q q'
+      → Picked fa n q ⊎ (Picked fb n q' ⊎ ((p : ℕ) → p < n → get_or out p 0 ≤ get_or a q 0)))
+  × (n < length out → (q q' : ℕ) → Pair a b q q' → Picked fa n q ⊎ Picked fb n q')

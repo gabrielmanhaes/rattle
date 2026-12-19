@@ -1,0 +1,128 @@
+-- The goals that the default tactic leaves: each loop's step, and what the loops end with.
+from RattleGenerated.Prelude use ThisTarget
+mod Answers {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+use Rattle.select.crate.needs {𝓁} as needs
+from Rattle.select.crate.proofs.Items use
+    Fit, at_most-all, below-zero, best_fit_at, fit_better, fit_first, fit_skip, fit_worse, max_at, max_step,
+    none_fits, read_at, search_lower, search_upper
+from Rattle.select.specs use IsMaxAt
+from native.List use get_or, length
+from std.Logic use inl, inr
+from std.Option use some_inj
+from std.Path use subst, ◌∙◌, ◌≡◌
+
+-- ---- max_index
+
+pub max_index-loop-index-preserved : needs.max_index-loop-index-preserved-goal
+max_index-loop-index-preserved known =
+    let items = known.args.items.now in
+    let index = known.loop-index.index in
+    let best = known.loop-index.best in
+    let invariant = known.loop-index.invariant in
+    let at_index = read_at items index known.element-items.is in
+    let at_best = read_at items best known.element-items-2.is in
+    max_step items best index known.index.result known.if-items-items.best invariant.0
+      (omega only (known.loop-index-test.is, known.len-n.ensures.value)) known.index.is invariant.2
+      (elim known.if-items-items.branch [
+        | inl way ↦ inl (omega only (way.if-items-items.is, at_index, at_best), way.best-is)
+        | inr way ↦ inr (omega only (way.if-items-items.is, at_index, at_best), way.best-is)
+      ])
+
+pub max_index-returns-clause-largest : needs.max_index-returns-clause-largest-goal
+max_index-returns-clause-largest known at chosen =
+    let items = known.args.items.now in
+    let best = known.loop-index.best in
+    let invariant = known.loop-index.invariant in
+    let all : known.loop-index.index ≡ length items =
+        omega only (invariant.1, known.loop-index-test.is, known.len-n.ensures.value) in
+    subst (IsMaxAt items) ((some_inj).0 chosen)
+      (max_at items best (omega only (invariant.0, all)) (λ j inside. invariant.2 j (omega only (inside, all))))
+
+-- ---- best_fit
+
+pub best_fit-loop-index-preserved : needs.best_fit-loop-index-preserved-goal
+best_fit-loop-index-preserved known =
+    let items = known.args.items.now in
+    let limit = known.args.limit in
+    let index = known.loop-index.index in
+    let found = known.loop-index.found in
+    let new = known.if-x-limit.found in
+    let next = known.index.result in
+    let fit : Fit items limit index found = (known.loop-index.invariant.1, known.loop-index.invariant.2) in
+    let at_index = read_at items index known.element-items.is in
+    let after : Fit items limit next new = elim known.if-x-limit.branch [
+        | inl way ↦
+            let fits : get_or items index 0 ≤ limit = omega only (way.if-x-limit.is, at_index) in
+            elim way.match-found.branch [
+              | inl first ↦
+                  fit_first items limit index next found new known.index.is fits first.in-None.is
+                    (way.found-is ∙ first.value-is) fit
+              | inr other ↦
+                  let b0 = other.in-Some.field-0 in
+                  let at_b0 = read_at items b0 other.element-items-2.is in
+                  elim other.if-x-items.branch [
+                    | inl better ↦
+                        fit_better items limit index next found new b0 known.index.is fits other.in-Some.is
+                          (omega only (better.if-x-items.is, at_index, at_b0))
+                          (way.found-is ∙ other.value-is ∙ better.value-is) fit
+                    | inr worse ↦
+                        fit_worse items limit index next found new b0 known.index.is other.in-Some.is
+                          (omega only (worse.if-x-items.is, at_index, at_b0))
+                          (way.found-is ∙ other.value-is ∙ worse.value-is) fit
+                  ]
+            ]
+        | inr way ↦
+            fit_skip items limit index next found new known.index.is
+              (omega only (way.if-x-limit.is, at_index)) way.found-is fit
+      ] in
+    (omega only (known.loop-index-test.is, known.len.ensures.value, known.index.is), after.0, after.1)
+
+pub best_fit-returns-clause-none_fit : needs.best_fit-returns-clause-none_fit-goal
+best_fit-returns-clause-none_fit known empty =
+    let invariant = known.loop-index.invariant in
+    none_fits known.args.items.now known.args.limit λ j inside.
+      invariant.1 empty j
+        (omega only (inside, invariant.0, known.loop-index-test.is, known.len.ensures.value))
+
+pub best_fit-returns-clause-best : needs.best_fit-returns-clause-best-goal
+best_fit-returns-clause-best known at chosen =
+    let items = known.args.items.now in
+    let invariant = known.loop-index.invariant in
+    let best = invariant.2 at chosen in
+    let all : known.loop-index.index ≡ length items =
+        omega only (invariant.0, known.loop-index-test.is, known.len.ensures.value) in
+    best_fit_at items known.args.limit at (omega only (best.0, all)) best.1
+      (λ j inside. best.2 j (omega only (inside, all)))
+
+-- ---- kth_smallest
+
+pub kth_smallest-loop-low-init : needs.kth_smallest-loop-low-init-goal
+kth_smallest-loop-low-init known =
+    let items = known.args.items.now in
+    let top = known.element-items.value in
+    let largest = known.max_index.ensures.largest known.in-Some.field-0 known.in-Some.is in
+    let all = at_most-all top items (largest.1 top known.element-items.is) in
+    let fewer : known.if-k-n.target < length items = elim known.if-k-n.branch [
+      | inl way ↦ omega only (way.target-is, way.if-k-n.is, known.len-n.ensures.value)
+      | inr way ↦ omega only (way.target-is, way.target-2.is, largest.0, known.len-n.ensures.value)
+    ] in
+    (omega only, omega only (below-zero items), omega only (fewer, all))
+
+pub kth_smallest-loop-low-preserved : needs.kth_smallest-loop-low-preserved-goal
+kth_smallest-loop-low-preserved known =
+    let items = known.args.items.now in
+    let invariant = known.loop-low.invariant in
+    let counted = known.count_at_most.ensures.value in
+    elim known.if-count_at_most-target.branch [
+      | inl way ↦
+          search_lower items known.if-k-n.target known.loop-low.low known.loop-low.high known.middle.result
+            known.if-count_at_most-target.low known.if-count_at_most-target.high
+            invariant.1 known.loop-low-test.is known.middle.is
+            (omega only (way.if-count_at_most-target.is, counted)) way.low-is way.high-is
+      | inr way ↦
+          search_upper items known.if-k-n.target known.loop-low.low known.loop-low.high known.middle.result
+            known.if-count_at_most-target.low known.if-count_at_most-target.high
+            invariant.2 known.loop-low-test.is known.middle.is
+            (omega only (way.if-count_at_most-target.is, counted)) (way.low-is ∙ way.low.is) way.high-is
+    ]

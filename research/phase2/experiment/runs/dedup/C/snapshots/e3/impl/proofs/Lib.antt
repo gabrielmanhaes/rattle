@@ -1,0 +1,17 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub mod Lists
+pub mod Sets
+pub mod Loops
+pub mod Unique
+
+pub from Rattle.dedup.crate.proofs.Loops use
+    dedup_sorted-loop-index-preserved, dedup_sorted-returns-clause-runs,
+    keep_nonzero_runs-loop-index-preserved, keep_nonzero_runs-returns-clause-runs
+
+pub from Rattle.dedup.crate.proofs.Unique use dedup-returns-clause-distinct
+
+pub ruleset default_tactic = (auto)

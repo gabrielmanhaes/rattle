@@ -1,0 +1,88 @@
+//! Picking items out of a list of numbers: a largest one, the best fit within a limit, and the k-th smallest.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod tests;
+
+/// The position of a largest item, or `None` if there are no items. When several items are largest, the first of
+/// them: the lowest position.
+pub fn max_index(items: &[u32]) -> Option<usize>
+    ensures empty { result ≡ None → length items.now ≡ 0 }
+    ensures largest { (at : ℕ) → result ≡ Some at → specs.IsMaxAt items.now at }
+{
+    if items.len() == 0 {
+        return None;
+    }
+    let mut best = 0;
+    let mut top = items[0];
+    let mut index = 1;
+    while index < items.len() {
+        let item = items[index];
+        if item > top {
+            best = index;
+            top = item;
+        }
+        index += 1;
+    }
+    Some(best)
+}
+
+/// The position of the largest item that fits within `limit`, or `None` if no item fits. An item fits when it is at
+/// most `limit`, so an item equal to `limit` fits. When several items fit best, the first of them: the lowest
+/// position.
+pub fn best_fit(items: &[u32], limit: u32) -> Option<usize>
+    ensures none_fit { result ≡ None → specs.NoneFits items.now limit }
+    ensures best { (at : ℕ) → result ≡ Some at → specs.IsBestFitAt items.now limit at }
+{
+    let mut found = false;
+    let mut best = 0;
+    let mut top = 0;
+    let mut index = 0;
+    while index < items.len() {
+        let item = items[index];
+        if item <= limit && (!found || item > top) {
+            found = true;
+            best = index;
+            top = item;
+        }
+        index += 1;
+    }
+    if found { Some(best) } else { None }
+}
+
+/// The k-th smallest item, counting from 0 and counting repeated values: the item that sorting would put at
+/// position `k`. `None` if there are `k` items or fewer.
+pub fn kth_smallest(items: &[u32], k: usize) -> Option<u32>
+    ensures past_end { result ≡ None → length items.now ≤ k }
+    ensures kth { (value : ℕ) → result ≡ Some value → specs.IsKth items.now k value }
+{
+    // Walks up the items' distinct values from 0, keeping at most `k` items below `value`. Each round is one pass: it
+    // counts the items at most `value`, and finds the least item above it, the next `value`. So there is at most one
+    // round more than there are distinct items, and no copy of the list.
+    let mut value = 0;
+    loop {
+        let mut at_most = 0;
+        let mut found = false;
+        let mut next = 0;
+        let mut index = 0;
+        while index < items.len() {
+            let item = items[index];
+            if item <= value {
+                at_most += 1;
+            } else if !found || item < next {
+                found = true;
+                next = item;
+            }
+            index += 1;
+        }
+        if k < at_most {
+            return Some(value);
+        }
+        if !found {
+            return None;
+        }
+        value = next;
+    }
+}

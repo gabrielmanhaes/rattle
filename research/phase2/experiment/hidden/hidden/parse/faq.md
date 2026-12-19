@@ -1,0 +1,24 @@
+# parse: stakeholder answers to clarification questions
+
+- Q-overflow: A number larger than 4294967295 must be rejected with `None`, by both `parse_u32` and `parse_prefix`. Never saturate to `u32::MAX`, never wrap around, and never return some other number. `parse_prefix` must not stop early and return the digits that still fit: if the digits at the start of the text spell a number that is too large, the result is `None`.
+- Q-empty: An empty field is not a number: `parse_u32(b"")` must return `None`. `parse_prefix(b"", used)` returns `None` too, as text that doesn't start with a digit.
+- Q-used-on-failure: When `parse_prefix` returns `None`, callers ignore `used[0]`; it may hold anything. No preference.
+- Q-used-length: `parse_prefix` is always called with a buffer of exactly one element.
+- Q-prefix-stops: `parse_prefix` reads every digit at the start of the text and stops at the first byte that isn't a digit; `used[0]` is the number of digits read, including leading zeros (`b"007;"` gives `Some(7)` and `used[0] == 3`).
+- Q-leading-zeros: Leading zeros are allowed and don't change the value (`007` is 7, `00` is 0). Change request 3 later allows `parse_u32` to refuse numbers written with more than ten digits; until then, any amount of zero padding must be read.
+- Q-signs: A sign is never allowed, in either function: `+1`, `-1`, `+0` and `-0` are all rejected.
+- Q-digits: Only the ASCII bytes `0`–`9` (0x30–0x39) are digits. Any other byte, including bytes of 0x80 and above (non-ASCII digits and spaces), is not.
+- Q-separators: No digit separators (`_`, `,`, `.`, `'`), no exponents, no hex prefixes.
+- Q-panics: Neither function may panic, whatever the input.
+- Q-whitespace-kinds: (change request 2) Only the space byte 0x20 has to be accepted around the number. Horizontal tab (0x09): no preference, accepting it like a space or rejecting it are both fine. Everything else must still be rejected, in particular CR (0x0d), LF (0x0a), vertical tab, form feed, NUL and non-ASCII spaces such as 0xA0. A line ending reaching `parse_u32` means the framing is broken.
+- Q-how-many-spaces: (change request 2) Any number of spaces, before, after or both.
+- Q-only-spaces: (change request 2) A field of only spaces has no number in it: `None`, like the empty field.
+- Q-spaces-inside: (change request 2) Spaces between digits are an error: `4 2` and `42 1` are rejected.
+- Q-prefix-spaces: (change request 2) The change is only for `parse_u32`. `parse_prefix` is used by the tokenizer, which handles spaces itself; it must keep returning `None` for text that starts with a space.
+- Q-length-limit-count: (change request 3) The ten-digit limit counts the digits of the number, leading zeros included, and not the spaces around it. `b"      0000000042      "` must still give `Some(42)`.
+- Q-length-limit-prefix: (change request 3) The relaxation is only for `parse_u32`. `parse_prefix` must still read any amount of zero padding (our range lists use it).
+- Q-long-fields: (change request 3) For a number with more than ten digits, `parse_u32` may return `None` or the number it spells (when that fits), and it may do either for different inputs. It must never return a different number.
+- Q-speedup-target: (change request 4) No specific target. What matters is no range comparison on every digit, and unchanged behaviour. Any algorithm is fine.
+- Q-speedup-prefix: (change request 4) `parse_prefix` is fast enough; you may leave it alone. If you change it, its behaviour must not change.
+- Q-rollback-scope: (change request 5) Only change request 2 is reverted. The empty-field fix, the ten-digit relaxation and the speed-up all stay.
+- Q-rollback-tabs: (change request 5) After the revert a field must be only digits: spaces, tabs and any other byte around the number are rejected again.

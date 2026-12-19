@@ -1,0 +1,29 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: asking which requirements each contract implies
+adequacy: //build/adequacy_corpus/b/03_clamp/crate:subject, requirements //build/adequacy_corpus/b/03_clamp/reqs:reqs
+
+clamp(x: u32, lo: u32, hi: u32) -> u32  (src/lib.rt:7)
+    requires requires { lo ≤ hi }
+    ensures specs.Within lo hi result
+  Result: not fixed: AnTT's values meet the contract with two results: at `known.clamp-first.result` = `1`, `known.clamp-second.result` = `0`, `known.args.hi` = `1`, `known.args.lo` = `0`, `known.args.x` = `0`
+  Ran at 25 of 40 inputs tried: those that the requires was proved to admit
+  Result: OPEN: other verified implementations differ from this one; 20 of 44 tried were proved against this contract:
+    at (0, 0, 1): this one gives 0; another gives 1
+    at (0, 0, 2): this one gives 0; another gives 1
+    at (1, 0, 1): this one gives 1; another gives 0
+    at (0, 0, 3): this one gives 0; another gives 1
+    and 16 more (--json lists all)
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+Requirements:
+  below_lo::below_lo: REQUIRED by the contracts that it calls (proved)
+  idempotent::idempotent: REQUIRED by the contracts that it calls (proved)
+  keeps_inside::keeps_inside: REQUIRED by the contracts that it calls (proved)
+  required::in_range: REQUIRED by the contracts that it calls (proved)
+  required::pinned: REQUIRED by the contracts that it calls (proved)
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 24

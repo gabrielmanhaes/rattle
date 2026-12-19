@@ -1,0 +1,29 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.stock.crate.given use put_back-given, reserve_order-given
+from Rattle.stock.specs use count, need
+from native.List use length
+from std.Path use ◌≡◌
+
+-- The lines before `i` are taken, and the slots from `i` on are as they were.
+abbrev pub reserve_order {𝓁} : reserve_order-given {𝓁, _}
+reserve_order = record {
+  loop-i = λ now.
+      (now.i ≤ length now.args.amounts.now)
+      × ((k : ℕ) → k < now.i → count now.stock.old k + need now.args.amounts.now k ≡ count now.args.stock.old k)
+      × ((k : ℕ) → now.i ≤ k → count now.stock.old k ≡ count now.args.stock.old k);
+  loop-i-measure = λ now. length now.amounts - now.i;
+}
+
+-- The lines before `k` that the table has are put back, and the slots from `k` on are as they were.
+abbrev pub put_back {𝓁} : put_back-given {𝓁, _}
+put_back = record {
+  loop-k = λ now.
+      (now.k ≤ now.args.end)
+      × ((j : ℕ) → j < now.k → j < length now.args.stock.old
+          → count now.stock.old j ≡ count now.args.stock.old j + need now.args.amounts.now j)
+      × ((j : ℕ) → now.k ≤ j → count now.stock.old j ≡ count now.args.stock.old j);
+  loop-k-measure = λ now. now.end - now.k;
+}

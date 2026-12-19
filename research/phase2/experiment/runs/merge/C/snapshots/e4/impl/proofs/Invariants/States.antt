@@ -1,0 +1,36 @@
+-- What the loops of `is_sorted`, `merge` and `intersect` keep true.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.merge.specs use Common, FromBoth, FromEither, Merged
+from native.List use drop, get_or, length, take
+from std.List use List, ◌++◌
+from std.Path use ◌≡◌
+
+-- Each item of `xs` before `i` is below every later one before `i`.
+abbrev pub SortedBelow : List ℕ → ℕ → Type 0
+SortedBelow xs i = (p q : ℕ) → p < q → q < i → q < length xs → get_or xs p 0 < get_or xs q 0
+
+-- `merge` has taken the first `i` items of `a` and the first `j` of `b`, and written the first `k` items of their
+-- merged list into `out`: what it has written is in order, and at most what it has yet to write.
+pub record Merging (a b out : List ℕ) (i j k : ℕ) : Type 0 where
+  pub count : k ≡ i + j
+  pub in_a : i ≤ length a
+  pub in_b : j ≤ length b
+  pub fits : k ≤ length out
+  pub merged : Merged a b ≡ take k out ++ Merged (drop i a) (drop j b)
+  pub ordered : (p q : ℕ) → p ≤ q → q < k → get_or out p 0 ≤ get_or out q 0
+  pub below_a : (p : ℕ) → p < k → i < length a → get_or out p 0 ≤ get_or a i 0
+  pub below_b : (p : ℕ) → p < k → j < length b → get_or out p 0 ≤ get_or b j 0
+  pub either : FromEither out k a b
+
+-- `intersect` has passed the first `i` items of `a` and the first `j` of `b`, and written the first `k` items that
+-- they have in common into `out`: what it has written is in order, and below what it has yet to write.
+pub record Meeting (a b out : List ℕ) (i j k : ℕ) : Type 0 where
+  pub in_a : i ≤ length a
+  pub in_b : j ≤ length b
+  pub fits : k ≤ length out
+  pub common : Common a b ≡ take k out ++ Common (drop i a) (drop j b)
+  pub ordered : (p q : ℕ) → p < q → q < k → get_or out p 0 < get_or out q 0
+  pub below_a : (p : ℕ) → p < k → i < length a → get_or out p 0 < get_or a i 0
+  pub below_b : (p : ℕ) → p < k → j < length b → get_or out p 0 < get_or b j 0
+  pub both : FromBoth out k a b

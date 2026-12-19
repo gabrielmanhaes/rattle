@@ -1,0 +1,78 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.search.crate.needs use
+    find-returns-clause-miss-goal, find_in-returns-clause-miss-goal, find_sorted-halve-init-goal,
+    find_sorted-returns-clause-miss-goal
+from RattleGenerated.Prelude use List, Some
+from native.Decide use dec_lt
+from native.List use get_elem?, length
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use subst, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- An item is found only at a position within the list.
+within : (items : List ℕ) (i : ℕ) {x : ℕ} → get_elem? items i ≡ Some x → i < length items
+within [] _ found = absurd (grind only found)
+within (_ ∷ _) zero _ = omega
+within (_ ∷ rest) (suc i) found = omega only (within rest i found)
+
+-- A match anywhere is a match in the window `0..length`.
+pub find-returns-clause-miss {𝓁} : find-returns-clause-miss-goal {𝓁}
+find-returns-clause-miss known = λ none has.
+    known.find_in.ensures.miss none
+      (has.0, omega, omega only (within known.args.items.now has.0 has.1, known.len.ensures.value), has.1)
+
+-- The scan passed every position before `at`, and `at` reached the end of the window or of the items.
+pub find_in-returns-clause-miss {𝓁} : find_in-returns-clause-miss-goal {𝓁}
+find_in-returns-clause-miss known = λ _ has.
+    let j = has.0 in
+    elim (dec_lt j known.scan.at) [
+    | yes before ↦ known.scan.invariant.1 j has.1 before has.3
+    | no after ↦ elim known.if-end-len.branch [
+        | inl way ↦ omega only (after, has.2, way.stop-is, known.scan-test.is)
+        | inr way ↦
+            omega only (after, within known.args.items.now j has.3, way.stop-is, way.len-stop.ensures.value,
+              known.scan-test.is)
+      ]
+    ]
+
+-- Nothing is below 0, and nothing is at the length.
+pub find_sorted-halve-init {𝓁} : find_sorted-halve-init-goal {𝓁}
+find_sorted-halve-init known =
+    let all = known.len-high.ensures.value in
+    (omega, omega only all, λ _ _ below _. absurd (omega only below),
+      λ _ found. absurd (omega only (within known.args.items.now known.len-high.result found, all)))
+
+-- Items before `low` are below `key`. The item at `low` is at least `key`, and if it isn't `key` then every later
+-- one, being at least as large, is above `key`.
+pub find_sorted-returns-clause-miss {𝓁} : find_sorted-returns-clause-miss-goal {𝓁}
+find_sorted-returns-clause-miss known = λ none has.
+    let items = known.args.items.now in
+    let key = known.args.key in
+    let low = known.halve.low in
+    let bounds = known.halve.invariant in
+    let j = has.0 in
+    let found = has.1 in
+    elim (dec_lt j low) [
+    | yes before ↦ omega only (bounds.2 j key before found)
+    | no after ↦ elim known.after-if-low-len.branch [
+        | inl way ↦ grind only (way.value-is, none)
+        | inr way ↦ elim way.not-then-low-len.branch [
+            | inl short ↦
+                omega only (after, within items j found, short.if-low-len.is, known.len.ensures.value)
+            | inr here ↦
+                let y = here.element-items.value in
+                let same : low ≡ known.halve.high = omega only (bounds.0, known.halve-test.is) in
+                let at_high : get_elem? items known.halve.high ≡ Some y =
+                  subst (λ k. get_elem? items k ≡ Some y) same here.element-items.is in
+                let least : key ≤ y = bounds.3 y at_high in
+                let sorted : y ≤ key = known.requires low j y key (omega only after) here.element-items.is found in
+                here.if-items-key-then-low-len.is (omega only (least, sorted))
+          ]
+      ]
+    ]

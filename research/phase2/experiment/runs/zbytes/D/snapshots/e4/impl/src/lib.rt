@@ -1,0 +1,185 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! Wide loads in a slice of bytes, and the match-length helpers that the compressor uses to find
+//! how far two earlier positions of its window agree.
+
+#![total]
+
+use core::simd::prelude::{SimdPartialEq, u8x16, u8x32, u8x64};
+
+
+#[inline(always)]
+pub fn load16(s: &[u8], at: usize) -> u16
+    requires { at + 2 ≤ length s.now }
+    ensures { specs.Loaded 2 result (drop at s.now) }
+{
+    u16::from_le_bytes(*part(s, at, 2).as_array::<2>().unwrap())
+}
+
+#[inline(always)]
+pub fn load32(s: &[u8], at: usize) -> u32
+    requires { at + 4 ≤ length s.now }
+    ensures { specs.Loaded 4 result (drop at s.now) }
+{
+    u32::from_le_bytes(*part(s, at, 4).as_array::<4>().unwrap())
+}
+
+#[inline(always)]
+pub fn load64(s: &[u8], at: usize) -> u64
+    requires { at + 8 ≤ length s.now }
+    ensures { specs.Loaded 8 result (drop at s.now) }
+{
+    u64::from_le_bytes(*part(s, at, 8).as_array::<8>().unwrap())
+}
+
+/// How many of the low bytes are equal: the length of the longest common prefix of the two words'
+/// little-endian bytes. Any two words may be given; for equal words it is 8.
+#[inline(always)]
+pub fn equal_bytes(a: u64, b: u64) -> usize
+    ensures few { result ≤ 8 }
+    ensures differ { a ≢ b → result < 8 }
+    ensures same { a ≡ b → result ≡ 8 }
+    ensures equal { take result (specs.little_endian 8 a) ≡ take result (specs.little_endian 8 b) }
+    ensures longest {
+        result < 8 → take (result + 1) (specs.little_endian 8 a) ≢ take (result + 1) (specs.little_endian 8 b)
+    }
+{
+    // The lowest set bit of `a ^ b` is in the first byte that differs, and there is none in equal words.
+    ((a ^ b).trailing_zeros() / 8) as usize
+}
+
+/// How many of the next 8 bytes at two positions match: the length of their longest common prefix, up to 8.
+#[inline(always)]
+pub fn match8(s: &[u8], a: usize, b: usize) -> usize
+    requires a { a + 8 ≤ length s.now }
+    requires b { b + 8 ≤ length s.now }
+    ensures few { result ≤ 8 }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+    ensures longest { result < 8 → take (result + 1) (drop a s.now) ≢ take (result + 1) (drop b s.now) }
+{
+    equal_bytes(load64(s, a), load64(s, b))
+}
+
+/// The same for 16 bytes: how many of the next 16 bytes at two positions match.
+#[inline(always)]
+pub fn match16(s: &[u8], a: usize, b: usize) -> usize
+    requires a { a + 16 ≤ length s.now }
+    requires b { b + 16 ≤ length s.now }
+    ensures few { result ≤ 16 }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+    ensures longest { result < 16 → take (result + 1) (drop a s.now) ≢ take (result + 1) (drop b s.now) }
+{
+    let differ = u8x16::from_slice(part(s, a, 16)).simd_ne(u8x16::from_slice(part(s, b, 16)));
+    differ.first_set().unwrap_or(16)
+}
+
+/// The same for 32 bytes: how many of the next 32 bytes at two positions match.
+#[inline(always)]
+pub fn match32(s: &[u8], a: usize, b: usize) -> usize
+    requires a { a + 32 ≤ length s.now }
+    requires b { b + 32 ≤ length s.now }
+    ensures few { result ≤ 32 }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+    ensures longest { result < 32 → take (result + 1) (drop a s.now) ≢ take (result + 1) (drop b s.now) }
+{
+    let differ = u8x32::from_slice(part(s, a, 32)).simd_ne(u8x32::from_slice(part(s, b, 32)));
+    differ.first_set().unwrap_or(32)
+}
+
+/// The same for 64 bytes: how many of the next 64 bytes at two positions match.
+#[inline(always)]
+pub fn match64(s: &[u8], a: usize, b: usize) -> usize
+    requires a { a + 64 ≤ length s.now }
+    requires b { b + 64 ≤ length s.now }
+    ensures few { result ≤ 64 }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+    ensures longest { result < 64 → take (result + 1) (drop a s.now) ≢ take (result + 1) (drop b s.now) }
+{
+    let differ = u8x64::from_slice(part(s, a, 64)).simd_ne(u8x64::from_slice(part(s, b, 64)));
+    differ.first_set().unwrap_or(64)
+}
+
+/// How many bytes at two positions match, up to `most`: the length of their longest common prefix, or `most` if that
+/// is longer. It never returns more than `most`, so callers need not clamp it. Callers still leave 32 readable bytes
+/// after `most`, so that it may read in blocks. Most calls end within the first few bytes, so it checks the first 8
+/// bytes with one word compare before any wider block (see README.md, Performance).
+#[inline(always)]
+pub fn match_about(s: &[u8], a: usize, b: usize, most: usize) -> usize
+    requires a { a + most + 32 ≤ length s.now }
+    requires b { b + most + 32 ≤ length s.now }
+    ensures few { result ≤ most }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+    ensures longest { result < most → take (result + 1) (drop a s.now) ≢ take (result + 1) (drop b s.now) }
+{
+    // Most matches end in the first word, which needs no vector.
+    let mut len = equal_bytes(load64(s, a), load64(s, b));
+    if len == 8 && most > 8 {
+        'blocks: loop {
+            let more = match32(s, a + len, b + len);
+            len += more;
+            if more < 32 || len >= most {
+                break;
+            }
+        }
+    }
+    // `len` bytes match, and no more unless `most` stopped the search.
+    prove! {
+        (take len (drop a s.now) ≡ take len (drop b s.now))
+        × (len < most → take (len + 1) (drop a s.now) ≢ take (len + 1) (drop b s.now))
+    };
+    len.min(most)
+}
+
+/// Extends a match of `len` bytes between two positions as far as it goes, up to `most` bytes: the result is the
+/// length of the longest common prefix, or `most` if that is longer.
+#[inline(always)]
+pub fn extend_match(s: &[u8], a: usize, b: usize, mut len: usize, most: usize) -> usize
+    requires a { a + most ≤ length s.now }
+    requires b { b + most ≤ length s.now }
+    requires len { len ≤ most }
+    requires equal { take len (drop a s.now) ≡ take len (drop b s.now) }
+    ensures within { len ≤ result × result ≤ most }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+    ensures longest { result < most → take (result + 1) (drop a s.now) ≢ take (result + 1) (drop b s.now) }
+{
+    'blocks: while most - len >= 32 {
+        let more = match32(s, a + len, b + len);
+        len += more;
+        if more < 32 {
+            return len;
+        }
+    }
+    if most >= 32 {
+        // The last 32 bytes before `most`. Those before `len` are known to match, so it ends at `len` or later.
+        let start = most - 32;
+        return start + match32(s, a + start, b + start);
+    }
+    // Fewer than 32 bytes in all: the same with words.
+    'words: while most - len >= 8 {
+        let more = match8(s, a + len, b + len);
+        len += more;
+        if more < 8 {
+            return len;
+        }
+    }
+    if most >= 8 {
+        // The last 8 bytes before `most`.
+        let start = most - 8;
+        return start + match8(s, a + start, b + start);
+    }
+    // Fewer than 8 bytes in all.
+    'bytes: while len < most && s[a + len] == s[b + len] {
+        len += 1;
+    }
+    len
+}
+
+/// The `count` bytes from `at` on. Its length is `count`, so that the callers' checks of it fold away.
+#[inline(always)]
+fn part(s: &[u8], at: usize, count: usize) -> &[u8]
+    requires { at + count ≤ length s.now }
+    ensures { result.now ≡ take count (drop at s.now) }
+{
+    s.split_at(at).1.split_at(count).0
+}

@@ -1,0 +1,39 @@
+-- Reading more digits never makes a number smaller.
+mod Grows where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from Rattle.parse.specs use lead_value_after
+from Rattle.core.specs.Text.Char use is_ascii_digit
+from std.Bool use Bool, cond, true, false
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, ◌≡◌
+
+either_way : (earlier later : ℕ) (digit : Bool) → earlier ≤ later → earlier ≤ cond digit later earlier
+either_way _ _ true grows = grows
+either_way _ _ false _ = omega
+
+pub lead_grows : (earlier : ℕ) (text : List ℕ) → earlier ≤ lead_value_after earlier text
+lead_grows _ [] = omega
+lead_grows earlier (byte ∷ rest) =
+    either_way earlier (lead_value_after (earlier * 10 + (byte - 48)) rest) (is_ascii_digit byte)
+      (omega only (lead_grows (earlier * 10 + (byte - 48)) rest))
+
+-- Powers of ten, for bounds on what a number of digits can spell.
+abbrev pub ten_to : ℕ → ℕ
+ten_to zero = 1
+ten_to (suc n) = 10 * ten_to n
+
+plus_one : (n : ℕ) → n + 1 ≡ suc n
+plus_one n = omega
+
+pub ten_to_next : (n : ℕ) → ten_to (n + 1) ≡ 10 * ten_to n
+ten_to_next n = ap ten_to (plus_one n)
+
+ten_to_le : (n m : ℕ) → n ≤ m → ten_to n ≤ ten_to m
+ten_to_le zero zero _ = omega
+ten_to_le zero (suc m) _ = omega only (ten_to_le zero m omega)
+ten_to_le (suc n) zero below = absurd (omega only below)
+ten_to_le (suc n) (suc m) below = omega only (ten_to_le n m (omega only below))
+
+pub ten_to_small : (n : ℕ) → n ≤ 9 → ten_to n ≤ 1000000000
+ten_to_small n below = ten_to_le n 9 below

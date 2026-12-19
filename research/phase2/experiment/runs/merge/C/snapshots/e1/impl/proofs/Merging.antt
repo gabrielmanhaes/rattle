@@ -1,0 +1,190 @@
+-- The facts about lists that the goals of `is_sorted` and `merge` need.
+
+from Prim.Native.Nat use ℕ, min, suc, zero, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.merge.crate.invariants.Steps use AtMostAt, Progress, SortedBelow
+from Rattle.merge.specs use FromEither, In, Merged, Sorted
+from native.Bool use ltb-eq-false_iff, ltb-eq-true_iff
+from native.List use
+    drop, drop-eq-get_or-cons, get_elem?, get_or, get_or-drop, get_or-set-ne, get_or-set_same, get_or-take,
+    length, length-drop, length-set, length-take, set, take, take-append_of_le, take-set_of_le, take-suc,
+    take-take
+from native.Nat use add-zero
+from native.Numerals use add-one
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- What `get_elem?` finds is the item that `get_or` reads.
+pub at-is : (xs : List ℕ) (i v : ℕ) → get_elem? xs i ≡ some v → get_or xs i 0 ≡ v
+at-is [] i v e = grind_qf
+at-is (x ∷ xs) zero v e = grind_qf
+at-is (x ∷ xs) (suc i) v e = at-is xs i v e
+
+-- One more item in order.
+pub sorted-extend : (xs : List ℕ) (i n : ℕ)
+    → n ≡ i + 1
+    → 1 ≤ i
+    → SortedBelow xs i
+    → get_or xs (i - 1) 0 ≤ get_or xs i 0
+    → SortedBelow xs n
+sorted-extend xs i n e one s = λ step p q pq qn ql.
+    let c : (q < i) ⊎ (q ≡ i) = omega in
+    elim c [
+      inl lt ↦ s p q pq lt ql
+    | inr eq ↦
+        let d : (p < i) ⊎ (p ≡ i) = omega in
+        elim d [
+          inl below ↦ let before = s p (i - 1) omega omega omega in rw eq omega
+        | inr same ↦ rw (same, eq) omega
+        ]
+    ]
+
+-- The first `k` items, in order, are a sorted list.
+pub sorted-take : (xs : List ℕ) (k : ℕ) → SortedBelow xs k → Sorted (take k xs)
+sorted-take xs k s = λ p q pq ql.
+    let lt : (q < k) × (q < length xs) = omega (length-take k xs) in
+    rw (get_or-take k xs p 0 omega, get_or-take k xs q 0 lt.0) (s p q pq lt.0 lt.1)
+
+-- A list that starts with the first `k` items of `out` has those first.
+pub take-prefix : (k : ℕ) (out m r : List ℕ) → k ≤ length out → m ≡ take k out ++ r → take k out ≡ take k m
+take-prefix k out m r le e =
+    let fits : k ≤ length (take k out) = omega (length-take k out) in
+    let same : min k k ≡ k = omega in
+    sym (ap (λ l. take k l) e
+      ∙ take-append_of_le k (take k out) r fits
+      ∙ take-take k k out
+      ∙ ap (λ n. take n out) same)
+
+-- `x ∷ xs` merged with `ys`, when `x` is at most the first item of `ys`.
+merged-a : (x : ℕ) (xs ys : List ℕ) → (0 < length ys → x ≤ get_or ys 0 0) → Merged (x ∷ xs) ys ≡ x ∷ Merged xs ys
+merged-a x xs [] h = refl
+merged-a x xs (y ∷ ys) h = rw ((ltb-eq-false_iff y x).1 (h omega))
+
+-- `xs` merged with `y ∷ ys`, when `y` is less than the first item of `xs`.
+merged-b : (y : ℕ) (xs ys : List ℕ) → (0 < length xs → y < get_or xs 0 0) → Merged xs (y ∷ ys) ≡ y ∷ Merged xs ys
+merged-b y [] ys h = refl
+merged-b y (x ∷ xs) ys h = rw ((ltb-eq-true_iff y x).1 (h omega))
+
+-- What is left to merge starts with `a`'s next item, when that is at most `b`'s.
+merged-drop-a : (a b : List ℕ) (i j : ℕ)
+    → i < length a
+    → AtMostAt (get_or a i 0) b j
+    → Merged (drop i a) (drop j b) ≡ get_or a i 0 ∷ Merged (drop (i + 1) a) (drop j b)
+merged-drop-a a b i j il h =
+    rw (drop-eq-get_or-cons a i 0 il, add-one i)
+      (merged-a (get_or a i 0) (drop (suc i) a) (drop j b)
+        λ pos. rw (get_or-drop j b 0 0, add-zero j) (h (omega (length-drop j b))))
+
+-- What is left to merge starts with `b`'s next item, when that is less than `a`'s.
+merged-drop-b : (a b : List ℕ) (i j : ℕ)
+    → j < length b
+    → (i < length a → get_or b j 0 < get_or a i 0)
+    → Merged (drop i a) (drop j b) ≡ get_or b j 0 ∷ Merged (drop i a) (drop (j + 1) b)
+merged-drop-b a b i j jl h =
+    rw (drop-eq-get_or-cons b j 0 jl, add-one j)
+      (merged-b (get_or b j 0) (drop i a) (drop (suc j) b)
+        λ pos. rw (get_or-drop i a 0 0, add-zero i) (h (omega (length-drop i a))))
+
+-- The first `k + 1` items after writing `v` at `k`.
+take-set-suc : (out : List ℕ) (k v : ℕ) → k < length out → take (k + 1) (set out k v) ≡ take k out ++ [ v ]
+take-set-suc out k v kl =
+    rw (add-one k, take-suc (set out k v) k 0 (omega (length-set out k v)), take-set_of_le k out k v omega,
+      get_or-set_same out k v 0 kl)
+
+-- Writing the next item of the merged list at `k`.
+merged-set : (m out r r' : List ℕ) (k x : ℕ)
+    → k < length out
+    → m ≡ take k out ++ r
+    → r ≡ x ∷ r'
+    → m ≡ take (k + 1) (set out k x) ++ r'
+merged-set m out r r' k x kl e step =
+    e
+    ∙ ap (λ s. take k out ++ s) step
+    ∙ sym (append_assoc (take k out) [ x ] r')
+    ∙ ap (λ t. t ++ r') (sym (take-set-suc out k x kl))
+
+-- Writing at `k` an item that is at least those before it.
+sorted-set : (out : List ℕ) (k x : ℕ)
+    → k < length out
+    → SortedBelow out k
+    → (0 < k → get_or out (k - 1) 0 ≤ x)
+    → SortedBelow (set out k x) (k + 1)
+sorted-set out k x kl s last = λ p q pq qk ql.
+    let old : (n : ℕ) → n < k → get_or (set out k x) n 0 ≡ get_or out n 0 =
+        λ n nk. get_or-set-ne out k n x 0 omega in
+    let new : get_or (set out k x) k 0 ≡ x = get_or-set_same out k x 0 kl in
+    let c : (q < k) ⊎ (q ≡ k) = omega in
+    elim c [
+      inl lt ↦ rw (old p omega, old q lt) (s p q pq lt omega)
+    | inr eq ↦
+        let d : (p < k) ⊎ (p ≡ k) = omega in
+        elim d [
+          inl below ↦
+            let before = s p (k - 1) omega omega omega in
+            let top = last omega in
+            rw (old p below, eq, new) omega
+        | inr same ↦ rw (same, eq) omega
+        ]
+    ]
+
+-- Writing at `k` an item of `a` or of `b`.
+from-set : (out a b : List ℕ) (k x : ℕ)
+    → k < length out
+    → FromEither out k a b
+    → In x a ⊎ In x b
+    → FromEither (set out k x) (k + 1) a b
+from-set out a b k x kl f found = λ q qk.
+    let c : (q < k) ⊎ (q ≡ k) = omega in
+    elim c [
+      inl lt ↦ rw (get_or-set-ne out k q x 0 omega) (f q lt)
+    | inr eq ↦ rw (eq, get_or-set_same out k x 0 kl) found
+    ]
+
+-- `Progress` at equal arguments.
+pub progress-eq : (a b out out' : List ℕ) (i j k i' j' k' : ℕ)
+    → out ≡ out'
+    → i ≡ i'
+    → j ≡ j'
+    → k ≡ k'
+    → Progress a b out i j k
+    → Progress a b out' i' j' k'
+progress-eq a b out out' i j k i' j' k' eo ei ej ek pr = rw (← eo, ← ei, ← ej, ← ek) pr
+
+-- `merge` takes `a`'s next item.
+pub step-a : (a b out : List ℕ) (i j k : ℕ)
+    → Sorted a
+    → Progress a b out i j k
+    → k < length out
+    → i < length a
+    → AtMostAt (get_or a i 0) b j
+    → Progress a b (set out k (get_or a i 0)) (i + 1) j (k + 1)
+step-a a b out i j k sa pr kl il h =
+    let x : ℕ = get_or a i 0 in
+    let new : get_or (set out k x) k 0 ≡ x = get_or-set_same out k x 0 kl in
+    let back : k + 1 - 1 ≡ k = omega in
+    ( omega, pr.1, omega, omega (length-set out k x),
+      merged-set (Merged a b) out (Merged (drop i a) (drop j b)) (Merged (drop (i + 1) a) (drop j b)) k x kl
+        pr.4 (merged-drop-a a b i j il h),
+      sorted-set out k x kl pr.5 (λ pos. (pr.6 pos).0 il),
+      (λ _. rw (back, new) (λ next. sa i (i + 1) omega next, h)),
+      from-set out a b k x kl pr.7 (inl (i, il, refl)) )
+
+-- `merge` takes `b`'s next item.
+pub step-b : (a b out : List ℕ) (i j k : ℕ)
+    → Sorted b
+    → Progress a b out i j k
+    → k < length out
+    → j < length b
+    → (i < length a → get_or b j 0 < get_or a i 0)
+    → Progress a b (set out k (get_or b j 0)) i (j + 1) (k + 1)
+step-b a b out i j k sb pr kl jl h =
+    let y : ℕ = get_or b j 0 in
+    let new : get_or (set out k y) k 0 ≡ y = get_or-set_same out k y 0 kl in
+    let back : k + 1 - 1 ≡ k = omega in
+    ( pr.0, omega, omega, omega (length-set out k y),
+      merged-set (Merged a b) out (Merged (drop i a) (drop j b)) (Merged (drop i a) (drop (j + 1) b)) k y kl
+        pr.4 (merged-drop-b a b i j jl h),
+      sorted-set out k y kl pr.5 (λ pos. (pr.6 pos).1 jl),
+      (λ _. rw (back, new) (λ il. omega (h il), λ next. sb j (j + 1) omega next)),
+      from-set out a b k y kl pr.7 (inr (j, jl, refl)) )

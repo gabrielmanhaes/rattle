@@ -1,0 +1,34 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.freemap.crate.given use fill-given, find-given
+from Rattle.freemap.specs use NoFitBetween
+from native.List use get_or, length
+from std.Bool use false, true
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- The cells from `start` up to `index` are free, and no block starts from `from` up to `start`.
+abbrev pub find {𝓁} : find-given {𝓁, _}
+find = record {
+  loop-index = λ now.
+      (now.from ≤ now.start)
+      × (now.start ≤ now.index)
+      × (now.index < now.start + now.size)
+      × ((k : ℕ) → now.start ≤ k → k < now.index → get_or now.free.now k false ≡ true)
+      × NoFitBetween now.free.now now.from now.start now.size;
+  loop-index-measure = λ now. now.len - now.index;
+}
+
+-- The cells from `at` up to `index` are set, and every other cell is as it was.
+abbrev pub fill {𝓁} : fill-given {𝓁, _}
+fill = record {
+  loop-index = λ now.
+      (now.at ≤ now.index)
+      × (now.index ≤ now.end)
+      × (length now.free.old ≡ length now.args.free.old)
+      × ((k : ℕ) → now.at ≤ k → k < now.index → get_or now.free.old k false ≡ now.value)
+      × ((k : ℕ) → (k < now.at) ⊎ (now.index ≤ k) → get_or now.free.old k false ≡ get_or now.args.free.old k false);
+  loop-index-measure = λ now. now.end - now.index;
+}

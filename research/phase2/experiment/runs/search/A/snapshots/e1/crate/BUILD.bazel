@@ -1,0 +1,10 @@
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "search",
+)
+
+rattle_test(
+    name = "search_test",
+    crate = ":search",
+)

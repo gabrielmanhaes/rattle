@@ -1,0 +1,11 @@
+pub mod Grows
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Numbers.Decimal use value_grows
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, drop_at
+from Rattle.parse.crate.proofs.Grows use lead_grows
+
+pub ruleset default_tactic = (auto, at_bound, drop_at, value_grows, lead_grows)

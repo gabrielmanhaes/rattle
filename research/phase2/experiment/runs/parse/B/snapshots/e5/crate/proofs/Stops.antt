@@ -1,0 +1,13 @@
+-- A byte below '0' or above '9' is not a digit, so the digits at the start of a text end before it.
+mod Stops where
+
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.core.specs.Text.Char use is_ascii_digit
+from std.Bool use false
+from std.Path use ◌≡◌
+
+pub below_digits : (byte : ℕ) → byte < 48 → is_ascii_digit byte ≡ false
+below_digits _ below = grind
+
+pub above_digits : (byte : ℕ) → 57 < byte → is_ascii_digit byte ≡ false
+above_digits _ above = grind

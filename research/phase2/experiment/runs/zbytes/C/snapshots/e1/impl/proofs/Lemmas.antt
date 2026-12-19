@@ -1,0 +1,194 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- What the loads give, which bytes of two words agree, and the lanes of a comparison.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.bytes.specs use Loaded
+from Rattle.core.specs.Numbers.Bits use TrailingZeros
+from Rattle.core.specs.Numbers.Simd use any, leading_unset
+from Rattle.format.specs.Bits use bits, from_lsb
+from Rattle.format.specs.Bytes use little_endian
+from Rattle.lemmas.specs.Base use mod-div, mod-mod-pow, split
+from Rattle.lemmas.specs.BitLaws use Bytes, from_lsb-lsb
+from Rattle.lemmas.specs.LittleEndian use bits-little_endian, little_endian-Bytes, take-little_endian
+from native.Bits use bit_xor-eq-zero_iff, bit_xor-mod-two-pow
+from native.Bool use eqb, eqb-eq-true_iff
+from native.List use drop, drop-drop, get_elem?, length, length-take_of_le, take, take-add, take-take
+from native.Nat use min-eq_left, mod-eq_of_lt
+from std.Bool use Bool, cond, false, not, true, ◌||◌
+from std.List use List, [], map, zip_with, ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use Option, none, none-ne-some, some, some-injective, some-ne-none
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- loads
+
+pub loaded : (n v : ℕ) (xs : List ℕ) → little_endian n v ≡ take n xs → v < 2 ^ (n * 8) → Loaded n v xs
+loaded n v xs e small = record {
+  value = e;
+  number =
+    sym (mod-eq_of_lt small)
+    ∙ sym (from_lsb-lsb (n * 8) v)
+    ∙ ap from_lsb (sym (bits-little_endian n v) ∙ ap bits e);
+  bytes = subst Bytes e (little_endian-Bytes n v);
+}
+
+-- ---- the low bytes of two words
+
+-- The low r bytes depend only on the low r * 8 bits.
+little_endian-same : (r a b : ℕ) → a % 2 ^ (r * 8) ≡ b % 2 ^ (r * 8) → little_endian r a ≡ little_endian r b
+little_endian-same zero a b h = refl
+little_endian-same (suc r) a b h =
+    let w : ℕ = suc r * 8 in
+    let low : a % 256 ≡ b % 256 =
+      sym (mod-mod-pow a 8 w omega) ∙ ap (λ (x : ℕ). x % 2 ^ 8) h ∙ mod-mod-pow b 8 w omega in
+    let width : w - 8 ≡ r * 8 = omega in
+    let high : a / 256 % 2 ^ (r * 8) ≡ b / 256 % 2 ^ (r * 8) =
+      ap (λ (k : ℕ). a / 256 % 2 ^ k) (sym width)
+      ∙ sym (mod-div a 8 w omega)
+      ∙ ap (λ (x : ℕ). x / 2 ^ 8) h
+      ∙ mod-div b 8 w omega
+      ∙ ap (λ (k : ℕ). b / 256 % 2 ^ k) width in
+    ap₂ (λ (x : ℕ) (l : List ℕ). x ∷ l) low (little_endian-same r (a / 256) (b / 256) high)
+
+pub nonzero_xor : (a b : ℕ) → a ≢ b → 0 < bit_xor a b
+nonzero_xor a b differ =
+    split (bit_xor a b) 0 (λ zero_xor. absurd (differ ((bit_xor-eq-zero_iff a b).0 omega))) (λ pos. pos)
+
+pub zeros-le : {width n count : ℕ} → TrailingZeros width n count → count ≤ width
+zeros-le {width} {n} {count} t =
+    split n 0 (λ zero_n. omega (t.of_zero omega)) (λ pos. omega (t.below_one pos).0)
+
+-- The words agree in their low `count / 8` bytes, where their `^` has `count` trailing zeros.
+pub same_low_bytes : (a b count : ℕ)
+    → bit_xor a b % 2 ^ count ≡ 0
+    → count ≤ 64
+    → take (count / 8) (little_endian 8 a) ≡ take (count / 8) (little_endian 8 b)
+same_low_bytes a b count zeros most =
+    let r : ℕ = count / 8 in
+    let whole : a % 2 ^ count ≡ b % 2 ^ count =
+      (bit_xor-eq-zero_iff (a % 2 ^ count) (b % 2 ^ count)).0 (sym (bit_xor-mod-two-pow count a b) ∙ zeros) in
+    let part : a % 2 ^ (r * 8) ≡ b % 2 ^ (r * 8) =
+      sym (mod-mod-pow a (r * 8) count omega)
+      ∙ ap (λ (x : ℕ). x % 2 ^ (r * 8)) whole
+      ∙ mod-mod-pow b (r * 8) count omega in
+    take-little_endian r 8 a omega
+    ∙ little_endian-same r a b part
+    ∙ sym (take-little_endian r 8 b omega)
+
+-- ---- runs of equal bytes
+
+-- Two runs that agree, one after the other
+pub agree-add : (s : List ℕ) (a b len more : ℕ)
+    → take len (drop a s) ≡ take len (drop b s)
+    → take more (drop (a + len) s) ≡ take more (drop (b + len) s)
+    → take (len + more) (drop a s) ≡ take (len + more) (drop b s)
+agree-add s a b len more front back =
+    take-add len more (drop a s)
+    ∙ ap₂ (λ (p q : List ℕ). p ++ q) front
+        (ap (take more) (drop-drop len a s) ∙ back ∙ sym (ap (take more) (drop-drop len b s)))
+    ∙ sym (take-add len more (drop b s))
+
+take-one : (s : List ℕ) (i x : ℕ) → get_elem? s i ≡ some x → take 1 (drop i s) ≡ x ∷ []
+take-one [] i x h = absurd (none-ne-some x h)
+take-one (y ∷ s) zero x h = ap (λ (z : ℕ). z ∷ []) (some-injective y x h)
+take-one (y ∷ s) (suc i) x h = take-one s i x h
+
+-- One more byte that agrees
+pub agree-one : (s : List ℕ) (a b len x y : ℕ)
+    → take len (drop a s) ≡ take len (drop b s)
+    → get_elem? s (a + len) ≡ some x
+    → get_elem? s (b + len) ≡ some y
+    → x ≡ y
+    → take (len + 1) (drop a s) ≡ take (len + 1) (drop b s)
+agree-one s a b len x y front at_a at_b same =
+    agree-add s a b len 1 front
+      (take-one s (a + len) x at_a ∙ ap (λ (z : ℕ). z ∷ []) same ∙ sym (take-one s (b + len) y at_b))
+
+-- ---- the lanes of a comparison
+
+-- The lanes before the first that differs are equal.
+prefix : (x y : List ℕ)
+    → take (leading_unset (map not (zip_with eqb x y))) x ≡ take (leading_unset (map not (zip_with eqb x y))) y
+unfolding zip_with
+prefix [] y = refl
+prefix (u ∷ x) [] = refl
+prefix (u ∷ x) (v ∷ y) = by_lane (eqb u v) refl (prefix x y)
+  where
+    by_lane : (c : Bool) → eqb u v ≡ c
+        → take (leading_unset (map not (zip_with eqb x y))) x ≡ take (leading_unset (map not (zip_with eqb x y))) y
+        → take (leading_unset (not c ∷ map not (zip_with eqb x y))) (u ∷ x)
+          ≡ take (leading_unset (not c ∷ map not (zip_with eqb x y))) (v ∷ y)
+    by_lane true same rest = ap₂ (λ (z : ℕ) (l : List ℕ). z ∷ l) ((eqb-eq-true_iff u v).0 same) rest
+    by_lane false _ _ = refl
+
+-- No lane differs.
+all_same : (x y : List ℕ) → any (map not (zip_with eqb x y)) ≡ false → length x ≡ length y → x ≡ y
+unfolding zip_with
+all_same [] [] _ _ = refl
+all_same [] (v ∷ y) _ l = absurd (omega l)
+all_same (u ∷ x) [] _ l = absurd (omega l)
+all_same (u ∷ x) (v ∷ y) differ l = by_lane (eqb u v) refl differ (λ rest. all_same x y rest (omega l))
+  where
+    by_lane : (c : Bool) → eqb u v ≡ c → (not c || any (map not (zip_with eqb x y))) ≡ false
+        → (any (map not (zip_with eqb x y)) ≡ false → x ≡ y)
+        → u ∷ x ≡ v ∷ y
+    by_lane true same rest tail =
+        ap₂ (λ (z : ℕ) (r : List ℕ). z ∷ r) ((eqb-eq-true_iff u v).0 same) (tail rest)
+    by_lane false _ clash _ = absurd (cc only clash)
+
+take-within : (i n : ℕ) (l : List ℕ) → i ≤ n → take i (take n l) ≡ take i l
+take-within i n l h = take-take i n l ∙ ap (λ (m : ℕ). take m l) (min-eq_left h)
+
+-- A comparison of the n bytes at two places found a lane that differs, at `i`.
+pub some_lane : (n : ℕ) (l k x y : List ℕ) (lanes : List Bool) (o : Option ℕ) (i : ℕ)
+    → x ≡ take n l
+    → y ≡ take n k
+    → lanes ≡ map not (zip_with eqb x y)
+    → o ≡ cond (any lanes) (some (leading_unset lanes)) none
+    → o ≡ some i
+    → i < n
+    → take i l ≡ take i k
+some_lane n l k x y lanes o i at_l at_k compared first found below = by_any (any lanes) refl
+  where
+    by_any : (c : Bool) → any lanes ≡ c → take i l ≡ take i k
+    by_any true any_set =
+        let lead : ℕ = leading_unset lanes in
+        let same : i ≡ lead =
+          some-injective i lead (sym found ∙ first ∙ ap (λ (c : Bool). cond c (some lead) none) any_set) in
+        let agree : take lead x ≡ take lead y =
+          subst (λ (L : List Bool). take (leading_unset L) x ≡ take (leading_unset L) y) (sym compared)
+            (prefix x y) in
+        sym (take-within i n l (omega below))
+        ∙ ap (take i) (sym at_l)
+        ∙ ap (λ (m : ℕ). take m x) same
+        ∙ agree
+        ∙ ap (λ (m : ℕ). take m y) (sym same)
+        ∙ ap (take i) at_k
+        ∙ take-within i n k (omega below)
+    by_any false unset =
+        absurd (some-ne-none i (sym found ∙ first ∙ ap (λ (c : Bool). cond c (some (leading_unset lanes)) none) unset))
+
+-- It found none.
+pub no_lane : (n : ℕ) (l k x y : List ℕ) (lanes : List Bool) (o : Option ℕ)
+    → x ≡ take n l
+    → y ≡ take n k
+    → lanes ≡ map not (zip_with eqb x y)
+    → o ≡ cond (any lanes) (some (leading_unset lanes)) none
+    → o ≡ none
+    → n ≤ length l
+    → n ≤ length k
+    → take n l ≡ take n k
+no_lane n l k x y lanes o at_l at_k compared first found long_l long_k = by_any (any lanes) refl
+  where
+    by_any : (c : Bool) → any lanes ≡ c → take n l ≡ take n k
+    by_any true any_set =
+        absurd (none-ne-some (leading_unset lanes)
+          (sym found ∙ first ∙ ap (λ (c : Bool). cond c (some (leading_unset lanes)) none) any_set))
+    by_any false unset =
+        let differ : any (map not (zip_with eqb x y)) ≡ false =
+          subst (λ (L : List Bool). any L ≡ false) compared unset in
+        let lengths : length x ≡ length y =
+          ap length at_l ∙ length-take_of_le n l long_l ∙ sym (ap length at_k ∙ length-take_of_le n k long_k) in
+        sym at_l ∙ all_same x y differ lengths ∙ at_k

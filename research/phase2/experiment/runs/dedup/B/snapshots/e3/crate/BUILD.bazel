@@ -1,0 +1,11 @@
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "dedup",
+)
+
+rattle_test(
+    name = "dedup_test",
+    size = "small",
+    crate = ":dedup",
+)

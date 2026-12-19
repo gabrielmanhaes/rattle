@@ -1,0 +1,60 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from RattleGenerated.Prelude use Some, length
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.parse.crate.needs as needs
+from Rattle.parse.specs use lead_value_after
+from native.List use drop, drop_of_length-le, get_elem?, set
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- The byte at `index` is the first of what is left after the bytes before it.
+drop_at : (bytes : List ℕ) (index byte : ℕ)
+    → get_elem? bytes index ≡ Some byte
+    → drop index bytes ≡ byte ∷ drop (index + 1) bytes
+drop_at [] _ _ e = absurd (grind only e)
+drop_at (_ ∷ _) zero _ e = grind only e
+drop_at (_ ∷ rest) (suc index) byte e = grind only (drop_at rest index byte e)
+
+-- Reading more digits never makes the number smaller.
+lead_grows : (earlier : ℕ) (text : List ℕ) → earlier ≤ lead_value_after earlier text
+lead_grows _ [] = omega
+lead_grows earlier (byte ∷ rest) = grind only (lead_grows (earlier * 10 + (byte - 48)) rest)
+
+-- Writing the only item of a list of one.
+one_item : (items : List ℕ) (item : ℕ) → length items ≡ 1 → set items 0 item ≡ [ item ]
+one_item [] _ e = absurd (grind only e)
+one_item (_ ∷ []) _ _ = refl
+one_item (_ ∷ _ ∷ _) _ e = absurd (grind only e)
+
+pub parse_prefix-loop-i-preserved {𝓁} : needs.parse_prefix-loop-i-preserved-goal {𝓁}
+parse_prefix-loop-i-preserved known = grind (drop_at known.args.text.now _ _ known.element-text-2.is)
+
+pub parse_prefix-returns-then-value-gt4294967295-clause-reads {𝓁} :
+    needs.parse_prefix-returns-then-value-gt4294967295-clause-reads-goal {𝓁}
+parse_prefix-returns-then-value-gt4294967295-clause-reads known =
+    grind (drop_at known.args.text.now _ _ known.element-text-2.is,
+      lead_grows known.value.result (drop (known.loop-i.i + 1) known.args.text.now))
+
+pub parse_prefix-returns-clause-reads {𝓁} : needs.parse_prefix-returns-clause-reads-goal {𝓁}
+parse_prefix-returns-clause-reads known =
+    elim known.after-loop-i.branch [
+      inl way ↦
+        grind (drop_at known.args.text.now _ _ way.element-text-2.is,
+          one_item known.args.used.old known.loop-i.i)
+    | inr way ↦
+        grind (drop_of_length-le known.args.text.now {i = known.loop-i.i},
+          one_item known.args.used.old known.loop-i.i)
+    ]
+
+pub parse_prefix-returns-clause-too_large {𝓁} : needs.parse_prefix-returns-clause-too_large-goal {𝓁}
+parse_prefix-returns-clause-too_large known =
+    elim known.after-loop-i.branch [
+      inl way ↦ grind (drop_at known.args.text.now _ _ way.element-text-2.is)
+    | inr way ↦ grind (drop_of_length-le known.args.text.now {i = known.loop-i.i})
+    ]

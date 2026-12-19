@@ -1,0 +1,111 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+use Rattle.freemap.crate.needs as needs
+from RattleGenerated.Prelude use Some
+from Rattle.freemap.specs use AllAre, Fits, NoFitBetween
+from native.List use get_elem?, get_elem?-eq-get_or, get_or, get_or-set-ne, get_or-set_same, length, length-set, set
+from std.List use List
+from std.Bool use Bool, false, false≢true, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto, at_bound)
+
+-- A cell that the code read has the value that it saw.
+cell_is : (l : List Bool) (n : ℕ) (v : Bool) → n < length l → get_elem? l n ≡ Some v → get_or l n false ≡ v
+cell_is l n v below is = grind (get_elem?-eq-get_or l false below, is)
+
+pub fill-loop-i-preserved {𝓁} : needs.fill-loop-i-preserved-goal {𝓁}
+fill-loop-i-preserved known =
+    let (same_new, is_end, from, to, long, done, others) = known.loop-i.invariant in
+    let l = known.loop-i.free in
+    let i = known.loop-i.i in
+    let v = known.args.value in
+    let inside : i < length l = omega only (known.loop-i-test.is, is_end, known.requires, long) in
+    (same_new, is_end, omega only (from, known.i.is), omega only (known.i.is, known.loop-i-test.is),
+      length-set l i v ∙ long,
+      λ j low high.
+        let side : (j < i) ⊎ (j ≡ i) = omega only (high, known.i.is, from) in
+        elim side [
+          | inl before ↦ get_or-set-ne l i j v false (λ e. absurd (omega only (e, before))) ∙ done j low (omega only (before, from))
+          | inr here ↦ subst (λ k. get_or (set l i v) k false ≡ v) (sym here) (get_or-set_same l i v false inside)
+        ],
+      λ j side.
+        elim side [
+          | inl before ↦
+              get_or-set-ne l i j v false (λ e. absurd (omega only (e, before, from))) ∙ others j (inl before)
+          | inr after ↦
+              get_or-set-ne l i j v false (λ e. absurd (omega only (e, after, known.i.is)))
+                ∙ others j (inr (omega only (after, known.i.is)))
+        ])
+
+-- The invariant of `first_fit`'s loop.
+abbrev Run : List Bool → ℕ → ℕ → ℕ → ℕ → Type 0
+Run l size from start run = (from ≤ start) × (run < size) × AllAre l start run true × NoFitBetween l size from start
+
+-- Adding a free cell to the end of a run of free cells.
+run_grows : (l : List Bool) (start run : ℕ) → AllAre l start run true → get_or l (start + run) false ≡ true
+    → AllAre l start (run + 1) true
+run_grows l start run all next i low high =
+    let side : (i < start + run) ⊎ (i ≡ start + run) = omega only high in
+    elim side [
+      | inl before ↦ all i low before
+      | inr here ↦ subst (λ k. get_or l k false ≡ true) (sym here) next
+    ]
+
+pub first_fit-returns-then-run-size-clause-found {𝓁} : needs.first_fit-returns-then-run-size-clause-found-goal {𝓁}
+first_fit-returns-then-run-size-clause-found known at some =
+    let (low, short, all, none) = known.loop-start.invariant in
+    let (positive, inside) = known.requires in
+    let l = known.args.free.now in
+    let size = known.args.size in
+    let start = known.loop-start.start in
+    let run = known.loop-start.run in
+    let seen = cell_is l (start + run) known.element-free.value
+        (omega only (known.loop-start-test.is, short, inside)) known.element-free.is in
+    let full : AllAre l start size true =
+        subst (λ n. AllAre l start n true) (sym known.run.is ∙ known.if-run-size.is)
+          (run_grows l start run all (seen ∙ known.if-free.is)) in
+    let same : start ≡ at = grind only some in
+    subst (λ a. (known.args.from ≤ a) × (a < known.args.stop) × Fits l a size × NoFitBetween l size known.args.from a)
+      same (low, known.loop-start-test.is, (omega only (known.loop-start-test.is, inside), full), none)
+
+pub first_fit-loop-start-preserved {𝓁} : needs.first_fit-loop-start-preserved-goal {𝓁}
+first_fit-loop-start-preserved known =
+    let (low, short, all, none) = known.loop-start.invariant in
+    let (positive, inside) = known.requires in
+    let l = known.args.free.now in
+    let size = known.args.size in
+    let from = known.args.from in
+    let start = known.loop-start.start in
+    let run = known.loop-start.run in
+    let seen = cell_is l (start + run) known.element-free.value
+        (omega only (known.loop-start-test.is, short, inside)) known.element-free.is in
+    elim known.if-free.branch [
+      | inl way ↦
+          let next : Run l size from start way.run.result =
+            (low, omega only (short, way.run.is, way.if-run-size.is),
+              subst (λ n. AllAre l start n true) (sym way.run.is) (run_grows l start run all (seen ∙ way.if-free.is)),
+              none) in
+          subst (λ s. Run l size from s known.if-free.run) (sym way.start-is)
+            (subst (λ r. Run l size from start r) (sym way.run-is) next)
+      | inr way ↦
+          let used : get_or l (start + run) false ≡ false = seen ∙ way.if-free.is in
+          let next : Run l size from way.start.result 0 =
+            (omega only (low, way.start.is), positive, λ i lo hi. absurd (omega only (lo, hi)),
+              λ a lo hi fits.
+                let side : (a < start) ⊎ (start ≤ a) = omega in
+                elim side [
+                  | inl before ↦ none a lo before fits
+                  | inr after ↦
+                      let (_, cells) = fits in
+                      false≢true (sym used ∙ cells (start + run)
+                        (omega only (hi, way.start.is)) (omega only (after, short)))
+                ]) in
+          subst (λ s. Run l size from s known.if-free.run) (sym way.start-is)
+            (subst (λ r. Run l size from way.start.result r) (sym way.run-is) next)
+    ]

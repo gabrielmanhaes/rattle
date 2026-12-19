@@ -1,0 +1,29 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
+from Rattle.dedup.crate.given use contains-given, dedup-given, dedup_sorted-given
+from Rattle.dedup.specs use firsts, firsts_after, has, runs, runs_after
+from native.List use drop, length, take
+from std.Bool use false
+from std.Path use ◌≡◌
+
+abbrev pub contains {𝓁} : contains-given {𝓁, _}
+contains = record {
+  loop-at = λ now. (now.at ≤ now.end) × (has now.item (take now.at now.items.now) ≡ false);
+  loop-at-measure = λ now. now.end - now.at;
+}
+
+abbrev pub dedup {𝓁} : dedup-given {𝓁, _}
+dedup = record {
+  loop-index = λ now. (now.kept ≤ now.index) × (now.index ≤ now.len) × (now.len ≡ length now.items.old)
+      × (firsts now.args.items.old ≡ firsts_after (take now.kept now.items.old) (drop now.index now.items.old));
+  loop-index-measure = λ now. now.len - now.index;
+}
+
+abbrev pub dedup_sorted {𝓁} : dedup_sorted-given {𝓁, _}
+dedup_sorted = record {
+  loop-index = λ now. (1 ≤ now.kept) × (now.kept ≤ now.index) × (now.index ≤ now.len) × (now.len ≡ length now.items.old)
+      × (runs now.args.items.old ≡ runs_after (take now.kept now.items.old) (drop now.index now.items.old));
+  loop-index-measure = λ now. now.len - now.index;
+}

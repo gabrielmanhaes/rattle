@@ -1,0 +1,14 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.search.crate.needs use find-returns-clause-miss-goal
+
+pub ruleset default_tactic = (auto)
+
+-- An occurrence anywhere in the log is one in the window `0..length`, which `find_in` searched.
+pub find-returns-clause-miss {𝓁} : find-returns-clause-miss-goal {𝓁}
+find-returns-clause-miss known missed (i, found) =
+    let inside = at_bound known.args.items.now i found in
+    known.find_in.ensures.miss missed (i, omega, omega only (inside, known.len.ensures.value), found)

@@ -1,0 +1,51 @@
+-- The cells of a map: the one that indexing read, and how a scan's run of free cells grows or breaks.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.freemap.specs use AllAre, NoFitBefore
+from native.List use get_elem?, get_or
+from std.Bool use Bool, false, false≢true, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some, some-injective
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
+
+pub below_or_not : (a b : ℕ) → (a < b) ⊎ (b ≤ a)
+below_or_not a zero = inr (omega)
+below_or_not zero (suc b) = inl (omega)
+below_or_not (suc a) (suc b) =
+    elim (below_or_not a b) [ inl h ↦ inl (omega only h) | inr h ↦ inr (omega only h) ]
+
+-- What indexing read is the cell.
+pub cell_is : (cells : List Bool) (n : ℕ) {b : Bool} → get_elem? cells n ≡ some b → get_or cells n false ≡ b
+cell_is [] n found = absurd (grind only found)
+cell_is (x ∷ xs) zero found = some-injective _ _ found
+cell_is (x ∷ xs) (suc n) found = cell_is xs n found
+
+-- A run of `run` free cells from `start` grows by the free cell `at` just after it.
+pub grows : (cells : List Bool) (start run at : ℕ)
+    → start + run ≡ at
+    → AllAre cells start run true
+    → get_or cells at false ≡ true
+    → AllAre cells start (run + 1) true
+grows cells start run at sum so_far next = λ i low high.
+    elim (below_or_not i at) [
+      | inl inside ↦ so_far i low (omega only (inside, sum))
+      | inr after ↦
+          let same : at ≡ i = omega only (after, high, sum) in
+          subst (λ k. get_or cells k false ≡ true) same next
+    ]
+
+-- A used cell `at` just after a run from `start` that is shorter than `size` is inside every block of `size`
+-- cells that starts from `start` to `at`, so none of those fits either.
+pub breaks : (cells : List Bool) (start run size at : ℕ)
+    → start + run ≡ at
+    → run < size
+    → NoFitBefore cells start size
+    → get_or cells at false ≡ false
+    → NoFitBefore cells (at + 1) size
+breaks cells start run size at sum short before used = λ s early fits.
+    elim (below_or_not s start) [
+      | inl earlier ↦ before s earlier fits
+      | inr later ↦
+          let (_, all_free) = fits in
+          false≢true (sym used ∙ all_free at (omega only early) (omega only (sum, short, later)))
+    ]

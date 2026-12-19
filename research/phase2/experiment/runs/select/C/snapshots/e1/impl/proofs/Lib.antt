@@ -1,0 +1,82 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Lists
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.select.crate.needs use
+    best_fit-returns-clause-best-goal, best_fit-returns-clause-none_fit-goal,
+    kth_smallest-loop-lo-init-goal, kth_smallest-loop-lo-preserved-goal, max_index-returns-clause-largest-goal
+from Rattle.select.crate.proofs.Lists use
+    at_most_all, below_next, below_zero, best_found, max_found, none_found
+from Rattle.select.specs use IsBestFitAt, IsMaxAt, at_most, below
+from std.List use List
+from std.Logic use inl, inr
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+pub max_index-returns-clause-largest {𝓁} : max_index-returns-clause-largest-goal {𝓁}
+max_index-returns-clause-largest known at is =
+    let inv = known.loop-index.invariant in
+    let same : known.loop-index.at ≡ at = grind_qf in
+    subst (IsMaxAt known.args.items.now) same
+      (max_found known.args.items.now known.len-len.result known.loop-index.index known.loop-index.at
+        inv.0 inv.1 known.loop-index-test.is inv.2 inv.3)
+
+pub best_fit-returns-clause-none_fit {𝓁} : best_fit-returns-clause-none_fit-goal {𝓁}
+best_fit-returns-clause-none_fit known is_none = elim known.if-found.branch [
+    inl way ↦ absurd (grind_qf)
+  | inr way ↦
+      let inv = known.loop-index.invariant in
+      none_found known.args.items.now known.args.limit known.len-len.result known.loop-index.index
+        inv.0 known.loop-index-test.is (inv.2 way.if-found.is)
+]
+
+pub best_fit-returns-clause-best {𝓁} : best_fit-returns-clause-best-goal {𝓁}
+best_fit-returns-clause-best known at is_some = elim known.if-found.branch [
+    inl way ↦
+      let inv = known.loop-index.invariant in
+      let best = inv.3 way.if-found.is in
+      let same : known.loop-index.at ≡ at = grind_qf in
+      subst (IsBestFitAt known.args.items.now known.args.limit) same
+        (best_found known.args.items.now known.args.limit known.len-len.result known.loop-index.index
+          known.loop-index.at inv.0 inv.1 known.loop-index-test.is best.0 best.1)
+  | inr way ↦ absurd (grind_qf)
+]
+
+pub kth_smallest-loop-lo-init {𝓁} : kth_smallest-loop-lo-init-goal {𝓁}
+kth_smallest-loop-lo-init known =
+    let items = known.args.items.now in
+    let top = known.element-items.value in
+    let largest = known.max_index.ensures.largest known.in-Some.field-0 known.in-Some.is in
+    let all = at_most_all items top (largest.1 top known.element-items.is) in
+    (omega, omega only (below_zero items), omega only (all, known.len.ensures.value, known.if-k-len.is))
+
+-- `kth_smallest`'s loop invariant: the k-th smallest item is within `lo ..= hi`.
+abbrev Window : List ℕ → ℕ → ℕ → ℕ → Type 0
+Window items k lo hi = (lo ≤ hi) × (below lo items ≤ k) × (k < at_most hi items)
+
+pub kth_smallest-loop-lo-preserved {𝓁} : kth_smallest-loop-lo-preserved-goal {𝓁}
+kth_smallest-loop-lo-preserved known =
+    let items = known.args.items.now in
+    let k = known.args.k in
+    let inv = known.loop-lo.invariant in
+    let count = known.count_at_most.ensures.value in
+    let mid = known.mid.is in
+    let test = known.loop-lo-test.is in
+    elim known.if-count_at_most-k.branch [
+      inl way ↦
+        let w : Window items k known.loop-lo.lo known.mid.result =
+            (omega only (mid, test), inv.1, omega only (way.if-count_at_most-k.is, count)) in
+        subst (λ lo. Window items k lo known.if-count_at_most-k.hi) (sym way.lo-is)
+          (subst (λ hi. Window items k known.loop-lo.lo hi) (sym way.hi-is) w)
+    | inr way ↦
+        let next : below way.lo.result items ≡ at_most known.mid.result items =
+            ap (λ v. below v items) way.lo.is ∙ below_next known.mid.result items in
+        let w : Window items k way.lo.result known.loop-lo.hi =
+            (omega only (way.lo.is, mid, test), omega only (next, count, way.if-count_at_most-k.is), inv.2) in
+        subst (λ lo. Window items k lo known.if-count_at_most-k.hi) (sym way.lo-is)
+          (subst (λ hi. Window items k way.lo.result hi) (sym way.hi-is) w)
+    ]

@@ -1,0 +1,315 @@
+-- Facts about lists of numbers: what `gather` keeps, and why that is what the contracts say.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_drop, drop_next, swap_permutes
+from Rattle.core.specs.Sequences.Slice use HasAt
+from Rattle.core.specs.Traits.Cmp use Greater, IsSorted, nat_cmp
+from Rattle.dedup.crate.invariants.Runs use Gathering, uniq_from
+from Rattle.dedup.specs use drop_zeros, ends_with, firsts, firsts_after, has, runs, runs_after
+from native.Bool use eqb, leb, ltb
+from native.List use drop, drop-set_of_lt, drop_of_length-le, get_elem?, length, set, take
+from std.Bool use Bool, Bool-set, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, Perm, Permᴰ, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+use std.List.Perm
+use std.List.Permᴰ
+from std.Logic use ∥∥₁_elim, ◌≢◌
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+by_bool : {C : Type 0} (b : Bool) → (b ≡ true → C) → (b ≡ false → C) → C
+by_bool true when_true _ = when_true refl
+by_bool false _ when_false = when_false refl
+
+-- ---- Membership, and lists that hold each value once
+
+abbrev pub nodup : List ℕ → Bool
+nodup [] = true
+nodup (x ∷ rest) = not (has x rest) && nodup rest
+
+pub has_append : (y : ℕ) (a b : List ℕ) → has y (a ++ b) ≡ (has y a || has y b)
+has_append _ [] _ = refl
+has_append y (_ ∷ a) b = grind_qf (has_append y a b)
+
+pub nodup_snoc : (a : List ℕ) (x : ℕ) → nodup (a ++ [ x ]) ≡ (nodup a && not (has x a))
+nodup_snoc [] _ = refl
+nodup_snoc (y ∷ a) x = grind_qf (nodup_snoc a x, has_append y a [ x ])
+
+pub permd_has : {a b : List ℕ} → Permᴰ a b → (y : ℕ) → has y a ≡ has y b
+permd_has Permᴰ.nil _ = refl
+permd_has (Permᴰ.cons heads tails) y = grind_qf (permd_has tails y)
+permd_has (Permᴰ.swap down up) _ = grind_qf
+permd_has (Permᴰ.trans first second) y = permd_has first y ∙ permd_has second y
+
+pub perm_has : {a b : List ℕ} → Perm a b → (y : ℕ) → has y a ≡ has y b
+perm_has {a} {b} moved y = ∥∥₁_elim moved (Bool-set (has y a) (has y b)) λ d. permd_has d y
+
+-- ---- Two lists that hold each value once, and hold the same values, are permutations
+
+abbrev pub remove : ℕ → List ℕ → List ℕ
+remove _ [] = []
+remove x (y ∷ rest) = cond (eqb x y) rest (y ∷ remove x rest)
+
+remove_perm : (x : ℕ) (l : List ℕ) → has x l ≡ true → Perm l (x ∷ remove x l)
+remove_perm _ [] found = absurd (grind_qf found)
+remove_perm x (y ∷ rest) found =
+    by_bool (eqb x y)
+      (λ same.
+        let e : y ≡ x = grind_qf in
+        rw same (subst (λ z. Perm (y ∷ rest) (z ∷ rest)) e (Perm.refl (y ∷ rest))))
+      (λ other.
+        let later : has x rest ≡ true = grind_qf in
+        rw other (Perm.trans (Perm.cons y (remove_perm x rest later)) (Perm.swap x y (remove x rest))))
+
+remove_has : (x y : ℕ) (l : List ℕ) → nodup l ≡ true → has y (remove x l) ≡ (has y l && not (eqb y x))
+remove_has _ _ [] _ = refl
+remove_has x y (z ∷ rest) distinct =
+    let later : nodup rest ≡ true = grind_qf in
+    grind_qf (remove_has x y rest later)
+
+remove_nodup : (x : ℕ) (l : List ℕ) → nodup l ≡ true → nodup (remove x l) ≡ true
+remove_nodup _ [] _ = refl
+remove_nodup x (z ∷ rest) distinct =
+    let later : nodup rest ≡ true = grind_qf in
+    grind_qf (remove_nodup x rest later, remove_has x z rest later)
+
+pub same_members : (a b : List ℕ)
+    → nodup a ≡ true
+    → nodup b ≡ true
+    → ((y : ℕ) → has y a ≡ has y b)
+    → Perm a b
+same_members [] [] _ _ _ = Perm.nil
+same_members [] (z ∷ _) _ _ same = absurd (grind_qf (same z))
+same_members (x ∷ a) b one other same =
+    let found : has x b ≡ true = grind_qf (same x) in
+    let later : nodup a ≡ true = grind_qf in
+    let fresh : has x a ≡ false = grind_qf in
+    let still : (y : ℕ) → has y a ≡ has y (remove x b) =
+        λ y. grind_qf (same y, remove_has x y b other) in
+    Perm.trans (Perm.cons x (same_members a (remove x b) later (remove_nodup x b other) still))
+      (Perm.symm (remove_perm x b found))
+
+-- ---- `firsts` and `drop_zeros`
+
+pub firsts_has : (kept rest : List ℕ) (y : ℕ) → has y (firsts_after kept rest) ≡ (has y kept || has y rest)
+firsts_has _ [] _ = grind_qf
+firsts_has kept (x ∷ rest) y =
+    grind_qf (firsts_has (cond (has x kept) kept (kept ++ [ x ])) rest y, has_append y kept [ x ])
+
+pub firsts_nodup : (kept rest : List ℕ) → nodup kept ≡ true → nodup (firsts_after kept rest) ≡ true
+firsts_nodup _ [] distinct = distinct
+firsts_nodup kept (x ∷ rest) distinct =
+    let next : nodup (cond (has x kept) kept (kept ++ [ x ])) ≡ true = grind_qf (nodup_snoc kept x) in
+    firsts_nodup (cond (has x kept) kept (kept ++ [ x ])) rest next
+
+pub zeros_has : (l : List ℕ) (y : ℕ) → has y (drop_zeros l) ≡ (has y l && not (eqb y 0))
+zeros_has [] _ = refl
+zeros_has (_ ∷ l) y = grind_qf (zeros_has l y)
+
+-- ---- `uniq_from`
+
+pub uniq_same : (last v : ℕ) (rest : List ℕ) → v ≡ last → uniq_from last (v ∷ rest) ≡ uniq_from last rest
+uniq_same last v rest same = grind_qf same
+
+pub uniq_differs : (last v : ℕ) (rest : List ℕ) → v ≢ last → uniq_from last (v ∷ rest) ≡ v ∷ uniq_from v rest
+uniq_differs last v rest differs = grind_qf differs
+
+pub uniq_has : (b y : ℕ) (rest : List ℕ) → eqb y b ≡ false → has y (uniq_from b rest) ≡ has y rest
+uniq_has _ _ [] _ = refl
+uniq_has b y (x ∷ rest) differs =
+    by_bool (eqb y x)
+      (λ same. grind_qf (uniq_has b y rest differs))
+      (λ other. grind_qf (uniq_has b y rest differs, uniq_has x y rest other))
+
+-- Each item is at least the one before it, and the first is at least `b`.
+abbrev pub rising_from : ℕ → List ℕ → Bool
+rising_from _ [] = true
+rising_from b (x ∷ rest) = leb b x && rising_from x rest
+
+pub uniq_below : (b : ℕ) (rest : List ℕ) (y : ℕ)
+    → rising_from b rest ≡ true
+    → leb y b ≡ true
+    → has y (uniq_from b rest) ≡ false
+uniq_below _ [] _ _ _ = refl
+uniq_below b (x ∷ rest) y rising low =
+    by_bool (eqb x b)
+      (λ same.
+        let later : rising_from b rest ≡ true = grind_qf in
+        grind_qf (uniq_below b rest y later low))
+      (λ other.
+        let later : rising_from x rest ≡ true = grind_qf in
+        let below : leb y x ≡ true = grind_qf in
+        grind_qf (uniq_below x rest y later below))
+
+pub uniq_nodup : (b : ℕ) (rest : List ℕ) → rising_from b rest ≡ true → nodup (uniq_from b rest) ≡ true
+uniq_nodup _ [] _ = refl
+uniq_nodup b (x ∷ rest) rising =
+    by_bool (eqb x b)
+      (λ same.
+        let later : rising_from b rest ≡ true = grind_qf in
+        grind_qf (uniq_nodup b rest later))
+      (λ other.
+        let later : rising_from x rest ≡ true = grind_qf in
+        let itself : leb x x ≡ true = grind_qf in
+        grind_qf (uniq_nodup x rest later, uniq_below x rest x later itself))
+
+-- ---- `runs`
+
+pub ends_snoc : (x p : ℕ) (k : List ℕ) → ends_with x (k ++ [ p ]) ≡ eqb x p
+ends_snoc _ _ [] = refl
+ends_snoc _ _ (_ ∷ []) = refl
+ends_snoc x p (_ ∷ z ∷ k) = ends_snoc x p (z ∷ k)
+
+pub runs_snoc : (k : List ℕ) (p : ℕ) (rest : List ℕ) → runs_after (k ++ [ p ]) rest ≡ k ++ (p ∷ uniq_from p rest)
+runs_snoc _ _ [] = refl
+runs_snoc k p (x ∷ rest) =
+    by_bool (eqb x p)
+      (λ same. grind_qf (ends_snoc x p k, runs_snoc k p rest))
+      (λ other.
+        grind_qf (ends_snoc x p k, runs_snoc (k ++ [ p ]) x rest, append_assoc k [ p ] (x ∷ uniq_from x rest)))
+
+pub runs_single : (p : ℕ) (rest : List ℕ) → runs_after [ p ] rest ≡ p ∷ uniq_from p rest
+runs_single p rest = runs_snoc [] p rest
+
+pub runs_whole : (old : List ℕ) (v : ℕ)
+    → get_elem? old 0 ≡ some v
+    → take 1 old ++ drop 1 (runs_after [ v ] (drop 1 old)) ≡ runs old
+runs_whole [] _ found = absurd (grind_qf found)
+runs_whole (w ∷ rest) v found =
+    let same : w ≡ v = grind_qf found in
+    subst (λ u. [ w ] ++ drop 1 (runs_after [ u ] rest) ≡ runs_after [ w ] rest) same
+      (ap (λ t. [ w ] ++ drop 1 t) (runs_single w rest) ∙ sym (runs_single w rest))
+
+-- ---- Sorted lists
+
+at_most : (x v : ℕ) → (nat_cmp x v ≡ Greater → ⊥) → x ≤ v
+at_most x v never =
+    by_bool (ltb v x)
+      (λ less. absurd (never (grind_qf less)))
+      (λ not_less. grind_qf not_less)
+
+pub sorted_rising : (b : ℕ) (l : List ℕ)
+    → IsSorted nat_cmp l
+    → ((x : ℕ) → HasAt l 0 x → b ≤ x)
+    → rising_from b l ≡ true
+sorted_rising _ [] _ _ = refl
+sorted_rising b (x ∷ rest) sorted low =
+    let first : b ≤ x = low x refl in
+    let later : IsSorted nat_cmp rest =
+        λ i j u w less at_u at_w. sorted (suc i) (suc j) u w (omega only less) at_u at_w in
+    let next : (w : ℕ) → HasAt rest 0 w → x ≤ w =
+        λ w at_w. at_most x w (sorted 0 1 x w (omega only) refl at_w) in
+    grind_qf (sorted_rising x rest later next)
+
+-- What `dedup` keeps of a sorted list: each value but 0, once.
+pub sorted_kept : (old sorted kept : List ℕ)
+    → Perm old sorted
+    → IsSorted nat_cmp sorted
+    → kept ≡ drop 1 (runs_after [ 0 ] sorted)
+    → Perm kept (firsts (drop_zeros old)) × (has 0 kept ≡ false)
+sorted_kept old sorted kept moved order is =
+    let is_uniq : kept ≡ uniq_from 0 sorted = is ∙ ap (drop 1) (runs_single 0 sorted) in
+    let rising : rising_from 0 sorted ≡ true = sorted_rising 0 sorted order λ x _. omega in
+    let members : (y : ℕ) → has y (uniq_from 0 sorted) ≡ has y (firsts (drop_zeros old)) =
+        λ y. by_bool (eqb y 0)
+          (λ zero.
+            let low : leb y 0 ≡ true = grind_qf zero in
+            grind_qf (uniq_below 0 sorted y rising low, firsts_has [] (drop_zeros old) y, zeros_has old y))
+          (λ other.
+            grind_qf (uniq_has 0 y sorted other, perm_has moved y, firsts_has [] (drop_zeros old) y,
+              zeros_has old y)) in
+    let distinct : Perm (uniq_from 0 sorted) (firsts (drop_zeros old)) =
+        same_members (uniq_from 0 sorted) (firsts (drop_zeros old)) (uniq_nodup 0 sorted rising)
+          (firsts_nodup [] (drop_zeros old) refl) members in
+    ( subst (λ it. Perm it (firsts (drop_zeros old))) (sym is_uniq) distinct
+    , ap (has 0) is_uniq ∙ uniq_below 0 sorted 0 rising refl
+    )
+
+-- ---- One swap
+
+swap_front : (l : List ℕ) (k i x y : ℕ)
+    → k ≤ i
+    → HasAt l k x
+    → HasAt l i y
+    → take (suc k) (set (set l k y) i x) ≡ take k l ++ [ y ]
+swap_front [] _ _ _ _ _ at_k _ = absurd (grind_qf at_k)
+swap_front (_ ∷ _) zero zero _ _ _ at_k at_i = grind_qf (at_k, at_i)
+swap_front (_ ∷ _) zero (suc _) _ _ _ _ _ = refl
+swap_front (_ ∷ _) (suc _) zero _ _ below _ _ = absurd (omega only below)
+swap_front (z ∷ l) (suc k) (suc i) x y below at_k at_i =
+    ap (λ t. z ∷ t) (swap_front l k i x y (omega only below) at_k at_i)
+
+-- ---- The loop of `gather`
+
+pub gathering_init : (old : List ℕ) (start first : ℕ)
+    → start ≤ length old
+    → Gathering old start first old start first start
+gathering_init old _ _ fits = (omega, omega, fits, refl, refl, Perm.refl old)
+
+-- What is left of `old` from `index` on starts with the item at `index`, in `items` and in `old`.
+ahead : (old items : List ℕ) (index v : ℕ)
+    → drop index items ≡ drop index old
+    → get_elem? items index ≡ some v
+    → (drop index old ≡ v ∷ drop (index + 1) old) × (drop (index + 1) items ≡ drop (index + 1) old)
+ahead old items index v rest found =
+    let at_old : get_elem? old index ≡ some v =
+        sym (at_drop old index) ∙ ap (λ l. get_elem? l 0) (sym rest) ∙ at_drop items index ∙ found in
+    let in_old : drop index old ≡ v ∷ drop (index + 1) old = drop_next old index at_old in
+    let in_items : drop index items ≡ v ∷ drop (index + 1) items = drop_next items index found in
+    (in_old, ap (drop 1) (sym in_items ∙ rest ∙ in_old))
+
+pub gathering_skip : (old : List ℕ) (start first : ℕ) (items : List ℕ) (kept last index v : ℕ)
+    → Gathering old start first items kept last index
+    → index < length old
+    → get_elem? items index ≡ some v
+    → v ≡ last
+    → Gathering old start first items kept last (index + 1)
+gathering_skip old start first items kept last index v (low, behind, fits, keeps, rest, moved) below found same =
+    let (in_old, later) = ahead old items index v rest found in
+    let skipped : uniq_from last (drop index old) ≡ uniq_from last (drop (index + 1) old) =
+        ap (uniq_from last) in_old ∙ uniq_same last v (drop (index + 1) old) same in
+    (low, omega only behind, omega only below, ap (λ t. take kept items ++ t) (sym skipped) ∙ keeps, later, moved)
+
+pub gathering_keep : (old : List ℕ) (start first : ℕ) (items next : List ℕ) (kept last index v x y : ℕ)
+    → Gathering old start first items kept last index
+    → index < length old
+    → get_elem? items index ≡ some v
+    → v ≢ last
+    → HasAt items kept x
+    → HasAt items index y
+    → next ≡ set (set items kept y) index x
+    → Gathering old start first next (kept + 1) v (index + 1)
+gathering_keep old start first items next kept last index v x y
+    (low, behind, fits, keeps, rest, moved) below found differs at_x at_y swapped =
+    let (in_old, later) = ahead old items index v rest found in
+    let is_v : y ≡ v = grind_qf (at_y, found) in
+    let one_more : kept + 1 ≡ suc kept = omega in
+    let front : take (kept + 1) next ≡ take kept items ++ [ v ] =
+        ap (λ n. take n next) one_more
+        ∙ ap (take (suc kept)) swapped
+        ∙ swap_front items kept index x y behind at_x at_y
+        ∙ ap (λ u. take kept items ++ [ u ]) is_v in
+    let rest_after : drop (index + 1) next ≡ drop (index + 1) old =
+        ap (drop (index + 1)) swapped
+        ∙ drop-set_of_lt (index + 1) (set items kept y) index x omega
+        ∙ drop-set_of_lt (index + 1) items kept y (omega only behind)
+        ∙ later in
+    let tail = uniq_from v (drop (index + 1) old) in
+    let keeps_after : take (kept + 1) next ++ tail ≡ take start old ++ uniq_from first (drop start old) =
+        ap (λ t. t ++ tail) front
+        ∙ append_assoc (take kept items) [ v ] tail
+        ∙ ap (λ t. take kept items ++ t)
+            (sym (uniq_differs last v (drop (index + 1) old) differs) ∙ ap (uniq_from last) (sym in_old))
+        ∙ keeps in
+    let moved_after : Perm next old =
+        Perm.trans (subst (λ it. Perm it items) (sym swapped) (swap_permutes items kept index at_x at_y)) moved in
+    (omega only low, omega only behind, omega only below, keeps_after, rest_after, moved_after)
+
+pub gathering_done : (old : List ℕ) (start first : ℕ) (items : List ℕ) (kept last index : ℕ)
+    → Gathering old start first items kept last index
+    → length old ≤ index
+    → take kept items ≡ take start old ++ drop 1 (runs_after [ first ] (drop start old))
+gathering_done old start first items kept last index (_, _, _, keeps, _, _) over =
+    let at_end : drop index old ≡ [] = drop_of_length-le old over in
+    sym (append-nil (take kept items))
+    ∙ ap (λ t. take kept items ++ uniq_from last t) (sym at_end)
+    ∙ keeps
+    ∙ ap (λ t. take start old ++ drop 1 t) (sym (runs_single first (drop start old)))

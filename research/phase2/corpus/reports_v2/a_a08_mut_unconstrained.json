@@ -1,0 +1,1 @@
+{"crate": "//build/adequacy_corpus/a/a08_mut_unconstrained/crate:subject", "asked": true, "seconds": 46, "functions": [{"function": "swap_front", "place": "src/lib.rt:9", "mark": "total", "vacuous": "", "result": "unknown", "failure": "", "others": []}], "requirements": {}, "outside": []}

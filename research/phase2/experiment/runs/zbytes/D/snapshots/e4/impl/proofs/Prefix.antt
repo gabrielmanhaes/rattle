@@ -1,0 +1,313 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- How far two places of a list agree, and what a word or a vector of its bytes tells of that.
+
+from Prim.Native.Nat use bit_xor, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.bytes.specs use Loaded
+use Rattle.core.specs.Numbers.Bits as core
+from Rattle.core.specs.Numbers.Simd use any, leading_unset
+from Rattle.core.specs.Sequences.Slice use Gets
+from Rattle.format.specs.Bits use bits, from_lsb
+from Rattle.format.specs.Bytes use little_endian
+from Rattle.lemmas.specs.Base use
+    drop-take, get_elem?, length-chunk, mod-eq_of_lt, mod-mul, none-ne-some, pow-add, pow_pos,
+    some-injective, split, suc-mul, take-take
+from Rattle.lemmas.specs.BitLaws use Bytes, from_lsb-lsb
+from Rattle.lemmas.specs.LittleEndian use bits-little_endian, little_endian-Bytes
+from native.Bits use
+    bit_xor-eq-zero_iff, bit_xor-mod-two-pow, eq_of_test_bit-eq, test_bit, test_bit-mod-two-pow, test_bit_def,
+    zero-test_bit
+from native.Bool use eqb
+from native.List use drop, drop-drop, length, take, take-add
+from std.Bool use Bool, cond, false, not, true
+from std.List use List, [], head-eq_of_cons-eq, map, zip_with, ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use Option, none, some
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- places that agree
+
+-- The first n items from a and from b are the same.
+abbrev pub Agree : List ℕ → ℕ → ℕ → ℕ → Type 0
+Agree s a b n = take n (drop a s) ≡ take n (drop b s)
+
+-- A search of up to w items found that k agree, and no more if k < w: what each match function ensures.
+abbrev pub Found : List ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+Found s a b w k =
+    (k ≤ w) × (take k (drop a s) ≡ take k (drop b s))
+    × (k < w → take (k + 1) (drop a s) ≢ take (k + 1) (drop b s))
+
+-- k items agree, and no more if k < most, which k may pass.
+abbrev pub Upto : List ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+Upto s a b most k =
+    (take k (drop a s) ≡ take k (drop b s))
+    × (k < most → take (k + 1) (drop a s) ≢ take (k + 1) (drop b s))
+
+-- The item at i, as a list.
+take-one : (s : List ℕ) (i x : ℕ) → get_elem? s i ≡ some x → take 1 (drop i s) ≡ x ∷ []
+take-one [] i x e = absurd (none-ne-some x e)
+take-one (y ∷ s) zero x e = ap (λ (z : ℕ). z ∷ []) (some-injective y x e)
+take-one (y ∷ s) (suc i) x e = take-one s i x e
+
+pub agree-le : (s : List ℕ) (a b m n : ℕ) → m ≤ n → Agree s a b n → Agree s a b m
+agree-le s a b m n le same =
+    sym (take-take m n (drop a s) le) ∙ ap (take m) same ∙ take-take m n (drop b s) le
+
+-- the k items after the first n
+pub agree-after : (s : List ℕ) (a b n k : ℕ) → Agree s a b (n + k) → Agree s (a + n) (b + n) k
+agree-after s a b n k same =
+    ap (take k) (sym (drop-drop n a s))
+    ∙ sym (drop-take n k (drop a s))
+    ∙ ap (drop n) same
+    ∙ drop-take n k (drop b s)
+    ∙ ap (take k) (drop-drop n b s)
+
+pub agree-join : (s : List ℕ) (a b n k : ℕ)
+    → Agree s a b n
+    → Agree s (a + n) (b + n) k
+    → Agree s a b (n + k)
+agree-join s a b n k first rest =
+    take-add n k (drop a s)
+    ∙ ap₂ (λ (p q : List ℕ). p ++ q) first
+        (ap (take k) (drop-drop n a s) ∙ rest ∙ ap (take k) (sym (drop-drop n b s)))
+    ∙ sym (take-add n k (drop b s))
+
+-- A search from n items on, where the first n agree.
+pub found-after : (s : List ℕ) (a b n w k : ℕ)
+    → Agree s a b n
+    → Found s (a + n) (b + n) w k
+    → Found s a b (n + w) (n + k)
+found-after s a b n w k first f =
+    let e : n + k + 1 ≡ n + (k + 1) = omega in
+    (omega, agree-join s a b n k first f.1,
+      λ short same. f.2 omega (agree-after s a b n (k + 1) (subst (Agree s a b) e same)))
+
+-- What a search found, for a bound `most` that it may pass.
+pub found-upto : (s : List ℕ) (a b w k most n : ℕ)
+    → Found s a b w k
+    → (k < most → k < w)
+    → n ≡ k
+    → Upto s a b most n
+found-upto s a b w k most n f stop is =
+    let P : ℕ → Type 0 = λ m. Upto s a b most m in
+    subst P (sym is) (f.1, λ short. f.2 (stop short))
+
+-- A search from the first n that agree, which found that k < w more agree.
+pub stopped : (s : List ℕ) (a b n w k r most : ℕ)
+    → Agree s a b n
+    → Found s (a + n) (b + n) w k
+    → k < w
+    → r ≡ n + k
+    → Upto s a b most r
+stopped s a b n w k r most first f short is =
+    found-upto s a b (n + w) (n + k) most r (found-after s a b n w k first f) (λ _. omega) is
+
+-- That number, or most if that is less.
+pub capped : (s : List ℕ) (a b most k r : ℕ) → Upto s a b most k → r ≡ min k most → Found s a b most r
+capped s a b most k r u is =
+    let P : ℕ → Type 0 = λ m. take (m + 1) (drop a s) ≢ take (m + 1) (drop b s) in
+    (omega, agree-le s a b r k omega u.0,
+      λ short. let e : k ≡ r = omega in subst P e (u.1 omega))
+
+-- The next item, at a + n and at b + n.
+pub agree-next : (s : List ℕ) (a b n x y : ℕ)
+    → Agree s a b n
+    → get_elem? s (a + n) ≡ some x
+    → get_elem? s (b + n) ≡ some y
+    → x ≡ y
+    → Agree s a b (n + 1)
+agree-next s a b n x y same at_a at_b e =
+    agree-join s a b n 1 same
+      (take-one s (a + n) x at_a ∙ ap (λ (z : ℕ). z ∷ []) e ∙ sym (take-one s (b + n) y at_b))
+
+pub differ-next : (s : List ℕ) (a b n x y : ℕ)
+    → get_elem? s (a + n) ≡ some x
+    → get_elem? s (b + n) ≡ some y
+    → x ≢ y
+    → take (n + 1) (drop a s) ≢ take (n + 1) (drop b s)
+differ-next s a b n x y at_a at_b ne same =
+    ne (head-eq_of_cons-eq
+        (sym (take-one s (a + n) x at_a) ∙ agree-after s a b n 1 same ∙ take-one s (b + n) y at_b))
+
+-- A search that starts at or before the end of the n items that agree, and reaches past it.
+pub found-over : (s : List ℕ) (a b n start w k : ℕ)
+    → start ≤ n
+    → n ≤ start + w
+    → Agree s a b n
+    → Found s (a + start) (b + start) w k
+    → (n ≤ start + k) × Found s a b (start + w) (start + k)
+found-over s a b n start w k before within same f =
+    let e : n ≡ start + (n - start) = omega in
+    let rest : Agree s (a + start) (b + start) (n - start) =
+      agree-after s a b start (n - start) (subst (Agree s a b) e same) in
+    (split n (start + k) (λ h. h)
+        (λ short. absurd (f.2 omega (agree-le s (a + start) (b + start) (k + 1) (n - start) omega rest))),
+      found-after s a b start w k (agree-le s a b start n before same) f)
+
+-- ---- vectors: the lanes that differ
+
+abbrev pub differ : List ℕ → List ℕ → List Bool
+differ xs ys = map not (zip_with eqb xs ys)
+
+first_differs : (xs ys : List ℕ)
+    → take (leading_unset (differ xs ys)) xs ≡ take (leading_unset (differ xs ys)) ys
+unfolding zip_with
+first_differs [] ys = refl
+first_differs (x ∷ xs) [] = refl
+first_differs (x ∷ xs) (y ∷ ys) = grind_qf (first_differs xs ys)
+
+first_differs-last : (xs ys : List ℕ)
+    → any (differ xs ys) ≡ true
+    → take (suc (leading_unset (differ xs ys))) xs ≢ take (suc (leading_unset (differ xs ys))) ys
+unfolding zip_with
+first_differs-last [] ys clash = absurd (grind_qf clash)
+first_differs-last (x ∷ xs) [] clash = absurd (grind_qf clash)
+first_differs-last (x ∷ xs) (y ∷ ys) set = grind_qf (first_differs-last xs ys)
+
+none_differ : (xs ys : List ℕ) → any (differ xs ys) ≡ false → length xs ≡ length ys → xs ≡ ys
+unfolding zip_with
+none_differ [] [] unset same = refl
+none_differ [] (y ∷ ys) unset same = absurd (omega same)
+none_differ (x ∷ xs) [] unset same = absurd (omega same)
+none_differ (x ∷ xs) (y ∷ ys) unset same =
+    let head : x ≡ y = grind_qf unset in
+    let rest : any (differ xs ys) ≡ false = grind_qf unset in
+    ap₂ (λ (h : ℕ) (t : List ℕ). h ∷ t) head (none_differ xs ys rest (omega same))
+
+mod _ (s : List ℕ) (a b w : ℕ) (in_a : a + w ≤ length s) (in_b : b + w ≤ length s) where
+  abbrev pub lanes : List Bool
+  lanes = differ (take w (drop a s)) (take w (drop b s))
+
+  some-found : any lanes ≡ true → leading_unset lanes < w → Found s a b w (leading_unset lanes)
+  some-found set fits =
+      let k = leading_unset lanes in
+      let e : suc k ≡ k + 1 = omega in
+      (omega,
+        sym (take-take k w (drop a s) omega)
+        ∙ first_differs (take w (drop a s)) (take w (drop b s))
+        ∙ take-take k w (drop b s) omega,
+        λ _ same.
+          first_differs-last (take w (drop a s)) (take w (drop b s)) set
+            (take-take (suc k) w (drop a s) omega
+              ∙ ap (λ (n : ℕ). take n (drop a s)) e
+              ∙ same
+              ∙ ap (λ (n : ℕ). take n (drop b s)) (sym e)
+              ∙ sym (take-take (suc k) w (drop b s) omega)))
+
+  none-found : any lanes ≡ false → Found s a b w w
+  none-found unset =
+      (omega,
+        none_differ (take w (drop a s)) (take w (drop b s)) unset
+          (length-chunk a w s in_a ∙ sym (length-chunk b w s in_b)),
+        λ lt. absurd omega)
+
+  -- What a comparison of the w items at each place, and its first lane that is set, give.
+  pub lanes-found : (m : List Bool) (o : Option ℕ) (r : ℕ)
+      → m ≡ lanes
+      → o ≡ cond (any m) (some (leading_unset m)) none
+      → ((i : ℕ) → o ≡ some i → i < w)
+      → r ≡ elim o [ some v ↦ v | none ↦ w ]
+      → Found s a b w r
+  lanes-found m o r is_m is_o fits is_r =
+      let o_is : o ≡ cond (any lanes) (some (leading_unset lanes)) none =
+        is_o ∙ ap (λ (l : List Bool). cond (any l) (some (leading_unset l)) none) is_m in
+      let picked : (q : Bool) → any lanes ≡ q → Found s a b w r =
+        λ q. elim q as (λ (k : Bool). any lanes ≡ k → Found s a b w r) [
+          | true ↦ λ set.
+              let at : o ≡ some (leading_unset lanes) = grind_qf (o_is, set) in
+              let r_is : r ≡ leading_unset lanes = grind_qf (is_r, at) in
+              subst (Found s a b w) (sym r_is) (some-found set (fits _ at))
+          | false ↦ λ unset.
+              let at : o ≡ none = grind_qf (o_is, unset) in
+              let r_is : r ≡ w = grind_qf (is_r, at) in
+              subst (Found s a b w) (sym r_is) (none-found unset)
+        ] in
+      picked (any lanes) refl
+
+-- The lanes of a vector loaded from w items.
+pub vector : (w : ℕ) {x p l : List ℕ} → x ≡ take w p → p ≡ take w l → x ≡ take w l
+vector w {l = l} e f = e ∙ ap (take w) f ∙ take-take w w l omega
+
+-- ---- words
+
+-- What equal_bytes of the words at a and at b tells.
+pub words-found : (s : List ℕ) (a b x y r : ℕ)
+    → Loaded 8 x (drop a s)
+    → Loaded 8 y (drop b s)
+    → r ≤ 8
+    → take r (little_endian 8 x) ≡ take r (little_endian 8 y)
+    → (r < 8 → take (r + 1) (little_endian 8 x) ≢ take (r + 1) (little_endian 8 y))
+    → Found s a b 8 r
+words-found s a b x y r la lb few same longest =
+    let at_a : (k : ℕ) → k ≤ 8 → take k (little_endian 8 x) ≡ take k (drop a s) =
+      λ k h. ap (take k) la.value ∙ take-take k 8 (drop a s) h in
+    let at_b : (k : ℕ) → k ≤ 8 → take k (little_endian 8 y) ≡ take k (drop b s) =
+      λ k h. ap (take k) lb.value ∙ take-take k 8 (drop b s) h in
+    (few, sym (at_a r few) ∙ same ∙ at_b r few,
+      λ short e. longest short (at_a (r + 1) omega ∙ e ∙ sym (at_b (r + 1) omega)))
+
+-- The number of trailing zeros of a word.
+pub zeros-few : {x n : ℕ} → core.TrailingZeros 64 x n → n ≤ 64
+zeros-few {x} t = split x 0 (λ z. omega (t.of_zero omega)) (λ p. omega (t.below_one p))
+
+le-same : (n v : ℕ) → core.little_endian n v ≡ little_endian n v
+le-same zero v = refl
+le-same (suc n) v = ap (λ (l : List ℕ). v % 256 ∷ l) (le-same n (v / 256))
+
+-- What a call that gives an array's part of a slice picked.
+pub got : {A F : Type 0} {P : A → Type 0} {o : Option A} {x : A} → Gets F P o → o ≡ some x → P x
+got {F = F} {P = P} g e = (subst (Gets F P) e g).1
+
+pub loaded : (n v : ℕ) (xs bytes : List ℕ)
+    → v < 2 ^ (n * 8)
+    → core.little_endian n v ≡ bytes
+    → bytes ≡ take n xs
+    → Loaded n v xs
+loaded n v xs bytes fits le is =
+    let value : little_endian n v ≡ take n xs = sym (le-same n v) ∙ le ∙ is in
+    record {
+      value = value;
+      number =
+        sym (from_lsb-lsb (n * 8) v ∙ mod-eq_of_lt fits)
+        ∙ ap from_lsb (sym (bits-little_endian n v) ∙ ap bits value);
+      bytes = subst Bytes value (little_endian-Bytes n v);
+    }
+
+-- Two numbers' n low bytes are their low n * 8 bits.
+pub le-mod : (n a b : ℕ) → little_endian n a ≡ little_endian n b → a % 2 ^ (n * 8) ≡ b % 2 ^ (n * 8)
+le-mod n a b e =
+    sym (from_lsb-lsb (n * 8) a)
+    ∙ ap from_lsb (sym (bits-little_endian n a) ∙ ap bits e ∙ bits-little_endian n b)
+    ∙ from_lsb-lsb (n * 8) b
+
+pub le-eq : (n a b : ℕ) → a % 2 ^ (n * 8) ≡ b % 2 ^ (n * 8) → little_endian n a ≡ little_endian n b
+le-eq zero a b h = refl
+le-eq (suc n) a b h =
+    let pow : 2 ^ (suc n * 8) ≡ 2 ^ (n * 8) * 256 =
+      ap (λ (k : ℕ). 2 ^ k) (suc-mul n 8) ∙ pow-add 2 (n * 8) 8 in
+    let low : (x : ℕ) → x % 2 ^ (suc n * 8) ≡ x / 256 % 2 ^ (n * 8) * 256 + x % 256 =
+      λ x. ap (λ (m : ℕ). x % m) pow ∙ mod-mul x (pow_pos (n * 8)) omega in
+    let la = low a in
+    let lb = low b in
+    ap₂ (λ (y : ℕ) (l : List ℕ). y ∷ l) (omega (la, lb, h)) (le-eq n (a / 256) (b / 256) (omega (la, lb, h)))
+
+-- the low k bits of a xor b are clear just where a and b have the same low k bits
+pub xor-low : (k a b : ℕ) → bit_xor a b % 2 ^ k ≡ 0 → a % 2 ^ k ≡ b % 2 ^ k
+xor-low k a b h = (bit_xor-eq-zero_iff (a % 2 ^ k) (b % 2 ^ k)).0 (sym (bit_xor-mod-two-pow k a b) ∙ h)
+
+pub xor-low-back : (k a b : ℕ) → a % 2 ^ k ≡ b % 2 ^ k → bit_xor a b % 2 ^ k ≡ 0
+xor-low-back k a b h = bit_xor-mod-two-pow k a b ∙ (bit_xor-eq-zero_iff (a % 2 ^ k) (b % 2 ^ k)).1 h
+
+-- fewer low bits are clear too
+pub clear-le : (x j k : ℕ) → j ≤ k → x % 2 ^ k ≡ 0 → x % 2 ^ j ≡ 0
+clear-le x j k le h =
+    eq_of_test_bit-eq _ _ λ i.
+      grind_qf (test_bit-mod-two-pow j x i, test_bit-mod-two-pow k x i,
+        ap (λ (n : ℕ). test_bit n i) h, zero-test_bit i)
+
+-- a bit below k is clear where the low k bits are
+pub clear-bit : (x j k : ℕ) → j < k → x % 2 ^ k ≡ 0 → x / 2 ^ j % 2 ≡ 1 → ⊥
+clear-bit x j k lt h one =
+    grind_qf (test_bit_def x j, test_bit-mod-two-pow k x j, ap (λ (n : ℕ). test_bit n j) h,
+      zero-test_bit j)

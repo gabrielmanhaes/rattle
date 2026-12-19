@@ -1,0 +1,25 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.dedup.crate.given use dedup_sorted-given
+from Rattle.dedup.specs use Perm, runs
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+from native.List use drop, length, take
+from std.List use List
+from std.Path use ◌≡◌
+
+-- `list[..kept]` is what `uniq` keeps of `old[..read]`, the items from `read` on are still as they
+-- came, and the items are only rearranged.
+abbrev pub Scanned : (old list : List ℕ) (len kept read : ℕ) → Type 0
+Scanned old list len kept read =
+    (1 ≤ kept) × (kept ≤ read) × (read ≤ len)
+    × (len ≡ length list)
+    × (take kept list ≡ runs (take read old))
+    × (drop read list ≡ drop read old)
+    × Perm list old
+
+abbrev pub dedup_sorted {𝓁} : dedup_sorted-given {𝓁, _}
+dedup_sorted = record {
+  loop-read = λ now. Scanned now.args.items.old now.items.old now.len now.kept now.read;
+  loop-read-measure = λ now. now.len - now.read;
+}

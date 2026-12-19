@@ -1,0 +1,121 @@
+//! What the stakeholder requires of `rle`, as callers whose contracts state it.
+//! Each public function here calls the API and states a required property in its `ensures`.
+//! A function in module `accepted` names an API function whose every allowed result is accepted.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use get_elem? as item_at };
+ghost { from Rattle.rle.specs use Encode, Expand };
+
+/// Requirement 1: decoding what `encode` wrote gives back exactly its input;
+/// with requirements 2 and 3: it succeeds when both buffers are large enough.
+pub fn round_trip(input: &[u8], buf: &mut [u8], out: &mut [u8]) -> Option<usize>
+    ensures decodes { (m : ℕ) → result ≡ Some m → (m ≤ length out.new) × (take m out.new ≡ input.now) }
+    ensures fits { 2 * length input.now ≤ length buf.old → length input.now ≤ length out.old → ¬ (result ≡ None) }
+{
+    match rle::encode(input, buf) {
+        Some(n) => rle::decode(&buf[..n], out),
+        None => None,
+    }
+}
+
+/// Requirement 2: `encode` succeeds when `out` has at least `2 * input.len()` bytes.
+pub fn encode_fits(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures { 2 * length input.now ≤ length out.old → ¬ (result ≡ None) }
+{
+    rle::encode(input, out)
+}
+
+/// Requirement 3: `decode` succeeds on whole pairs when `out` has room for the bytes that they stand for.
+/// Change request 4: this includes pairs with a count of 0, which stand for nothing.
+pub fn decode_fits(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures { length input.now % 2 ≡ 0 → length (Expand input.now) ≤ length out.old → ¬ (result ≡ None) }
+{
+    rle::decode(input, out)
+}
+
+/// `decode` writes exactly the bytes that the encoding stands for (valid input decodes as before).
+pub fn decode_exact(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures { (n : ℕ) → result ≡ Some n → (n ≤ length out.new) × (take n out.new ≡ Expand input.now) }
+{
+    rle::decode(input, out)
+}
+
+/// Requirement 4: an empty input is encoded as nothing.
+pub fn encode_empty(out: &mut [u8]) -> Option<usize>
+    ensures { result ≡ Some 0 }
+{
+    rle::encode(&[], out)
+}
+
+/// Requirement 4: nothing decodes to nothing.
+pub fn decode_empty(out: &mut [u8]) -> Option<usize>
+    ensures { result ≡ Some 0 }
+{
+    rle::decode(&[], out)
+}
+
+/// Change request 1: an input of odd length (a blob that lost its last byte) is rejected.
+pub fn decode_rejects_odd(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures { length input.now % 2 ≡ 1 → result ≡ None }
+{
+    rle::decode(input, out)
+}
+
+/// Change request 3: a failing `decode` writes nothing (it finds out that it fails before decoding).
+pub fn decode_failure_writes_nothing(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures { result ≡ None → out.new ≡ out.old }
+{
+    rle::decode(input, out)
+}
+
+/// Change request 4: a pair with a count of 0 (firmware padding) is accepted, and stands for nothing.
+pub fn decode_padding(byte: u8, out: &mut [u8]) -> Option<usize>
+    ensures { result ≡ Some 0 }
+{
+    rle::decode(&[0, byte], out)
+}
+
+/// What `encode` writes is never rejected by `decode`: whole pairs, each with a count from 1 to 255.
+pub fn encode_valid(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures { (n : ℕ) → result ≡ Some n → (length (take n out.new) % 2 ≡ 0) × ((i : ℕ) → ¬ (item_at (take n out.new) (2 * i) ≡ Some 0)) }
+{
+    rle::encode(input, out)
+}
+
+/// Freedoms the stakeholder accepts: callers read only `out[..n]` after `Some(n)`, and nothing of `out` after `None`,
+/// so what either function leaves in the rest of `out` is free.
+/// Change request 2: the same data always encodes to the same bytes, whatever buffer it is given.
+pub fn encode_deterministic(input: &[u8], a: &mut [u8], b: &mut [u8]) -> (Option<usize>, Option<usize>)
+    ensures { (m n : ℕ) → result.0 ≡ Some m → result.1 ≡ Some n → (m ≡ n) × (take m a.new ≡ take n b.new) }
+{
+    (rle::encode(input, a), rle::encode(input, b))
+}
+
+/// Change request 2: never two neighbouring pairs where one would do (with `encode_valid`: no count of 0, so each
+/// run takes as few pairs as possible).
+pub fn encode_none_mergeable(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures { (n : ℕ) → result ≡ Some n → specs.NoneMergeable (take n out.new) }
+{
+    rle::encode(input, out)
+}
+
+/// Change request 2: `encode` succeeds whenever `out` has room for the shortest encoding.
+pub fn encode_fits_shortest(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures { length (Encode input.now) ≤ length out.old → ¬ (result ≡ None) }
+{
+    rle::encode(input, out)
+}
+
+pub mod accepted {
+    /// Any result the contract allows: the bytes of `out` past the encoding, or after `None`.
+    pub fn encode(input: &[u8], out: &mut [u8]) -> Option<usize> {
+        rle::encode(input, out)
+    }
+
+    /// Any result the contract allows: the bytes of `out` past the decoded ones.
+    pub fn decode(input: &[u8], out: &mut [u8]) -> Option<usize> {
+        rle::decode(input, out)
+    }
+}

@@ -1,0 +1,27 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
+from Rattle.dedup.crate.given use dedup-given, dedup_sorted-given
+from Rattle.dedup.specs use drop_zeros, runs, runs_after
+from native.List use drop, take
+from std.Path use ◌≡◌
+
+-- What is kept, followed by the runs of what is left to read, are the runs of the whole slice.
+abbrev pub dedup_sorted {𝓁} : dedup_sorted-given {𝓁, _}
+dedup_sorted = record {
+  loop-i = λ now.
+      (runs_after (take now.kept now.items.old) (drop now.i now.items.old) ≡ runs now.args.items.old)
+      × (1 ≤ now.kept) × (now.kept ≤ now.i) × (now.i ≤ now.n);
+  loop-i-measure = λ now. now.n - now.i;
+}
+
+-- The same over the sorted slice, without its zeros.
+abbrev pub dedup {𝓁} : dedup-given {𝓁, _}
+dedup = record {
+  loop-i = λ now.
+      (runs_after (take now.kept now.items.old) (drop_zeros (drop now.i now.items.old))
+        ≡ runs (drop_zeros now.items-initial.old))
+      × (now.kept ≤ now.i) × (now.i ≤ now.n);
+  loop-i-measure = λ now. now.n - now.i;
+}

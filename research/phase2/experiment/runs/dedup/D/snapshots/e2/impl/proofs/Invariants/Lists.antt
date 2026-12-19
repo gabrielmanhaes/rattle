@@ -1,0 +1,199 @@
+-- What the loops of `dedup`, `dedup_sorted` and `contains` keep true, and why each turn keeps it.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.dedup.specs use drop_zeros, ends_with, firsts, firsts_after, has, runs, runs_after
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff
+from native.List use
+    drop, drop-drop, drop-set_of_lt, drop_of_length-le, get_elem?, length, length-set, set, take
+from native.Nat use le_of_suc-le-suc, not-suc-le-zero
+from native.Numerals use add-one
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use some, some_inj
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- Tests
+
+cond_self : (b : Bool) → cond b true false ≡ b
+cond_self true = refl
+cond_self false = refl
+
+cond_or : (a b c : Bool) → cond a true (cond b true c) ≡ cond (cond a true b) true c
+cond_or true _ _ = refl
+cond_or false _ _ = refl
+
+cond_true : (b : Bool) → cond b true true ≡ true
+cond_true true = refl
+cond_true false = refl
+
+-- ---- Lists, an item at a time
+
+pub has-pushed : (y x : ℕ) (l : List ℕ) → has y (l ++ [ x ]) ≡ cond (has y l) true (eqb y x)
+has-pushed y x [] = cond_self (eqb y x)
+has-pushed y x (z ∷ rest) =
+    ap (cond (eqb y z) true) (has-pushed y x rest) ∙ cond_or (eqb y z) (has y rest) (eqb y x)
+
+pub ends_with-pushed : (x y : ℕ) (l : List ℕ) → ends_with x (l ++ [ y ]) ≡ eqb x y
+ends_with-pushed _ _ [] = refl
+ends_with-pushed _ _ (_ ∷ []) = refl
+ends_with-pushed x y (_ ∷ w ∷ rest) = ends_with-pushed x y (w ∷ rest)
+
+pub drop_at : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → drop i l ≡ x ∷ drop (suc i) l
+drop_at [] _ _ at = absurd (grind only at)
+drop_at (z ∷ rest) zero x at = ap (λ y. y ∷ rest) (some_inj.0 at)
+drop_at (_ ∷ rest) (suc i) x at = drop_at rest i x at
+
+pub take_at : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → take (suc i) l ≡ take i l ++ [ x ]
+take_at [] _ _ at = absurd (grind only at)
+take_at (z ∷ rest) zero x at = ap (λ y. y ∷ []) (some_inj.0 at)
+take_at (z ∷ rest) (suc i) x at = ap (λ r. z ∷ r) (take_at rest i x at)
+
+-- `x` is among the first `n` items if it is at a place below `n`.
+pub has_found : (l : List ℕ) (i n x : ℕ) → get_elem? l i ≡ some x → i < n → has x (take n l) ≡ true
+has_found [] _ _ _ at _ = absurd (grind only at)
+has_found (_ ∷ _) _ zero _ _ below = absurd (not-suc-le-zero below)
+has_found (z ∷ rest) zero (suc n) x at _ =
+    ap (λ b. cond b true (has x (take n rest))) ((eqb-eq-true_iff x z).1 (sym (some_inj.0 at)))
+has_found (z ∷ rest) (suc i) (suc n) x at below =
+    ap (cond (eqb x z) true) (has_found rest i n x at (le_of_suc-le-suc below)) ∙ cond_true (eqb x z)
+
+written-suc : (l : List ℕ) (k x : ℕ) → k < length l → take (suc k) (set l k x) ≡ take k l ++ [ x ]
+written-suc [] _ _ below = absurd (not-suc-le-zero below)
+written-suc (_ ∷ _) zero _ _ = refl
+written-suc (z ∷ rest) (suc k) x below = ap (λ r. z ∷ r) (written-suc rest k x (le_of_suc-le-suc below))
+
+-- Writing `x` at `k` makes it the item after the first `k`.
+pub written : (l : List ℕ) (k x : ℕ) → k < length l → take (k + 1) (set l k x) ≡ take k l ++ [ x ]
+written l k x below = rw (add-one k) (written-suc l k x below)
+
+-- The items from `index` on, which the loop hasn't changed, one item further.
+pub advance : (orig cur : List ℕ) (index x : ℕ)
+    → drop index cur ≡ drop index orig
+    → get_elem? cur index ≡ some x
+    → (drop (index + 1) cur ≡ drop (index + 1) orig) × (drop index orig ≡ x ∷ drop (index + 1) orig)
+advance orig cur index x same at =
+    let further : drop (index + 1) cur ≡ drop (index + 1) orig =
+        sym (drop-drop 1 index cur) ∙ ap (drop 1) same ∙ drop-drop 1 index orig in
+    let next : drop (suc index) cur ≡ drop (index + 1) cur = ap (λ n. drop n cur) (sym (add-one index)) in
+    (further, sym same ∙ drop_at cur index x at ∙ ap (λ r. x ∷ r) (next ∙ further))
+
+-- ---- `dedup`: the first `kept` items, followed by the first occurrences in what is left, are the answer.
+
+abbrev pub Kept : List ℕ → List ℕ → ℕ → ℕ → Type 0
+Kept orig cur kept index =
+    (kept ≤ index) × (index ≤ length cur) × (drop index cur ≡ drop index orig)
+    × (firsts_after (take kept cur) (drop_zeros (drop index orig)) ≡ firsts (drop_zeros orig))
+    × (has 0 (take kept cur) ≡ false)
+
+pub kept_init : (l : List ℕ) → Kept l l 0 0
+kept_init _ = (omega, omega, refl, refl, refl)
+
+pub kept_moved : (orig cur cur' : List ℕ) (kept kept' index index' : ℕ)
+    → cur' ≡ cur → kept' ≡ kept → index' ≡ index → Kept orig cur kept index → Kept orig cur' kept' index'
+kept_moved _ _ _ _ _ _ _ e₁ e₂ e₃ inv = rw (e₁, e₂, e₃) inv
+
+pub skip_zero : (front rest : List ℕ) (x : ℕ) → x ≡ 0
+    → firsts_after front (drop_zeros (x ∷ rest)) ≡ firsts_after front (drop_zeros rest)
+skip_zero front rest _ is = ap (λ v. firsts_after front (drop_zeros (v ∷ rest))) is
+
+pub skip_seen : (front rest : List ℕ) (x : ℕ) → ¬ (x ≡ 0) → has x front ≡ true
+    → firsts_after front (drop_zeros (x ∷ rest)) ≡ firsts_after front (drop_zeros rest)
+skip_seen front rest x nonzero seen =
+    ap (λ b. firsts_after front (cond b (drop_zeros rest) (x ∷ drop_zeros rest))) ((eqb-eq-false_iff x 0).1 nonzero)
+    ∙ ap (λ b. firsts_after (cond b front (front ++ [ x ])) (drop_zeros rest)) seen
+
+pub take_new : (front rest : List ℕ) (x : ℕ) → ¬ (x ≡ 0) → has x front ≡ false
+    → firsts_after front (drop_zeros (x ∷ rest)) ≡ firsts_after (front ++ [ x ]) (drop_zeros rest)
+take_new front rest x nonzero fresh =
+    ap (λ b. firsts_after front (cond b (drop_zeros rest) (x ∷ drop_zeros rest))) ((eqb-eq-false_iff x 0).1 nonzero)
+    ∙ ap (λ b. firsts_after (cond b front (front ++ [ x ])) (drop_zeros rest)) fresh
+
+pub kept_same : (orig cur : List ℕ) (kept index x : ℕ)
+    → Kept orig cur kept index → index < length cur → get_elem? cur index ≡ some x
+    → ((rest : List ℕ) → firsts_after (take kept cur) (drop_zeros (x ∷ rest)) ≡ firsts_after (take kept cur) (drop_zeros rest))
+    → Kept orig cur kept (index + 1)
+kept_same orig cur kept index x inv below at skips =
+    let step = advance orig cur index x inv.2 at in
+    let rest = drop (index + 1) orig in
+    (omega, omega, step.0,
+     sym (skips rest) ∙ sym (ap (λ r. firsts_after (take kept cur) (drop_zeros r)) step.1) ∙ inv.3,
+     inv.4)
+
+pub kept_new : (orig cur : List ℕ) (kept index x : ℕ)
+    → Kept orig cur kept index → index < length cur → get_elem? cur index ≡ some x
+    → ¬ (x ≡ 0) → has x (take kept cur) ≡ false
+    → Kept orig (set cur kept x) (kept + 1) (index + 1)
+kept_new orig cur kept index x inv below at nonzero fresh =
+    let step = advance orig cur index x inv.2 at in
+    let rest = drop (index + 1) orig in
+    let front : take (kept + 1) (set cur kept x) ≡ take kept cur ++ [ x ] = written cur kept x (omega) in
+    let back : drop (index + 1) (set cur kept x) ≡ drop (index + 1) cur =
+        drop-set_of_lt (index + 1) cur kept x (omega) in
+    (omega, omega (length-set cur kept x), back ∙ step.0,
+     ap (λ k. firsts_after k (drop_zeros rest)) front
+     ∙ sym (take_new (take kept cur) rest x nonzero fresh)
+     ∙ sym (ap (λ r. firsts_after (take kept cur) (drop_zeros r)) step.1) ∙ inv.3,
+     ap (has 0) front ∙ has-pushed 0 x (take kept cur) ∙ ap (λ b. cond b true (eqb 0 x)) inv.4
+     ∙ (eqb-eq-false_iff 0 x).1 (λ e. nonzero (sym e)))
+
+pub kept_done : (orig cur : List ℕ) (kept index : ℕ) → Kept orig cur kept index → length cur ≤ index
+    → take kept cur ≡ firsts (drop_zeros orig)
+kept_done orig cur kept index inv beyond =
+    sym (ap (λ r. firsts_after (take kept cur) (drop_zeros r)) (sym inv.2 ∙ drop_of_length-le cur beyond))
+    ∙ inv.3
+
+-- ---- `dedup_sorted`: the first `kept` items, followed by the runs of what is left, are the answer.
+
+abbrev pub Runs : List ℕ → List ℕ → ℕ → ℕ → Type 0
+Runs orig cur kept index =
+    (1 ≤ kept) × (kept ≤ index) × (index ≤ length cur) × (drop index cur ≡ drop index orig)
+    × (runs_after (take kept cur) (drop index orig) ≡ runs orig)
+
+pub runs_init : (l : List ℕ) → ¬ (length l ≡ 0) → Runs l l 1 1
+runs_init [] nonempty = absurd (nonempty refl)
+runs_init (_ ∷ _) _ = (omega, omega, omega, refl, refl)
+
+pub runs_moved : (orig cur cur' : List ℕ) (kept kept' index index' : ℕ)
+    → cur' ≡ cur → kept' ≡ kept → index' ≡ index → Runs orig cur kept index → Runs orig cur' kept' index'
+runs_moved _ _ _ _ _ _ _ e₁ e₂ e₃ inv = rw (e₁, e₂, e₃) inv
+
+-- Whether `x` repeats the last item kept.
+pub last_kept : (l : List ℕ) (kept v x : ℕ) → 1 ≤ kept → get_elem? l (kept - 1) ≡ some v
+    → ends_with x (take kept l) ≡ eqb x v
+last_kept l kept v x some_kept at =
+    let back : kept ≡ suc (kept - 1) = omega in
+    ap (λ n. ends_with x (take n l)) back ∙ ap (ends_with x) (take_at l (kept - 1) v at)
+    ∙ ends_with-pushed x v (take (kept - 1) l)
+
+pub runs_same : (orig cur : List ℕ) (kept index x : ℕ)
+    → Runs orig cur kept index → index < length cur → get_elem? cur index ≡ some x
+    → ends_with x (take kept cur) ≡ true
+    → Runs orig cur kept (index + 1)
+runs_same orig cur kept index x inv below at repeats =
+    let step = advance orig cur index x inv.3 at in
+    let front = take kept cur in
+    let rest = drop (index + 1) orig in
+    (inv.0, omega, omega, step.0,
+     sym (ap (λ b. runs_after (cond b front (front ++ [ x ])) rest) repeats)
+     ∙ sym (ap (runs_after front) step.1) ∙ inv.4)
+
+pub runs_new : (orig cur : List ℕ) (kept index x : ℕ)
+    → Runs orig cur kept index → index < length cur → get_elem? cur index ≡ some x
+    → ends_with x (take kept cur) ≡ false
+    → Runs orig (set cur kept x) (kept + 1) (index + 1)
+runs_new orig cur kept index x inv below at differs =
+    let step = advance orig cur index x inv.3 at in
+    let front = take kept cur in
+    let rest = drop (index + 1) orig in
+    let grown : take (kept + 1) (set cur kept x) ≡ front ++ [ x ] = written cur kept x (omega) in
+    let back : drop (index + 1) (set cur kept x) ≡ drop (index + 1) cur =
+        drop-set_of_lt (index + 1) cur kept x (omega) in
+    (omega, omega, omega (length-set cur kept x), back ∙ step.0,
+     ap (λ k. runs_after k rest) grown
+     ∙ sym (ap (λ b. runs_after (cond b front (front ++ [ x ])) rest) differs)
+     ∙ sym (ap (runs_after front) step.1) ∙ inv.4)
+
+pub runs_done : (orig cur : List ℕ) (kept index : ℕ) → Runs orig cur kept index → length cur ≤ index
+    → take kept cur ≡ runs orig
+runs_done orig cur kept index inv beyond =
+    sym (ap (runs_after (take kept cur)) (sym inv.3 ∙ drop_of_length-le cur beyond)) ∙ inv.4

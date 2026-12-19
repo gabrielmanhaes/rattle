@@ -1,0 +1,72 @@
+-- What reading a decimal number from bytes means. A byte is its number, so '0' is 48 and '9' is 57.
+
+from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from std.Path use ◌≡◌
+from RattleGenerated.Prelude use List
+from std.Bool use cond
+from std.List use [], ◌∷◌
+pub from Rattle.core.specs.Numbers.Decimal use AreDigits, IsNumeral, value_after
+from std.Logic use ◌≢◌, ◌⊎◌
+from Rattle.core.specs.Text.Char use is_ascii_digit
+
+-- The number that a list of digits spells, most significant first. Leading zeros add nothing.
+abbrev pub value : List ℕ → ℕ
+value text = value_after 0 text
+
+-- The text is one or more ASCII digits.
+abbrev pub IsNumber : List ℕ → Type 0
+IsNumber text = (text ≢ []) × AreDigits text
+
+-- The byte is an ASCII digit.
+abbrev pub IsDigit : ℕ → Type 0
+IsDigit byte = (48 ≤ byte) × (byte ≤ 57)
+
+-- The text starts with an ASCII digit.
+abbrev pub StartsWithDigit : List ℕ → Type 0
+StartsWithDigit [] = ⊥
+StartsWithDigit (byte ∷ _) = IsDigit byte
+
+-- How many ASCII digits the text starts with.
+abbrev pub lead_count : List ℕ → ℕ
+lead_count [] = 0
+lead_count (byte ∷ rest) = cond (is_ascii_digit byte) (suc (lead_count rest)) 0
+
+-- The number that the digits at the start of the text spell, after the `earlier` ones.
+abbrev pub lead_value_after : ℕ → List ℕ → ℕ
+lead_value_after earlier [] = earlier
+lead_value_after earlier (byte ∷ rest) =
+    cond (is_ascii_digit byte) (lead_value_after (earlier * 10 + (byte - 48)) rest) earlier
+
+-- The number that the digits at the start of the text spell.
+abbrev pub lead_value : List ℕ → ℕ
+lead_value text = lead_value_after 0 text
+
+-- ---- Fields with spaces around the number
+
+-- The byte is a space, 0x20.
+abbrev pub IsSpace : ℕ → Type 0
+IsSpace byte = byte ≡ 32
+
+-- The text is only spaces, or empty.
+abbrev pub AreSpaces : List ℕ → Type 0
+AreSpaces [] = Unit {0}
+AreSpaces (byte ∷ rest) = IsSpace byte × AreSpaces rest
+
+-- The text is digits, then spaces; either may be missing.
+abbrev pub DigitsThenSpaces : List ℕ → Type 0
+DigitsThenSpaces [] = Unit {0}
+DigitsThenSpaces (byte ∷ rest) = (IsDigit byte × DigitsThenSpaces rest) ⊎ (IsSpace byte × AreSpaces rest)
+
+-- The text is a field: spaces, then one or more digits, then spaces.
+abbrev pub IsField : List ℕ → Type 0
+IsField [] = ⊥
+IsField (byte ∷ rest) = (IsSpace byte × IsField rest) ⊎ (IsDigit byte × DigitsThenSpaces rest)
+
+-- The digits of the text, in order.
+abbrev pub digits : List ℕ → List ℕ
+digits [] = []
+digits (byte ∷ rest) = cond (is_ascii_digit byte) (byte ∷ digits rest) (digits rest)
+
+-- The number that a field spells.
+abbrev pub field_value : List ℕ → ℕ
+field_value text = value_after 0 (digits text)

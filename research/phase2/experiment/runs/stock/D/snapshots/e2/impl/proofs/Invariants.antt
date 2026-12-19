@@ -1,0 +1,21 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.stock.crate.given use reserve_order-given
+from native.List use get_or, length
+from std.Path use ◌≡◌
+
+abbrev pub reserve_order {𝓁} : reserve_order-given {𝓁, _}
+reserve_order = record {
+  loop-checked = λ now.
+      (now.checked ≤ length now.amounts.now)
+      × ((k : ℕ) → k < now.checked → get_or now.amounts.now k 0 ≤ get_or now.stock.old k 0);
+  loop-checked-measure = λ now. length now.amounts - now.checked;
+  loop-taken = λ now.
+      (now.taken ≤ length now.amounts.now)
+      × ((k : ℕ) → k < length now.amounts.now → get_or now.amounts.now k 0 ≤ get_or now.args.stock.old k 0)
+      × ((k : ℕ) → k < now.taken → get_or now.stock.old k 0 + get_or now.amounts.now k 0 ≡ get_or now.args.stock.old k 0)
+      × ((k : ℕ) → now.taken ≤ k → get_or now.stock.old k 0 ≡ get_or now.args.stock.old k 0);
+  loop-taken-measure = λ now. length now.amounts - now.taken;
+}

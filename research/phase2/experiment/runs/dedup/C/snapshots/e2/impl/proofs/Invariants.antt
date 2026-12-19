@@ -1,0 +1,40 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
+from Rattle.dedup.crate.given use contains-given, dedup-given, dedup_sorted-given
+from Rattle.dedup.specs use firsts, has, nonzero, runs
+from native.List use drop, get_or, length, take
+from std.Path use ◌≡◌
+
+-- The first `kept` items are what the first `i` items of the input come to, and the rest of the
+-- input is still in place.
+abbrev pub dedup {𝓁} : dedup-given {𝓁, _}
+dedup = record {
+  items = λ now.
+      (now.kept ≤ now.i)
+      × (now.i ≤ length now.args.items.old)
+      × (take now.kept now.items.old ≡ firsts (nonzero (take now.i now.args.items.old)))
+      × ((k : ℕ) → now.i ≤ k → get_or now.items.old k 0 ≡ get_or now.args.items.old k 0);
+  items-measure = λ now. length now.args.items - now.i;
+}
+
+-- Whether `x` is among the first `count` items is whether it is among those from `j` on.
+abbrev pub contains {𝓁} : contains-given {𝓁, _}
+contains = record {
+  search = λ now.
+      (now.j ≤ now.count)
+      × (has now.x (take now.count now.items.now) ≡ has now.x (drop now.j (take now.count now.items.now)));
+  search-measure = λ now. now.count - now.j;
+}
+
+abbrev pub dedup_sorted {𝓁} : dedup_sorted-given {𝓁, _}
+dedup_sorted = record {
+  items = λ now.
+      (1 ≤ now.kept)
+      × (now.kept ≤ now.i)
+      × (now.i ≤ length now.args.items.old)
+      × (take now.kept now.items.old ≡ runs (take now.i now.args.items.old))
+      × ((k : ℕ) → now.i ≤ k → get_or now.items.old k 0 ≡ get_or now.args.items.old k 0);
+  items-measure = λ now. length now.args.items - now.i;
+}

@@ -1,0 +1,55 @@
+//! Looking up keys in a record log: an unsorted list of `u32` keys, in the order the records arrived,
+//! where a key may occur more than once.
+//! A deleted record's slot holds the marker key `u32::MAX` (`specs.deleted`), which no real record has: a deleted
+//! slot is not a record, so no lookup ever reports one, and looking up `u32::MAX` gives `None`.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use get_elem? as item_at };
+
+
+/// The first position of `key` in `items`, or `None` if `key` doesn't occur or is the deleted marker `u32::MAX`.
+/// When a key occurs more than once, the earliest record is the one that counts; later ones are retransmissions.
+pub fn find(items: &[u32], key: u32) -> Option<usize>
+    ensures hit { (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key }
+    ensures first { (i : ℕ) → result ≡ Some i → specs.NoneBetween items.now key 0 i }
+    ensures deleted { key ≡ specs.deleted → result ≡ None }
+    ensures miss { result ≡ None → ¬ (key ≡ specs.deleted) → ¬ specs.Has items.now key }
+{
+    unimplemented!()
+}
+
+/// The first position of `key` in the window `start..end` of `items`, or `None` if it doesn't occur there or is the
+/// deleted marker `u32::MAX`.
+/// Any `start` and `end` are accepted: a window that runs past the end of `items` stops there, and one with
+/// `start >= end` is empty. So `find_in(&[4, 7, 9], 9, 1, 10) == Some(2)`.
+/// Like `find`, it reports the earliest match: on the whole log it gives what `find` gives.
+pub fn find_in(items: &[u32], key: u32, start: usize, end: usize) -> Option<usize>
+    ensures hit { (i : ℕ) → result ≡ Some i → (start ≤ i) × (i < end) × (item_at items.now i ≡ Some key) }
+    ensures first { (i : ℕ) → result ≡ Some i → specs.NoneBetween items.now key start i }
+    ensures deleted { key ≡ specs.deleted → result ≡ None }
+    ensures miss { result ≡ None → ¬ (key ≡ specs.deleted) → ¬ specs.HasIn items.now key start end }
+{
+    unimplemented!()
+}
+
+/// The first position of `key` in `items`, whose keys are in ascending order, or `None` if `key` doesn't occur or
+/// is the deleted marker `u32::MAX` (deleted slots, holding the largest key, are at the end of a sorted log).
+/// It gives what `find` gives, in time logarithmic in the length of `items` (see README.md).
+pub fn find_sorted(items: &[u32], key: u32) -> Option<usize>
+    requires { specs.IsSorted items.now }
+    ensures hit { (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key }
+    ensures first { (i : ℕ) → result ≡ Some i → specs.NoneBetween items.now key 0 i }
+    ensures deleted { key ≡ specs.deleted → result ≡ None }
+    ensures miss { result ≡ None → ¬ (key ≡ specs.deleted) → ¬ specs.Has items.now key }
+{
+    unimplemented!()
+}
+
+/// How many times `key` occurs in `items`.
+pub fn count(items: &[u32], key: u32) -> usize
+    ensures { result ≡ specs.occurrences key items.now }
+{
+    unimplemented!()
+}

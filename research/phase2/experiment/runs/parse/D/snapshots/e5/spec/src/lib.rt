@@ -1,0 +1,44 @@
+//! Reading unsigned decimal numbers from the fields of a text protocol.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// The number that `text` spells in ASCII decimal digits, or `None` if it isn't one.
+/// Every byte must be a digit: spaces anywhere, before, after or inside the number, make the field `None`
+/// (`b" 42"`, `b"42 "` and `b"4 2"` are all `None`), as the proxy in front of us does. An empty field is `None`.
+/// A number too large for a `u32` (above 4294967295) is `None`: it is never read as some other number.
+/// A number written with more than ten digits (leading zeros included) may be `None`
+/// or its value, as the implementation chooses; with ten digits or fewer it is always read.
+/// Speed matters: check the range once per field, not per digit (see README.md, "Performance").
+pub fn parse_u32(text: &[u8]) -> Option<u32>
+    ensures reads {
+        specs.AreDigits text.now → specs.value text.now < 4294967296
+          → text.now ≢ [] → length text.now ≤ 10
+          → result ≡ Some (specs.value text.now)
+    }
+    ensures long {
+        specs.AreDigits text.now → specs.value text.now < 4294967296
+          → (result ≡ None) ⊎ (result ≡ Some (specs.value text.now))
+    }
+    ensures rejects { ¬ specs.AreDigits text.now → result ≡ None }
+    ensures empty { text.now ≡ [] → result ≡ None }
+    ensures too_large { specs.AreDigits text.now → 4294967296 ≤ specs.value text.now → result ≡ None }
+{
+    unimplemented!()
+}
+
+/// The number that the ASCII digits at the start of `text` spell. `used[0]` gets how many there are.
+/// `None` if `text` doesn't start with a digit, or if the number is too large for a `u32`;
+/// after `None`, `used[0]` may hold anything (callers must not read it).
+pub fn parse_prefix(text: &[u8], used: &mut [usize]) -> Option<u32>
+    requires { length used.old ≡ 1 }
+    ensures reads {
+        specs.StartsWithDigit text.now → specs.lead_value text.now < 4294967296
+          → (result ≡ Some (specs.lead_value text.now)) × (used.new ≡ [ specs.lead_count text.now ])
+    }
+    ensures rejects { ¬ specs.StartsWithDigit text.now → result ≡ None }
+    ensures too_large { 4294967296 ≤ specs.lead_value text.now → result ≡ None }
+{
+    unimplemented!()
+}

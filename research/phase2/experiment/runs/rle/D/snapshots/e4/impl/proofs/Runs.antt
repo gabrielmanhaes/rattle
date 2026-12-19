@@ -1,0 +1,196 @@
+-- What the loops of `encode` and `decode` need of lists, of `Expand` and of `EncodeFrom`.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.rle.specs use Encode, EncodeFrom, Expand, IsEncoding
+from native.Bool use eqb, ltb
+from native.List use
+    drop, drop-eq-get_or-cons, get_elem?, get_or, length, length-append, length-drop, length-replicate,
+    length-set, length-take_of_le, replicate, replicate-append-replicate, set, take, take-append_of_le,
+    take-take, take_of_length-le
+from native.Nat use min-eq_left
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use some, some-injective
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- reading and writing a list at a place
+
+drop_at_suc : (l : List ℕ) (i v : ℕ) → get_elem? l i ≡ some v → drop i l ≡ v ∷ drop (suc i) l
+drop_at_suc [] i v found = absurd grind
+drop_at_suc (x ∷ xs) zero v found = ap (λ k. k ∷ xs) (some-injective x v found)
+drop_at_suc (x ∷ xs) (suc i) v found = drop_at_suc xs i v found
+
+pub drop_at : (l : List ℕ) (i v : ℕ) → get_elem? l i ≡ some v → drop i l ≡ v ∷ drop (i + 1) l
+drop_at l i v found =
+    let next : suc i ≡ i + 1 = omega in
+    drop_at_suc l i v found ∙ ap (λ k. v ∷ drop k l) next
+
+-- The pair at a place: its count, and its byte.
+pub drop_pair : (l : List ℕ) (i c b : ℕ)
+    → get_elem? l i ≡ some c
+    → get_elem? l (i + 1) ≡ some b
+    → drop i l ≡ c ∷ b ∷ drop (i + 2) l
+drop_pair l i c b first second =
+    let after : i + 1 + 1 ≡ i + 2 = omega in
+    drop_at l i c first
+    ∙ ap (λ r. c ∷ r) (drop_at l (i + 1) b second)
+    ∙ ap (λ k. c ∷ b ∷ drop k l) after
+
+take_set_suc : (l : List ℕ) (i v : ℕ) → i < length l → take (suc i) (set l i v) ≡ take i l ++ (v ∷ [])
+take_set_suc [] i v h = absurd omega
+take_set_suc (x ∷ xs) zero v h = refl
+take_set_suc (x ∷ xs) (suc i) v h = ap (λ r. x ∷ r) (take_set_suc xs i v omega)
+
+pub take_set : (l : List ℕ) (i v : ℕ) → i < length l → take (i + 1) (set l i v) ≡ take i l ++ (v ∷ [])
+take_set l i v h =
+    let next : i + 1 ≡ suc i = omega in
+    ap (λ k. take k (set l i v)) next ∙ take_set_suc l i v h
+
+pub take_set_two : (l : List ℕ) (w a b : ℕ)
+    → w + 2 ≤ length l
+    → take (w + 2) (set (set l w a) (w + 1) b) ≡ take w l ++ (a ∷ b ∷ [])
+take_set_two l w a b h =
+    let first = set l w a in
+    let longer : w + 1 < length first = omega only (h, length-set l w a) in
+    let two : w + 2 ≡ w + 1 + 1 = omega in
+    ap (λ k. take k (set first (w + 1) b)) two
+    ∙ take_set first (w + 1) b longer
+    ∙ ap (λ r. r ++ (b ∷ [])) (take_set l w a omega)
+    ∙ append_assoc (take w l) (a ∷ []) (b ∷ [])
+
+-- ---- `Expand`
+
+pub expand_short : (l : List ℕ) → length l < 2 → Expand l ≡ []
+expand_short [] h = refl
+expand_short (x ∷ []) h = refl
+expand_short (x ∷ y ∷ rest) h = absurd omega
+
+-- What the pair at a place stands for is as long as its count.
+pub expand_drop_length : (l : List ℕ) (i c : ℕ)
+    → get_elem? l i ≡ some c
+    → i + 2 ≤ length l
+    → length (Expand (drop i l)) ≡ c + length (Expand (drop (i + 2) l))
+expand_drop_length l i c found h =
+    let more : i + 1 < length l = omega in
+    let byte = get_or l (i + 1) 0 in
+    let after : suc (i + 1) ≡ i + 2 = omega in
+    let pair : drop i l ≡ c ∷ byte ∷ drop (i + 2) l =
+      drop_at l i c found
+      ∙ ap (λ r. c ∷ r) (drop-eq-get_or-cons l (i + 1) 0 more)
+      ∙ ap (λ k. c ∷ byte ∷ drop k l) after in
+    ap (λ r. length (Expand r)) pair
+    ∙ length-append (replicate c byte) (Expand (drop (i + 2) l))
+    ∙ ap (λ k. k + length (Expand (drop (i + 2) l))) (length-replicate c byte)
+
+-- `b` filled in from `w` to `e`, by a part lent between them.
+pub fill_between : (out filled : List ℕ) (w e b : ℕ)
+    → w ≤ e
+    → e ≤ length out
+    → filled ≡ replicate (length (drop w (take e out))) b
+    → take e ((take w (take e out) ++ filled) ++ drop e out) ≡ take w out ++ replicate (e - w) b
+fill_between out filled w e b before inside same =
+    let front : take w (take e out) ≡ take w out = take-take w e out ∙ ap (λ k. take k out) (min-eq_left before) in
+    let many : length (drop w (take e out)) ≡ e - w =
+      omega only (length-drop w (take e out), length-take_of_le e out inside) in
+    let part : take w (take e out) ++ filled ≡ take w out ++ replicate (e - w) b =
+      ap (λ r. r ++ filled) front ∙ ap (λ r. take w out ++ r) (same ∙ ap (λ k. replicate k b) many) in
+    let whole = take w out ++ replicate (e - w) b in
+    let size : length whole ≡ e =
+      omega only (length-append (take w out) (replicate (e - w) b),
+        length-take_of_le w out (omega only (before, inside)), length-replicate (e - w) b, before) in
+    ap (λ r. take e (r ++ drop e out)) part
+    ∙ take-append_of_le e whole (drop e out) (omega only size)
+    ∙ take_of_length-le whole (omega only size)
+
+replicate_more : (c b : ℕ) (rest : List ℕ) → replicate c b ++ (b ∷ rest) ≡ replicate (c + 1) b ++ rest
+unfolding replicate
+replicate_more c b rest =
+    sym (append_assoc (replicate c b) (replicate 1 b) rest)
+    ∙ ap (λ r. r ++ rest) (replicate-append-replicate c 1 b)
+
+-- ---- `EncodeFrom`
+
+cond_cases {ℓ} : {A : Type 0} (P : A → Type ℓ) (t : Bool) (x y : A)
+    → (t ≡ true → P x)
+    → (t ≡ false → P y)
+    → P (cond t x y)
+cond_cases P true x y f g = f refl
+cond_cases P false x y f g = g refl
+
+pub expand_encode_from : (c b : ℕ) (xs : List ℕ) → Expand (EncodeFrom c b xs) ≡ replicate c b ++ xs
+unfolding replicate
+expand_encode_from c b [] = refl
+expand_encode_from c b (n ∷ rest) =
+    cond_cases (λ e. Expand e ≡ replicate c b ++ (n ∷ rest)) (eqb n b && ltb c 255)
+      (EncodeFrom (c + 1) b rest) (c ∷ b ∷ EncodeFrom 1 n rest)
+      (λ grows.
+        let same : n ≡ b = grind only grows in
+        expand_encode_from (c + 1) b rest
+        ∙ sym (replicate_more c b rest)
+        ∙ ap (λ k. replicate c b ++ (k ∷ rest)) (sym same))
+      (λ ends. ap (λ r. replicate c b ++ r) (expand_encode_from 1 n rest))
+
+pub expand_encode : (xs : List ℕ) → Expand (Encode xs) ≡ xs
+unfolding replicate
+expand_encode [] = refl
+expand_encode (b ∷ rest) = expand_encode_from 1 b rest
+
+pub encoding_from : (c b : ℕ) (xs : List ℕ) → c ≢ 0 → IsEncoding (EncodeFrom c b xs)
+encoding_from c b [] h = (h, tt)
+encoding_from c b (n ∷ rest) h =
+    cond_cases (λ e. IsEncoding e) (eqb n b && ltb c 255)
+      (EncodeFrom (c + 1) b rest) (c ∷ b ∷ EncodeFrom 1 n rest)
+      (λ grows. encoding_from (c + 1) b rest (λ e. omega only e))
+      (λ ends. (h, encoding_from 1 n rest (λ e. omega only e)))
+
+pub encoding : (xs : List ℕ) → IsEncoding (Encode xs)
+encoding [] = tt
+encoding (b ∷ rest) = encoding_from 1 b rest (λ e. omega only e)
+
+pub encode_from_long : (c b : ℕ) (xs : List ℕ) → 2 ≤ length (EncodeFrom c b xs)
+encode_from_long c b [] = omega
+encode_from_long c b (n ∷ rest) =
+    cond_cases (λ e. 2 ≤ length e) (eqb n b && ltb c 255)
+      (EncodeFrom (c + 1) b rest) (c ∷ b ∷ EncodeFrom 1 n rest)
+      (λ grows. encode_from_long (c + 1) b rest)
+      (λ ends. omega)
+
+encode_from_short : (c b : ℕ) (xs : List ℕ) → length (EncodeFrom c b xs) ≤ 2 + 2 * length xs
+encode_from_short c b [] = omega
+encode_from_short c b (n ∷ rest) =
+    cond_cases (λ e. length e ≤ 2 + 2 * length (n ∷ rest)) (eqb n b && ltb c 255)
+      (EncodeFrom (c + 1) b rest) (c ∷ b ∷ EncodeFrom 1 n rest)
+      (λ grows. omega only (encode_from_short (c + 1) b rest))
+      (λ ends. omega only (encode_from_short 1 n rest))
+
+pub encode_short : (xs : List ℕ) → length (Encode xs) ≤ 2 * length xs
+encode_short [] = omega
+encode_short (b ∷ rest) = omega only (encode_from_short 1 b rest)
+
+-- One more byte of the pair that may still grow.
+pub encode_grow : (c b n : ℕ) (rest : List ℕ)
+    → n ≡ b
+    → c < 255
+    → EncodeFrom c b (n ∷ rest) ≡ EncodeFrom (c + 1) b rest
+encode_grow c b n rest same room = grind only (same, room)
+
+-- The pair is done: the next byte differs, or the pair has 255.
+pub encode_close : (c b n : ℕ) (rest : List ℕ)
+    → (eqb n b && ltb c 255) ≡ false
+    → EncodeFrom c b (n ∷ rest) ≡ c ∷ b ∷ EncodeFrom 1 n rest
+encode_close c b n rest ends =
+    cond_cases (λ e. e ≡ c ∷ b ∷ EncodeFrom 1 n rest) (eqb n b && ltb c 255)
+      (EncodeFrom (c + 1) b rest) (c ∷ b ∷ EncodeFrom 1 n rest)
+      (λ grows. absurd grind)
+      (λ _. refl)
+
+
+-- What is written so far, then a pending pair, is longer than the room left before `w + 2`.
+pub too_long : (w : ℕ) (out pending whole : List ℕ)
+    → take w out ++ pending ≡ whole
+    → w ≤ length out
+    → 2 ≤ length pending
+    → w + 2 ≤ length whole
+too_long w out pending whole same fits long =
+    omega only (ap length same, length-append (take w out) pending, length-take_of_le w out fits, long)

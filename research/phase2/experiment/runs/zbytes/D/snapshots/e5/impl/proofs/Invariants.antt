@@ -1,0 +1,37 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌%◌, ◌+◌, ◌-◌, ◌≤◌
+from Rattle.bytes.crate.given use extend_match-given, same_words-given
+from Rattle.format.specs.Bytes use little_endian
+from native.List use drop, length, take
+from std.Path use ◌≡◌
+
+abbrev pub same_words {𝓁} : same_words-given {𝓁, _}
+same_words = record {
+  words = λ now.
+      (now.len % 8 ≡ 0)
+      × (now.a + now.len + 8 ≤ length now.s.now)
+      × (now.b + now.len + 8 ≤ length now.s.now)
+      × (take now.len (drop now.a now.s.now) ≡ take now.len (drop now.b now.s.now))
+      × (little_endian 8 now.x ≡ take 8 (drop (now.a + now.len) now.s.now))
+      × (little_endian 8 now.y ≡ take 8 (drop (now.b + now.len) now.s.now));
+  words-measure = λ now. now.most - now.len;
+}
+
+abbrev pub extend_match {𝓁} : extend_match-given {𝓁, _}
+extend_match = record {
+  words = λ now.
+      (now.args.len ≤ now.len)
+      × (now.len ≤ now.most)
+      × (take now.len (drop now.a now.s.now) ≡ take now.len (drop now.b now.s.now));
+  words-measure = λ now. now.most - now.len;
+  tail = λ now.
+      (now.args.len ≤ now.len)
+      × (now.len ≤ now.most)
+      × (take now.len (drop now.a now.s.now) ≡ take now.len (drop now.b now.s.now));
+  tail-measure = λ now. now.most - now.len;
+}

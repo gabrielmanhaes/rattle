@@ -1,0 +1,90 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Encoding ⦃this_target : ThisTarget⦄ where
+
+-- `encode`'s goals that the default tactic leaves.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from Rattle.rle.crate.needs use
+    encode-loop-i-preserved-goal, encode-returns-clause-canonical-goal, encode-returns-clause-decodes-goal,
+    encode-returns-clause-valid-goal
+from Rattle.rle.crate.proofs.Runs use
+    drop-at, encode-finish, encode-flush, encode-grow, expand-encode, run-ends-full, run-ends-other,
+    valid-encode
+from Rattle.rle.specs use EncodeRun, Expand, IsValid
+from native.List use drop, length
+from std.List use ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+pub encode-loop-i-preserved {𝓁} : encode-loop-i-preserved-goal {𝓁}
+encode-loop-i-preserved known =
+    let input = known.args.input.now in
+    let out = known.loop-i.out in
+    let i = known.loop-i.i in
+    let n = known.loop-i.n in
+    let count = known.loop-i.count in
+    let byte = known.loop-i.byte in
+    let next = known.element-input-2.value in
+    let rest = drop (i + 1) input in
+    let inv = known.loop-i.invariant in
+    let at = drop-at input i next known.element-input-2.is in
+    let i-is = known.i.is in
+    let inside : i + 1 ≤ length input = omega only (known.loop-i-test.is, known.len-2.ensures.value) in
+    elim known.after-if-next-byte.branch [
+      | inl way ↦
+          let same = at ∙ ap (λ x. x ∷ rest) way.if-next-byte.is in
+          let grown = encode-grow input out i n count byte inv.4 same way.if-count-lt255.is in
+          ( omega only (way.count-is, way.count.is)
+          , omega only (i-is, inside)
+          , omega only (way.n-is, inv.2, known.after-if-next-byte.out-keeps_length)
+          , omega only (way.n-is, way.count-is, way.count.is, i-is, inv.3)
+          , grind_qf (grown, way.out-is, way.byte-is, way.n-is, way.count-is, way.count.is, i-is) )
+      | inr way ↦
+          let ends : EncodeRun byte count (next ∷ rest) ≡ count ∷ byte ∷ EncodeRun next 1 rest =
+            elim way.not-then-next-byte.branch [
+              | inl other ↦ run-ends-other byte count next rest other.if-next-byte.is
+              | inr full ↦ run-ends-full byte count next rest full.if-next-byte.is full.if-count-lt255.is
+            ] in
+          let room : n + 2 ≤ length out =
+            omega only (way.if-len-lt2.is, way.len-else-next-byte.ensures.value) in
+          let flushed = encode-flush input out i n count byte next inv.4 at ends room in
+          ( omega only way.count-is
+          , omega only (i-is, inside)
+          , omega only (way.n-is, way.n.is, room, known.after-if-next-byte.out-keeps_length)
+          , omega only (way.n-is, way.n.is, way.count-is, i-is, inv.0, inv.3)
+          , grind_qf (flushed, way.out-is, way.byte-is, way.n-is, way.n.is, way.count-is, i-is) )
+    ]
+
+pub encode-returns-clause-canonical {𝓁} : encode-returns-clause-canonical-goal {𝓁}
+encode-returns-clause-canonical known m same =
+    let inv = known.loop-i.invariant in
+    encode-finish known.args.input.now known.loop-i.out known.args.out.new known.loop-i.i known.loop-i.n
+      known.loop-i.count known.loop-i.byte m
+      (omega only (known.loop-i-test.is, known.len-2.ensures.value))
+      (omega only (known.if-len-lt2-2.is, known.len-3.ensures.value))
+      inv.4 known.end-out (grind only same)
+
+pub encode-returns-clause-decodes {𝓁} : encode-returns-clause-decodes-goal {𝓁}
+encode-returns-clause-decodes known m same =
+    let inv = known.loop-i.invariant in
+    let m-is : known.loop-i.n + 2 ≡ m = grind only same in
+    let written =
+      encode-finish known.args.input.now known.loop-i.out known.args.out.new known.loop-i.i known.loop-i.n
+        known.loop-i.count known.loop-i.byte m
+        (omega only (known.loop-i-test.is, known.len-2.ensures.value))
+        (omega only (known.if-len-lt2-2.is, known.len-3.ensures.value))
+        inv.4 known.end-out m-is in
+    ( omega only (m-is, known.if-len-lt2-2.is, known.len-3.ensures.value, known.loop-i.out-keeps_length,
+        known.ranges.out-last_length)
+    , ap Expand written ∙ expand-encode known.args.input.now )
+
+pub encode-returns-clause-valid {𝓁} : encode-returns-clause-valid-goal {𝓁}
+encode-returns-clause-valid known m same =
+    let inv = known.loop-i.invariant in
+    let written =
+      encode-finish known.args.input.now known.loop-i.out known.args.out.new known.loop-i.i known.loop-i.n
+        known.loop-i.count known.loop-i.byte m
+        (omega only (known.loop-i-test.is, known.len-2.ensures.value))
+        (omega only (known.if-len-lt2-2.is, known.len-3.ensures.value))
+        inv.4 known.end-out (grind only same) in
+    ap IsValid written ∙ valid-encode known.args.input.now

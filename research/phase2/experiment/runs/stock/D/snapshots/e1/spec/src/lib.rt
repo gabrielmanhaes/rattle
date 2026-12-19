@@ -1,0 +1,29 @@
+//! A stock table: `stock[item]` is the number of units of `item` on hand.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// Takes `amount` units of `item` out of stock, if `amount` is not 0, the table has the item and that many units are
+/// on hand. Returns whether it did. A request for 0 units is a client bug: it returns `false`, for any item.
+/// When it returns `false`, the table is unchanged; when it returns `true`, only `stock[item]` changes.
+pub fn reserve(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures decides { (result ≡ true) ↔ specs.CanTake stock.old item amount }
+    ensures takes { result ≡ true → specs.count stock.new item + amount ≡ specs.count stock.old item }
+    ensures only_item { result ≡ true → stock.new ≡ specs.taken stock.old item amount }
+    ensures unchanged { result ≡ false → stock.new ≡ stock.old }
+{
+    unimplemented!()
+}
+
+/// Puts `amount` units of `item` back into stock, if `amount` is not 0, the table has the item and its count stays
+/// within a `u32`. Returns whether it did. A request for 0 units is a client bug: it returns `false`, for any item.
+/// When it returns `false`, the table is unchanged; when it returns `true`, only `stock[item]` changes.
+pub fn release(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures decides { (result ≡ true) ↔ specs.CanPut stock.old item amount }
+    ensures puts { result ≡ true → specs.count stock.new item ≡ specs.count stock.old item + amount }
+    ensures only_item { result ≡ true → stock.new ≡ specs.put stock.old item amount }
+    ensures unchanged { result ≡ false → stock.new ≡ stock.old }
+{
+    unimplemented!()
+}

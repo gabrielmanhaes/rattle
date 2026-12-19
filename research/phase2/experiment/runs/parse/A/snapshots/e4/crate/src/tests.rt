@@ -1,0 +1,71 @@
+use super::*;
+
+#[test]
+fn reads_a_number()
+    panics_only_if { ⊤ }
+{
+    assert!(parse_u32(b"1234") == Some(1234));
+    assert!(parse_u32(b"4294967295") == Some(4294967295));
+}
+
+#[test]
+fn rejects_other_bytes()
+    panics_only_if { ⊤ }
+{
+    assert!(parse_u32(b"12a") == None);
+    assert!(parse_u32(b"-1") == None);
+}
+
+#[test]
+fn rejects_an_empty_field()
+    panics_only_if { ⊤ }
+{
+    assert!(parse_u32(b"") == None);
+}
+
+#[test]
+fn reads_a_prefix()
+    panics_only_if { ⊤ }
+{
+    let mut used = [0usize];
+    assert!(parse_prefix(b"42;rest", &mut used) == Some(42));
+    assert!(used[0] == 2);
+    assert!(parse_prefix(b"x42", &mut used) == None);
+}
+
+#[test]
+fn reads_a_padded_number()
+    panics_only_if { ⊤ }
+{
+    assert!(parse_u32(b"  42 ") == Some(42));
+    assert!(parse_u32(b" 7") == Some(7));
+    assert!(parse_u32(b"7   ") == Some(7));
+    assert!(parse_u32(b" 4294967295 ") == Some(4294967295));
+}
+
+#[test]
+fn rejects_spaces_inside_or_alone()
+    panics_only_if { ⊤ }
+{
+    assert!(parse_u32(b"4 2") == None);
+    assert!(parse_u32(b" 4 2 ") == None);
+    assert!(parse_u32(b"   ") == None);
+    assert!(parse_u32(b" 42\t") == None);
+}
+
+#[test]
+fn reads_ten_digits_with_leading_zeros()
+    panics_only_if { ⊤ }
+{
+    assert!(parse_u32(b"0000000042") == Some(42));
+    assert!(parse_u32(b" 0000000000 ") == Some(0));
+}
+
+#[test]
+fn rejects_ten_digits_beyond_the_range()
+    panics_only_if { ⊤ }
+{
+    assert!(parse_u32(b"4294967296") == None);
+    assert!(parse_u32(b"9999999999") == None);
+    assert!(parse_u32(b" 4294967300 ") == None);
+}

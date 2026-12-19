@@ -1,0 +1,106 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Pairs
+
+from Prim.Native.Nat use ◌+◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.rle.crate.proofs.Pairs use
+    decode_step, encode_step, encoding_back, encoding_front, run_grows, run_starts
+use Rattle.rle.crate.needs as needs
+from Rattle.rle.specs use Expand
+from native.List use
+    drop, get_elem?, length, length-drop, length-eq-zero_iff, length-set, length-take, replicate, set, take
+from std.List use [], append-nil, ◌++◌
+from std.Logic use inl, inr
+from std.Option use none-ne-some, some, some-injective
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- encode
+
+pub encode-same-init {𝓁} : needs.encode-same-init-goal {𝓁}
+encode-same-init known =
+    (omega, grind auto, omega, run_starts known.runs.rest.now known.element-rest.value known.element-rest.is)
+
+pub encode-same-preserved {𝓁} : needs.encode-same-preserved-goal {𝓁}
+encode-same-preserved known =
+    let run = known.same.invariant in
+    ( grind auto
+    , grind auto
+    , grind auto
+    , rw known.count.is
+        (run_grows known.runs.rest.now known.same.count known.element-rest.value
+          (known.element-rest-2.is ∙ ap some known.if-rest-byte.is) run.3))
+
+pub encode-runs-preserved {𝓁} : needs.encode-runs-preserved-goal {𝓁}
+encode-runs-preserved known =
+    let w = known.runs.written in
+    let out = known.runs.out in
+    let rest = known.runs.rest.now in
+    let c = known.same.count in
+    let b = known.element-rest.value in
+    let inv = known.runs.invariant in
+    let run = known.same.invariant in
+    let room : w + 2 ≤ length out = grind auto in
+    let left : known.index-rest.result.now ≡ drop c rest = known.index-rest.ensures.value in
+    let step =
+        encode_step known.args.input.now out rest w c b room inv.1 inv.2 (λ empty. omega only (empty, run.0)) run.3 in
+    rw (known.written.is, left)
+      ( omega only (room, length-set (set out w c) (w + 1) b, length-set out w c)
+      , step.0
+      , step.1
+      , omega only (inv.3, run.0, run.1, length-drop c rest))
+
+pub encode-returns-clause-decodes {𝓁} : needs.encode-returns-clause-decodes-goal {𝓁}
+encode-returns-clause-decodes known n same =
+    let w = known.runs.written in
+    let rest = known.runs.rest.now in
+    let inv = known.runs.invariant in
+    let empty : rest ≡ [] = (length-eq-zero_iff rest).0 (sym known.len.ensures.value ∙ known.runs-test.is) in
+    let e : w ≡ n = some-injective w n same in
+    rw (known.end-out, ← e)
+      ( inv.0
+      , sym (append-nil _) ∙ ap (λ r. Expand (take w known.runs.out) ++ r) (sym empty) ∙ inv.1)
+
+-- ---- decode
+
+pub decode-pairs-preserved {𝓁} : needs.decode-pairs-preserved-goal {𝓁}
+decode-pairs-preserved known =
+    let w = known.pairs.written in
+    let out = known.pairs.out in
+    let rest = known.pairs.rest.now in
+    let c = known.count.result in
+    let b = known.element-rest-2.value in
+    let inv = known.pairs.invariant in
+    let first : get_elem? rest 0 ≡ some c = known.element-rest.is ∙ ap some (sym known.count.is) in
+    let second : get_elem? rest 1 ≡ some b = known.element-rest-2.is in
+    let room : w + c ≤ length out = grind auto in
+    let lends = known.index.ensures.value in
+    let part : length known.index.result.old ≡ c =
+        omega only (ap length lends.0, length-drop w (take (w + c) out), length-take (w + c) out, room) in
+    let filled : known.borrow-index.new ≡ (take w (take (w + c) out) ++ replicate c b) ++ drop (w + c) out =
+        lends.1
+        ∙ ap (λ p. (take w (take (w + c) out) ++ p) ++ drop (w + c) out)
+            (known.end-value ∙ known.fill_bytes.ensures.value ∙ ap (λ k. replicate k b) part) in
+    let left : known.index-rest.result.now ≡ drop 2 rest = known.index-rest.ensures.value in
+    rw (known.written.is, left)
+      ( omega only (known.borrow-index.length, room)
+      , decode_step known.args.input.now out rest known.borrow-index.new w c b first second room inv.1 filled
+      , λ e. inv.2 (encoding_back rest c b first second known.if-count-eq0.is e)
+      , λ e. (encoding_front rest c b first second (inv.3 e)).1)
+
+pub decode-returns-clause-decodes {𝓁} : needs.decode-returns-clause-decodes-goal {𝓁}
+decode-returns-clause-decodes known n same = elim known.if-len-eq0.branch [
+  | inl way ↦
+      let w = known.pairs.written in
+      let rest = known.pairs.rest.now in
+      let inv = known.pairs.invariant in
+      let empty : rest ≡ [] =
+          (length-eq-zero_iff rest).0 (sym known.len-2.ensures.value ∙ way.if-len-eq0.is) in
+      let e : w ≡ n = some-injective w n (sym way.value-is ∙ same) in
+      rw (known.end-out, ← e)
+        ( inv.0
+        , sym (inv.1 ∙ ap (λ r. take w known.pairs.out ++ Expand r) empty ∙ append-nil _))
+  | inr way ↦ absurd (none-ne-some n (sym way.value-is ∙ same))
+]

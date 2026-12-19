@@ -1,0 +1,32 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.rle.crate.given use decode-given, encode-given
+from Rattle.rle.specs use Expand, Valid
+from native.List use drop, length, replicate, take
+from std.List use ◌++◌
+from std.Path use ◌≡◌
+
+abbrev pub encode {𝓁} : encode-given {𝓁, _}
+encode = record {
+  loop-i = λ now. (now.i ≤ length now.input.now) × (now.o ≤ length now.out.old) × (now.o ≤ 2 * now.i)
+      × (now.o ≡ 2 * (now.o / 2)) × (Expand (take now.o now.out.old) ≡ take now.i now.input.now);
+  loop-i-measure = λ now. length now.input - now.i;
+  loop-run = λ now. (1 ≤ now.run) × (now.run ≤ 255) × (now.i + now.run ≤ length now.input.now)
+      × (take (now.i + now.run) now.input.now ≡ take now.i now.input.now ++ replicate now.run now.byte);
+  loop-run-measure = λ now. 255 - now.run;
+}
+
+abbrev pub decode {𝓁} : decode-given {𝓁, _}
+decode = record {
+  loop-input = λ now. (now.i ≤ length now.input.now) × (now.o ≤ length now.out.old)
+      × (take now.o now.out.old ++ Expand (drop now.i now.input.now) ≡ Expand now.input.now)
+      × (Valid now.input.now → Valid (drop now.i now.input.now));
+  loop-input-measure = λ now. length now.input - now.i;
+  loop-k = λ now. (now.i + 1 < length now.input.now) × (now.k ≤ now.count) × (now.o + (now.count - now.k) ≤ length now.out.old)
+      × (take now.o now.out.old ++ (replicate (now.count - now.k) now.byte ++ Expand (drop (now.i + 2) now.input.now))
+          ≡ Expand now.input.now)
+      × (Valid now.input.now → Valid (drop (now.i + 2) now.input.now));
+  loop-k-measure = λ now. now.count - now.k;
+}

@@ -1,0 +1,11 @@
+-- The stakeholder's words for what `encode` writes.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from std.List use List, ◌∷◌
+from std.Path use ◌≡◌
+
+-- No two neighbouring pairs of the same byte could have been one pair: their counts add up to more than 255.
+abbrev pub NoneMergeable : List ℕ → Type 0
+NoneMergeable (count ∷ byte ∷ next_count ∷ next_byte ∷ rest) =
+    (byte ≡ next_byte → 255 < count + next_count) × NoneMergeable (next_count ∷ next_byte ∷ rest)
+NoneMergeable _ = Unit

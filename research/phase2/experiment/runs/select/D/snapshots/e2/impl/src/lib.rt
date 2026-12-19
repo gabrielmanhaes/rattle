@@ -1,0 +1,94 @@
+//! Picking items out of a list of numbers: a largest one, the best fit within a limit, and the k-th smallest.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod tests;
+
+/// The position of a largest item, or `None` if there are no items. When several items are largest, the first of
+/// them: the lowest position.
+pub fn max_index(items: &[u32]) -> Option<usize>
+    ensures empty { result ≡ None → length items.now ≡ 0 }
+    ensures largest { (at : ℕ) → result ≡ Some at → specs.IsMaxAt items.now at }
+{
+    let count = items.len();
+    if count == 0 {
+        return None;
+    }
+    let mut best = 0;
+    let mut top = items[0];
+    let mut index = 1;
+    'scan: while index < count {
+        let item = items[index];
+        if item > top {
+            best = index;
+            top = item;
+        }
+        index += 1;
+    }
+    Some(best)
+}
+
+/// The position of the largest item that fits within `limit`, or `None` if no item fits. An item fits when it is at
+/// most `limit`, so an item equal to `limit` fits. When several items fit best, the first of them: the lowest
+/// position.
+pub fn best_fit(items: &[u32], limit: u32) -> Option<usize>
+    ensures none_fit { result ≡ None → specs.NoneFits items.now limit }
+    ensures best { (at : ℕ) → result ≡ Some at → specs.IsBestFitAt items.now limit at }
+{
+    let count = items.len();
+    let mut found = false;
+    let mut best = 0;
+    let mut top = 0;
+    let mut index = 0;
+    'scan: while index < count {
+        let item = items[index];
+        if item <= limit {
+            if !found || item > top {
+                found = true;
+                best = index;
+                top = item;
+            }
+        }
+        index += 1;
+    }
+    if found { Some(best) } else { None }
+}
+
+/// The k-th smallest item, counting from 0 and counting repeated values: the item that sorting would put at
+/// position `k`. If `k` is past the end, the largest item, the one at the last position. `None` only if there are no
+/// items.
+pub fn kth_smallest(items: &[u32], k: usize) -> Option<u32>
+    ensures empty { result ≡ None → length items.now ≡ 0 }
+    ensures kth { (value : ℕ) → result ≡ Some value → specs.IsKth items.now (specs.clamped items.now k) value }
+{
+    let count = items.len();
+    if count == 0 {
+        return None;
+    }
+    let target = if k < count { k } else { count - 1 };
+    // Fewer than `target + 1` items are below `value`. Each turn counts the items at most `value`, and moves `value`
+    // up to the next item above it if those are still too few, so the turns visit the distinct items in order.
+    let mut value: u32 = 0;
+    'climb: loop {
+        let mut covered = 0;
+        let mut above = false;
+        let mut next: u32 = 0;
+        let mut index = 0;
+        'scan: while index < count {
+            let item = items[index];
+            if item <= value {
+                covered += 1;
+            } else if !above || item < next {
+                above = true;
+                next = item;
+            }
+            index += 1;
+        }
+        if target < covered {
+            return Some(value);
+        }
+        value = next;
+    }
+}

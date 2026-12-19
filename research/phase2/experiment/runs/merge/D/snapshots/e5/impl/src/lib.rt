@@ -1,0 +1,145 @@
+//! Merging and intersecting sorted lists of numbers.
+//!
+//! Every list that these functions take or give is in the order that `specs/Order.antt` defines, which the
+//! whole team shares. An item may occur more than once in a list.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+ghost { from native.List use take };
+
+/// Whether `xs` is in the crate's order, so that it may be passed to `merge`.
+pub fn is_sorted(xs: &[u32]) -> bool
+    ensures { (result ≡ true) ↔ specs.Sorted xs.now }
+{
+    let mut i = 1;
+    'pairs: while i < xs.len() {
+        if xs[i - 1] > xs[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Merges the sorted lists `a` and `b` into the front of `out`, and returns how many items it wrote.
+///
+/// The merged list has every item of `a` and of `b`, each as often as it occurs in `a` and `b` together, in
+/// sorted order: an item of both `a` and `b` appears twice. `out` may have any length: `merge` writes as much of
+/// the front of the merged list as fits, that is all of it when `out.len() >= a.len() + b.len()`, and otherwise `out.len()` items: the smallest ones.
+/// The items of `out` after those it writes are left as they were.
+pub fn merge(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { specs.Sorted a.now }
+    requires sorted_b { specs.Sorted b.now }
+    ensures count { result ≡ min (length a.now + length b.now) (length out.old) }
+    ensures sorted { specs.Sorted (take result out.new) }
+    ensures merged { specs.BeginsMerge out.new result a.now b.now }
+    ensures rest_kept { drop result out.new ≡ drop result out.old }
+{
+    let mut i = 0;
+    let mut j = 0;
+    let mut k = 0;
+    'merging: while k < out.len() {
+        if i < a.len() && (j == b.len() || a[i] <= b[j]) {
+            out[k] = a[i];
+            i += 1;
+        } else if j < b.len() {
+            out[k] = b[j];
+            j += 1;
+        } else {
+            return k;
+        }
+        k += 1;
+    }
+    k
+}
+
+/// Writes the items that the sorted lists `a` and `b` have in common into the front of `out`, in sorted order,
+/// and returns how many it wrote.
+///
+/// An item that occurs `m` times in `a` and `n` times in `b` occurs `min(m, n)` times in the intersection.
+/// `out` may have any length, as for `merge`: `intersect` writes as much of the front of the intersection as
+/// fits, the smallest items, and leaves the items of `out` after those it writes as they were.
+///
+/// It is fast when one list is much shorter than the other: see the crate's README for its time bound.
+pub fn intersect(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { specs.Sorted a.now }
+    requires sorted_b { specs.Sorted b.now }
+    ensures sorted { specs.Sorted (take result out.new) }
+    ensures common {
+        (c : List ℕ) × specs.Intersected a.now b.now c × specs.WritesFront out.old out.new result c
+    }
+{
+    if a.len() <= b.len() {
+        walk(a, b, out)
+    } else {
+        walk(b, a, out)
+    }
+}
+
+/// Intersects by looking up each item of `short` in `long`, from where the last look-up ended. So its time grows
+/// with `short`'s length, and only with the logarithm of how far apart in `long` the look-ups land.
+fn walk(short: &[u32], long: &[u32], out: &mut [u32]) -> usize
+    requires sorted_short { specs.Sorted short.now }
+    requires sorted_long { specs.Sorted long.now }
+    ensures common {
+        (c : List ℕ) × specs.Intersected short.now long.now c × specs.WritesFront out.old out.new result c
+    }
+{
+    let mut i = 0;
+    let mut p = 0;
+    let mut k = 0;
+    'items: while i < short.len() && k < out.len() {
+        let x = short[i];
+        let q = gallop(long, p, x);
+        if q == long.len() {
+            return k;
+        }
+        if long[q] == x {
+            out[k] = x;
+            k += 1;
+            p = q + 1;
+        } else {
+            p = q;
+        }
+        i += 1;
+    }
+    k
+}
+
+/// The first place from `from` on where `long` has an item of at least `x`, or its length if there is none. It
+/// leaps ahead by steps that double, and then halves the last step: a time logarithmic in how far it goes.
+///
+/// A clause can't read an item by its index here, so `take 1 (drop t long.now) ≡ [ y ]` says that `long[t]` is `y`.
+#[inline(always)]
+fn gallop(long: &[u32], from: usize, x: u32) -> usize
+    requires sorted { specs.Sorted long.now }
+    requires from { from ≤ length long.now }
+    ensures within { from ≤ result × result ≤ length long.now }
+    ensures below {
+        (t y : ℕ) → from ≤ t → t < result → take 1 (drop t long.now) ≡ [ y ] → y < x
+    }
+    ensures above { (y : ℕ) → take 1 (drop result long.now) ≡ [ y ] → x ≤ y }
+{
+    let n = long.len();
+    if from == n || long[from] >= x {
+        return from;
+    }
+    let mut lo = from;
+    let mut step = 1;
+    'leaps: while step < n - lo && long[lo + step] < x {
+        lo += step;
+        step *= 2;
+    }
+    let mut hi = if step < n - lo { lo + step } else { n };
+    'halves: while hi - lo > 1 {
+        let mid = lo + (hi - lo) / 2;
+        if long[mid] < x {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    hi
+}

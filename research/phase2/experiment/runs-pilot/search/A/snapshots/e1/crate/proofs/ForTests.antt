@@ -1,0 +1,27 @@
+from RattleGenerated.Prelude use ThisTarget
+mod ForTests ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from native.List use get_elem?
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+from Rattle.search.specs use HasIn
+from Rattle.search.crate.needs use tests-find_in_reports_the_earliest_match_in_the_window-assert!abort-else-eq-allowed-goal
+
+abbrev log : List ℕ
+log = 4 ∷ 2 ∷ 4 ∷ 2 ∷ []
+
+-- In `[4, 2, 4, 2]`, a lookup of 2 over the whole log that meets `find_in`'s contract reports position 1.
+the_earliest_2 : (r : Option ℕ)
+    → ((i : ℕ) → r ≡ some i → (0 ≤ i) × (i < 4) × (get_elem? log i ≡ some 2))
+    → ((i : ℕ) → r ≡ some i → (j : ℕ) → 0 ≤ j → j < i → ¬ (get_elem? log j ≡ some 2))
+    → (r ≡ none → ¬ HasIn log 2 0 4)
+    → r ≡ some 1
+the_earliest_2 none _ _ miss = absurd (miss refl (1, omega, omega, refl))
+the_earliest_2 (some i) hit earliest _ = grind (hit i refl, earliest i refl 1)
+
+pub tests-find_in_reports_the_earliest_match_in_the_window-assert!abort-else-eq-allowed {𝓁} : tests-find_in_reports_the_earliest_match_in_the_window-assert!abort-else-eq-allowed-goal {𝓁}
+tests-find_in_reports_the_earliest_match_in_the_window-assert!abort-else-eq-allowed known =
+    grind (the_earliest_2 known.assert!find_in.result known.assert!find_in.ensures.hit
+      known.assert!find_in.ensures.earliest known.assert!find_in.ensures.miss)

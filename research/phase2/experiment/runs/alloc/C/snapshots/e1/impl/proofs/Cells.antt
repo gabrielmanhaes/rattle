@@ -1,0 +1,23 @@
+-- Facts about a map's cells, as `get_or` sees them.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
+from Rattle.freemap.specs use SameOutside
+from native.Decide use dec_lt
+from native.List use ext_get_or, get_elem?, get_or
+from std.Bool use Bool, false
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use none-ne-some, some, some-injective
+from std.Path use ◌≡◌
+
+-- A cell that the code read holds what `get_or` gives there.
+pub read_cell : (cells : List Bool) (i : ℕ) {b : Bool} → get_elem? cells i ≡ some b → get_or cells i false ≡ b
+read_cell [] i {b} found = absurd (none-ne-some b found)
+read_cell (x ∷ xs) zero {b} found = some-injective x b found
+read_cell (x ∷ xs) (suc i) found = read_cell xs i found
+
+-- A map that is the same outside no cells is the same map.
+pub same_outside_none : (old new : List Bool) (at size : ℕ) → size ≡ 0 → SameOutside old new at size → new ≡ old
+same_outside_none old new at size empty same =
+    ext_get_or false new old same.0
+      λ i _. same.1 i (elim (dec_lt i at) [ yes below ↦ inl below | no above ↦ inr omega ])

@@ -1,0 +1,651 @@
+-- Merging and intersecting sorted lists as functions, what they give, and the steps of the loops that compute them.
+
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, drop_next, written_next
+from Rattle.merge.specs use BeginsMerge, Intersected, Merged, NonDecreasing, Sorted, WritesFront, count
+from native.Bool use
+    eqb, eqb-eq-false_iff, eqb-eq-true_iff, leb, leb-eq-false_iff, leb-eq-true_iff, ltb,
+    ltb-eq-false_iff, ltb-eq-true_iff
+from native.List use
+    drop, drop-drop, drop-eq-get_or-cons, drop-set_of_lt, drop_of_length-le, get_elem?, get_or,
+    get_or-drop, get_or-take, length, length-drop, length-take, set, take, take-add, take-append-drop
+from std.Bool use Bool, cond, false, true
+from std.List use List, Perm, [], head-eq_of_cons-eq, perm_middle, ◌++◌, ◌∷◌
+use std.List.Perm
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Lists whose items pass a test, and lists in an order
+
+-- Each item passes `P`.
+abbrev pub All : (ℕ → Type 0) → List ℕ → Type 0
+All _ [] = Unit {0}
+All P (y ∷ ys) = P y × All P ys
+
+-- Each item is in the relation `R` with every later one.
+abbrev pub Chain : (ℕ → ℕ → Type 0) → List ℕ → Type 0
+Chain _ [] = Unit {0}
+Chain R (x ∷ xs) = All (R x) xs × Chain R xs
+
+-- A proof of `P` at each value of a test.
+pub by_cond : {A : Type 0} (P : A → Type 0) (b : Bool) (t f : A)
+    → (b ≡ true → P t)
+    → (b ≡ false → P f)
+    → P (cond b t f)
+by_cond P true t f on_true on_false = on_true refl
+by_cond P false t f on_true on_false = on_false refl
+
+pub All-map : (P Q : ℕ → Type 0) → ((y : ℕ) → P y → Q y) → (xs : List ℕ) → All P xs → All Q xs
+All-map P Q f [] _ = tt
+All-map P Q f (y ∷ ys) h = (f y h.0, All-map P Q f ys h.1)
+
+pub All-get : (P : ℕ → Type 0) (xs : List ℕ) → All P xs → (q : ℕ) → q < length xs → P (get_or xs q 0)
+All-get P [] _ q lt = absurd (omega only lt)
+All-get P (y ∷ ys) h zero _ = h.0
+All-get P (y ∷ ys) h (suc q) lt = All-get P ys h.1 q (omega only lt)
+
+pub All-of-get : (P : ℕ → Type 0) (xs : List ℕ)
+    → ((q : ℕ) → q < length xs → P (get_or xs q 0))
+    → All P xs
+All-of-get P [] _ = tt
+All-of-get P (y ∷ ys) h = (h zero (omega), All-of-get P ys λ q lt. h (suc q) (omega only lt))
+
+pub Chain-get : (R : ℕ → ℕ → Type 0) (xs : List ℕ) → Chain R xs
+    → (p q : ℕ) → p < q → q < length xs → R (get_or xs p 0) (get_or xs q 0)
+Chain-get R [] _ p q _ lt = absurd (omega only lt)
+Chain-get R (x ∷ xs) h zero zero pq _ = absurd (omega only pq)
+Chain-get R (x ∷ xs) h zero (suc q) _ lt = All-get (R x) xs h.0 q (omega only lt)
+Chain-get R (x ∷ xs) h (suc p) zero pq _ = absurd (omega only pq)
+Chain-get R (x ∷ xs) h (suc p) (suc q) pq lt = Chain-get R xs h.1 p q (omega only pq) (omega only lt)
+
+pub Chain-of-get : (R : ℕ → ℕ → Type 0) (xs : List ℕ)
+    → ((p q : ℕ) → p < q → q < length xs → R (get_or xs p 0) (get_or xs q 0))
+    → Chain R xs
+Chain-of-get R [] _ = tt
+Chain-of-get R (x ∷ xs) h =
+    (All-of-get (R x) xs (λ q lt. h zero (suc q) (omega) (omega only lt)),
+      Chain-of-get R xs λ p q pq lt. h (suc p) (suc q) (omega only pq) (omega only lt))
+
+pub sorted-chain : (xs : List ℕ) → Sorted xs → Chain ◌<◌ xs
+sorted-chain xs s = Chain-of-get ◌<◌ xs s
+
+pub chain-sorted : (xs : List ℕ) → Chain ◌<◌ xs → Sorted xs
+chain-sorted xs c = Chain-get ◌<◌ xs c
+
+pub sorted-rising : (xs : List ℕ) → Sorted xs → Chain ◌≤◌ xs
+sorted-rising xs s = Chain-of-get ◌≤◌ xs λ p q pq lt. omega only (s p q pq lt)
+
+pub rising-nondecreasing : (xs : List ℕ) → Chain ◌≤◌ xs → NonDecreasing xs
+rising-nondecreasing xs c p q pq lt =
+    let split : (p < q) ⊎ (p ≡ q) = omega only pq in
+    elim split [
+      | inl less ↦ Chain-get ◌≤◌ xs c p q less lt
+      | inr same ↦ rw same (omega)
+    ]
+
+pub nondecreasing-take : (k : ℕ) (xs : List ℕ) → NonDecreasing xs → NonDecreasing (take k xs)
+nondecreasing-take k xs nd p q pq lt =
+    let bounds : (q < k) × (q < length xs) = omega (lt, length-take k xs) in
+    rw (get_or-take k xs p 0 (omega only (pq, bounds.0)), get_or-take k xs q 0 bounds.0)
+      (nd p q pq bounds.1)
+
+pub sorted-take : (k : ℕ) (xs : List ℕ) → Sorted xs → Sorted (take k xs)
+sorted-take k xs s p q pq lt =
+    let bounds : (q < k) × (q < length xs) = omega (lt, length-take k xs) in
+    rw (get_or-take k xs p 0 (omega only (pq, bounds.0)), get_or-take k xs q 0 bounds.0)
+      (s p q pq bounds.1)
+
+-- ---- Items by index
+
+pub elem-get : (xs : List ℕ) (i v : ℕ) → get_elem? xs i ≡ some v → get_or xs i 0 ≡ v
+elem-get [] i v e = absurd (grind only e)
+elem-get (y ∷ ys) zero v e = grind only e
+elem-get (y ∷ ys) (suc i) v e = elem-get ys i v e
+
+-- The items from `from` up to `to` are below `x`.
+abbrev pub Below : List ℕ → ℕ → ℕ → ℕ → Type 0
+Below xs x from to = (t : ℕ) → from ≤ t → t < to → get_or xs t 0 < x
+
+pub below-none : (xs : List ℕ) (x from : ℕ) → Below xs x from from
+below-none xs x from t h1 h2 = absurd (omega only (h1, h2))
+
+-- In a sorted list, every item up to one that is below `x` is below `x`.
+pub below-upto : (xs : List ℕ) (x from at v : ℕ)
+    → Sorted xs
+    → get_elem? xs at ≡ some v
+    → v < x
+    → Below xs x from (at + 1)
+below-upto xs x from at v s found lt t h1 h2 =
+    let is : get_or xs at 0 ≡ v = elem-get xs at v found in
+    let fits : at < length xs = at_bound xs at found in
+    let split : (t < at) ⊎ (t ≡ at) = omega only h2 in
+    elim split [
+      | inl less ↦ omega (s t at less fits, is, lt)
+      | inr same ↦ rw same (omega (is, lt))
+    ]
+
+pub below-drop : (xs : List ℕ) (x from to : ℕ)
+    → to ≤ length xs
+    → Below xs x from to
+    → (t y : ℕ) (rest : List ℕ) → from ≤ t → t < to → drop t xs ≡ y ∷ rest → y < x
+below-drop xs x from to fits below t y rest h1 h2 found =
+    let at : drop t xs ≡ get_or xs t 0 ∷ drop (suc t) xs = drop-eq-get_or-cons xs t 0 (omega only (h2, fits)) in
+    let is : y ≡ get_or xs t 0 = head-eq_of_cons-eq (sym found ∙ at) in
+    rw is (below t h1 h2)
+
+pub below-of-drop : (xs : List ℕ) (x from to : ℕ)
+    → to ≤ length xs
+    → ((t y : ℕ) (rest : List ℕ) → from ≤ t → t < to → drop t xs ≡ y ∷ rest → y < x)
+    → Below xs x from to
+below-of-drop xs x from to fits below t h1 h2 =
+    below t (get_or xs t 0) (drop (suc t) xs) h1 h2 (drop-eq-get_or-cons xs t 0 (omega only (h2, fits)))
+
+-- ---- Checking an order
+
+-- Each item before `n` is below every later one before `n`.
+abbrev pub SortedBelow : List ℕ → ℕ → Type 0
+SortedBelow xs n = (p q : ℕ) → p < q → q < n → q < length xs → get_or xs p 0 < get_or xs q 0
+
+pub sorted_below-step : (xs : List ℕ) (i v w : ℕ)
+    → SortedBelow xs i
+    → 1 ≤ i
+    → get_elem? xs i ≡ some v
+    → get_elem? xs (i - 1) ≡ some w
+    → w < v
+    → SortedBelow xs (i + 1)
+sorted_below-step xs i v w before one at_i at_prev lt p q pq qi ql =
+    let is_v : get_or xs i 0 ≡ v = elem-get xs i v at_i in
+    let is_w : get_or xs (i - 1) 0 ≡ w = elem-get xs (i - 1) w at_prev in
+    let split : (q < i) ⊎ (q ≡ i) = omega only qi in
+    elim split [
+      | inl less ↦ before p q pq less ql
+      | inr same ↦
+          let to_last : (p < i - 1) ⊎ (p ≡ i - 1) = omega only (pq, same) in
+          rw same (elim to_last [
+            | inl far ↦ omega (before p (i - 1) far (omega only one) (omega only (ql, same, one)), is_v, is_w, lt)
+            | inr near ↦ rw near (omega (is_v, is_w, lt))
+          ])
+    ]
+
+pub sorted_below-broken : (xs : List ℕ) (i v w : ℕ)
+    → Sorted xs
+    → 1 ≤ i
+    → get_elem? xs i ≡ some v
+    → get_elem? xs (i - 1) ≡ some w
+    → v ≤ w
+    → ⊥
+sorted_below-broken xs i v w s one at_i at_prev le =
+    omega (s (i - 1) i (omega only one) (at_bound xs i at_i), elem-get xs i v at_i, elem-get xs (i - 1) w at_prev, le)
+
+-- ---- Writing the front of a list
+
+pub write_step : (out m rest : List ℕ) (k v : ℕ)
+    → k < length out
+    → take k out ≡ take k m
+    → drop k m ≡ v ∷ rest
+    → (take (k + 1) (set out k v) ≡ take (k + 1) m) × (drop (k + 1) m ≡ rest)
+write_step out m rest k v fits same after =
+    (written_next out k v fits ∙ ap (λ l. l ++ [ v ]) same
+        ∙ sym (take-add k 1 m ∙ ap (λ l. take k m ++ take 1 l) after),
+      sym (drop-drop 1 k m) ∙ ap (drop 1) after)
+
+pub keep_step : (out orig : List ℕ) (k v : ℕ)
+    → drop k out ≡ drop k orig
+    → drop (k + 1) (set out k v) ≡ drop (k + 1) orig
+keep_step out orig k v same =
+    drop-set_of_lt (k + 1) out k v (omega) ∙ sym (drop-drop 1 k out) ∙ ap (drop 1) same ∙ drop-drop 1 k orig
+
+-- How many of the front of `m` are written into `out`, as much as fits.
+pub writes_front : (out m : List ℕ) (k : ℕ)
+    → k ≤ length out
+    → take k out ≡ take k m
+    → (length m ≤ k) ⊎ (length out ≤ k)
+    → k ≡ min (length m) (length out)
+writes_front out m k fits same ends =
+    let lengths : min k (length out) ≡ min k (length m) =
+        sym (length-take k out) ∙ ap length same ∙ length-take k m in
+    omega (lengths, ends, fits)
+
+-- ---- Merging
+
+abbrev pub merge_into : ℕ → (List ℕ → List ℕ) → List ℕ → List ℕ
+merge_into x rest [] = x ∷ rest []
+merge_into x rest (y ∷ ys) = cond (leb x y) (x ∷ rest (y ∷ ys)) (y ∷ merge_into x rest ys)
+
+-- `xs` and `ys` merged: the smaller head first, and the left one of two equal heads.
+abbrev pub merged : List ℕ → List ℕ → List ℕ
+merged [] ys = ys
+merged (x ∷ xs) ys = merge_into x (merged xs) ys
+
+pub merged-left : (x y : ℕ) (xs ys : List ℕ) → x ≤ y → merged (x ∷ xs) (y ∷ ys) ≡ x ∷ merged xs (y ∷ ys)
+merged-left x y xs ys le = rw ((leb-eq-true_iff x y).1 le) refl
+
+pub merged-right : (x y : ℕ) (xs ys : List ℕ) → y < x → merged (x ∷ xs) (y ∷ ys) ≡ y ∷ merged (x ∷ xs) ys
+merged-right x y xs ys lt = rw ((leb-eq-false_iff x y).1 lt) refl
+
+merge_into-perm : (x : ℕ) (xs : List ℕ)
+    → ((zs : List ℕ) → Perm (merged xs zs) (xs ++ zs))
+    → (ys : List ℕ) → Perm (merge_into x (merged xs) ys) (x ∷ (xs ++ ys))
+merge_into-perm x xs ih [] = Perm.cons x (ih [])
+merge_into-perm x xs ih (y ∷ ys) =
+    by_cond (λ m. Perm m (x ∷ (xs ++ (y ∷ ys)))) (leb x y)
+      (x ∷ merged xs (y ∷ ys)) (y ∷ merge_into x (merged xs) ys)
+      (λ _. Perm.cons x (ih (y ∷ ys)))
+      (λ _. Perm.trans (Perm.cons y (merge_into-perm x xs ih ys)) (Perm.symm (perm_middle {a = y} (x ∷ xs) ys)))
+
+pub merged-perm : (xs ys : List ℕ) → Perm (merged xs ys) (xs ++ ys)
+merged-perm [] ys = Perm.refl ys
+merged-perm (x ∷ xs) ys = merge_into-perm x xs (λ zs. merged-perm xs zs) ys
+
+All-merge_into : (P : ℕ → Type 0) (x : ℕ) (xs : List ℕ)
+    → P x
+    → ((zs : List ℕ) → All P zs → All P (merged xs zs))
+    → (ys : List ℕ) → All P ys → All P (merge_into x (merged xs) ys)
+All-merge_into P x xs px ih [] _ = (px, ih [] tt)
+All-merge_into P x xs px ih (y ∷ ys) hy =
+    by_cond (All P) (leb x y) (x ∷ merged xs (y ∷ ys)) (y ∷ merge_into x (merged xs) ys)
+      (λ _. (px, ih (y ∷ ys) hy))
+      (λ _. (hy.0, All-merge_into P x xs px ih ys hy.1))
+
+pub All-merged : (P : ℕ → Type 0) (xs ys : List ℕ) → All P xs → All P ys → All P (merged xs ys)
+All-merged P [] ys _ hy = hy
+All-merged P (x ∷ xs) ys hx hy = All-merge_into P x xs hx.0 (λ zs hz. All-merged P xs zs hx.1 hz) ys hy
+
+merge_into-rising : (x : ℕ) (xs : List ℕ)
+    → Chain ◌≤◌ (x ∷ xs)
+    → ((zs : List ℕ) → Chain ◌≤◌ zs → Chain ◌≤◌ (merged xs zs))
+    → (ys : List ℕ) → Chain ◌≤◌ ys → Chain ◌≤◌ (merge_into x (merged xs) ys)
+merge_into-rising x xs hx ih [] _ = (All-merged (◌≤◌ x) xs [] hx.0 tt, ih [] tt)
+merge_into-rising x xs hx ih (y ∷ ys) hy =
+    by_cond (Chain ◌≤◌) (leb x y) (x ∷ merged xs (y ∷ ys)) (y ∷ merge_into x (merged xs) ys)
+      (λ e.
+        let le : x ≤ y = (leb-eq-true_iff x y).0 e in
+        (All-merged (◌≤◌ x) xs (y ∷ ys) hx.0 (le, All-map (◌≤◌ y) (◌≤◌ x) (λ z h. omega only (le, h)) ys hy.0),
+          ih (y ∷ ys) hy))
+      (λ e.
+        let lt : y < x = (leb-eq-false_iff x y).0 e in
+        (All-merged (◌≤◌ y) (x ∷ xs) ys
+            (omega only lt, All-map (◌≤◌ x) (◌≤◌ y) (λ z h. omega only (lt, h)) xs hx.0) hy.0,
+          merge_into-rising x xs hx ih ys hy.1))
+
+pub merged-rising : (xs ys : List ℕ) → Chain ◌≤◌ xs → Chain ◌≤◌ ys → Chain ◌≤◌ (merged xs ys)
+merged-rising [] ys _ hy = hy
+merged-rising (x ∷ xs) ys hx hy = merge_into-rising x xs hx (λ zs hz. merged-rising xs zs hx.1 hz) ys hy
+
+pub merged-is : (a b : List ℕ) → Sorted a → Sorted b → Merged a b (merged a b)
+merged-is a b sa sb =
+    (rising-nondecreasing (merged a b) (merged-rising a b (sorted-rising a sa) (sorted-rising b sb)),
+      merged-perm a b)
+
+-- One step of the loop: the next item is `b`'s.
+pub merged-take_b : (a b : List ℕ) (i j x y : ℕ)
+    → get_elem? a i ≡ some x
+    → get_elem? b j ≡ some y
+    → y < x
+    → merged (drop i a) (drop j b) ≡ y ∷ merged (drop i a) (drop (j + 1) b)
+merged-take_b a b i j x y at_a at_b lt =
+    rw (drop_next a i at_a, drop_next b j at_b) (merged-right x y (drop (i + 1) a) (drop (j + 1) b) lt)
+
+-- The next item is `a`'s.
+pub merged-take_a : (a b : List ℕ) (i j x y : ℕ)
+    → get_elem? a i ≡ some x
+    → get_elem? b j ≡ some y
+    → x ≤ y
+    → merged (drop i a) (drop j b) ≡ x ∷ merged (drop (i + 1) a) (drop j b)
+merged-take_a a b i j x y at_a at_b le =
+    rw (drop_next a i at_a, drop_next b j at_b) (merged-left x y (drop (i + 1) a) (drop (j + 1) b) le)
+
+-- `b` has run out, so the next item is `a`'s.
+pub merged-rest_a : (a b : List ℕ) (i j x : ℕ)
+    → get_elem? a i ≡ some x
+    → length b ≤ j
+    → merged (drop i a) (drop j b) ≡ x ∷ merged (drop (i + 1) a) (drop j b)
+merged-rest_a a b i j x at_a ends = rw (drop_next a i at_a, drop_of_length-le b ends) refl
+
+-- `a` has run out, so the next item is `b`'s.
+pub merged-rest_b : (a b : List ℕ) (i j y : ℕ)
+    → length a ≤ i
+    → get_elem? b j ≡ some y
+    → merged (drop i a) (drop j b) ≡ y ∷ merged (drop i a) (drop (j + 1) b)
+merged-rest_b a b i j y ends at_b = rw (drop_of_length-le a ends, drop_next b j at_b) refl
+
+-- What `merge` knows at the head of its loop: `out` has the first `k` items of `a` and `b` merged, which are
+-- the first `i` of `a` and the first `j` of `b`, and the rest of `out` is as it was.
+abbrev pub MergeState : (a b out orig : List ℕ) (i j k : ℕ) → Type 0
+MergeState a b out orig i j k =
+    (i ≤ length a) × (j ≤ length b) × (k ≡ i + j) × (k ≤ length orig)
+    × (take k out ≡ take k (merged a b))
+    × (drop k (merged a b) ≡ merged (drop i a) (drop j b))
+    × (drop k out ≡ drop k orig)
+
+pub merge_step : (a b out orig : List ℕ) (i j k i' j' v : ℕ)
+    → MergeState a b out orig i j k
+    → length out ≡ length orig
+    → k < length orig
+    → i' ≤ length a
+    → j' ≤ length b
+    → i' + j' ≡ k + 1
+    → merged (drop i a) (drop j b) ≡ v ∷ merged (drop i' a) (drop j' b)
+    → MergeState a b (set out k v) orig i' j' (k + 1)
+merge_step a b out orig i j k i' j' v state same fits ai bj sum next =
+    let wrote = write_step out (merged a b) (merged (drop i' a) (drop j' b)) k v
+        (omega only (same, fits)) state.4 (state.5 ∙ next) in
+    (ai, bj, omega only sum, omega only fits, wrote.0, wrote.1, keep_step out orig k v state.6)
+
+pub merge_end : (a b out new orig : List ℕ) (i j k : ℕ)
+    → Sorted a
+    → Sorted b
+    → MergeState a b out orig i j k
+    → new ≡ out
+    → ((length a ≤ i) × (length b ≤ j)) ⊎ (length orig ≤ k)
+    → (k ≡ min (length a + length b) (length orig))
+      × NonDecreasing (take k new)
+      × BeginsMerge new k a b
+      × (drop k new ≡ drop k orig)
+merge_end a b out new orig i j k sa sb state is ends =
+    let m = merged a b in
+    let front : take k new ≡ take k m = ap (take k) is ∙ state.4 in
+    (omega (state.0, state.1, state.2, state.3, ends),
+      subst NonDecreasing (sym front) (nondecreasing-take k m (merged-is a b sa sb).0),
+      (m, merged-is a b sa sb, front),
+      ap (drop k) is ∙ state.6)
+
+-- ---- Intersecting
+
+abbrev pub common_with : ℕ → (List ℕ → List ℕ) → List ℕ → List ℕ
+common_with x rest [] = []
+common_with x rest (y ∷ ys) = cond (ltb x y) (rest (y ∷ ys)) (cond (ltb y x) (common_with x rest ys) (x ∷ rest ys))
+
+-- What sorted `xs` and `ys` have in common.
+abbrev pub common : List ℕ → List ℕ → List ℕ
+common [] ys = []
+common (x ∷ xs) ys = common_with x (common xs) ys
+
+pub common-left : (x y : ℕ) (xs ys : List ℕ) → x < y → common (x ∷ xs) (y ∷ ys) ≡ common xs (y ∷ ys)
+common-left x y xs ys lt = rw ((ltb-eq-true_iff x y).1 lt) refl
+
+pub common-right : (x y : ℕ) (xs ys : List ℕ) → y < x → common (x ∷ xs) (y ∷ ys) ≡ common (x ∷ xs) ys
+common-right x y xs ys lt = rw ((ltb-eq-false_iff x y).1 (omega only lt), (ltb-eq-true_iff y x).1 lt) refl
+
+pub common-same : (x y : ℕ) (xs ys : List ℕ) → y ≤ x → x ≤ y → common (x ∷ xs) (y ∷ ys) ≡ x ∷ common xs ys
+common-same x y xs ys le ge = rw ((ltb-eq-false_iff x y).1 le, (ltb-eq-false_iff y x).1 ge) refl
+
+pub common-nil : (xs : List ℕ) → common xs [] ≡ []
+common-nil [] = refl
+common-nil (x ∷ xs) = refl
+
+common-skip_left : (y : ℕ) (ys front rest : List ℕ)
+    → All (λ z. z < y) front
+    → common (front ++ rest) (y ∷ ys) ≡ common rest (y ∷ ys)
+common-skip_left y ys [] rest _ = refl
+common-skip_left y ys (z ∷ front) rest h =
+    common-left z y (front ++ rest) ys h.0 ∙ common-skip_left y ys front rest h.1
+
+common-skip_right : (x : ℕ) (xs front rest : List ℕ)
+    → All (λ z. z < x) front
+    → common (x ∷ xs) (front ++ rest) ≡ common (x ∷ xs) rest
+common-skip_right x xs [] rest _ = refl
+common-skip_right x xs (z ∷ front) rest h =
+    common-right x z xs (front ++ rest) h.0 ∙ common-skip_right x xs front rest h.1
+
+-- The items of `xs` from `from` up to `to`, and those after.
+split_at : (xs : List ℕ) (from to : ℕ) → from ≤ to → drop from xs ≡ take (to - from) (drop from xs) ++ drop to xs
+split_at xs from to le =
+    sym (take-append-drop (to - from) (drop from xs))
+    ∙ ap (λ r. take (to - from) (drop from xs) ++ r)
+        (drop-drop (to - from) from xs ∙ ap (λ n. drop n xs) (omega only le))
+
+front_below : (xs : List ℕ) (x from to : ℕ)
+    → to ≤ length xs
+    → Below xs x from to
+    → All (λ z. z < x) (take (to - from) (drop from xs))
+front_below xs x from to fits below =
+    All-of-get (λ z. z < x) (take (to - from) (drop from xs)) λ q lt.
+      let bound : q < to - from = omega (lt, length-take (to - from) (drop from xs), length-drop from xs, fits) in
+      rw (get_or-take (to - from) (drop from xs) q 0 bound, get_or-drop from xs q 0)
+        (below (from + q) (omega) (omega only bound))
+
+pub common-skip_a : (a : List ℕ) (y : ℕ) (ys : List ℕ) (from to : ℕ)
+    → from ≤ to
+    → to ≤ length a
+    → Below a y from to
+    → common (drop from a) (y ∷ ys) ≡ common (drop to a) (y ∷ ys)
+common-skip_a a y ys from to le fits below =
+    ap (λ l. common l (y ∷ ys)) (split_at a from to le)
+    ∙ common-skip_left y ys (take (to - from) (drop from a)) (drop to a) (front_below a y from to fits below)
+
+pub common-skip_b : (b : List ℕ) (x : ℕ) (xs : List ℕ) (from to : ℕ)
+    → from ≤ to
+    → to ≤ length b
+    → Below b x from to
+    → common (x ∷ xs) (drop from b) ≡ common (x ∷ xs) (drop to b)
+common-skip_b b x xs from to le fits below =
+    ap (common (x ∷ xs)) (split_at b from to le)
+    ∙ common-skip_right x xs (take (to - from) (drop from b)) (drop to b) (front_below b x from to fits below)
+
+-- One step of the loop: `a`'s item is below `b`'s, so the items of `a` from there up to `i'` are below it.
+pub common-advance_a : (a b : List ℕ) (i j i' x y : ℕ)
+    → get_elem? a i ≡ some x
+    → get_elem? b j ≡ some y
+    → x < y
+    → i + 1 ≤ i'
+    → i' ≤ length a
+    → Below a y (i + 1) i'
+    → common (drop i a) (drop j b) ≡ common (drop i' a) (drop j b)
+common-advance_a a b i j i' x y at_a at_b lt le fits below =
+    rw (drop_next a i at_a, drop_next b j at_b)
+      (common-left x y (drop (i + 1) a) (drop (j + 1) b) lt
+        ∙ common-skip_a a y (drop (j + 1) b) (i + 1) i' le fits below)
+
+pub common-advance_b : (a b : List ℕ) (i j j' x y : ℕ)
+    → get_elem? a i ≡ some x
+    → get_elem? b j ≡ some y
+    → y < x
+    → j + 1 ≤ j'
+    → j' ≤ length b
+    → Below b x (j + 1) j'
+    → common (drop i a) (drop j b) ≡ common (drop i a) (drop j' b)
+common-advance_b a b i j j' x y at_a at_b lt le fits below =
+    rw (drop_next a i at_a, drop_next b j at_b)
+      (common-right x y (drop (i + 1) a) (drop (j + 1) b) lt
+        ∙ common-skip_b b x (drop (i + 1) a) (j + 1) j' le fits below)
+
+pub common-advance_both : (a b : List ℕ) (i j x y : ℕ)
+    → get_elem? a i ≡ some x
+    → get_elem? b j ≡ some y
+    → y ≤ x
+    → x ≤ y
+    → common (drop i a) (drop j b) ≡ x ∷ common (drop (i + 1) a) (drop (j + 1) b)
+common-advance_both a b i j x y at_a at_b le ge =
+    rw (drop_next a i at_a, drop_next b j at_b) (common-same x y (drop (i + 1) a) (drop (j + 1) b) le ge)
+
+All-common_with : (P : ℕ → Type 0) (x : ℕ) (xs : List ℕ)
+    → P x
+    → ((zs : List ℕ) → All P (common xs zs))
+    → (ys : List ℕ) → All P (common_with x (common xs) ys)
+All-common_with P x xs px ih [] = tt
+All-common_with P x xs px ih (y ∷ ys) =
+    by_cond (All P) (ltb x y) (common xs (y ∷ ys)) (cond (ltb y x) (common_with x (common xs) ys) (x ∷ common xs ys))
+      (λ _. ih (y ∷ ys))
+      (λ _. by_cond (All P) (ltb y x) (common_with x (common xs) ys) (x ∷ common xs ys)
+        (λ _. All-common_with P x xs px ih ys)
+        (λ _. (px, ih ys)))
+
+pub All-common : (P : ℕ → Type 0) (xs ys : List ℕ) → All P xs → All P (common xs ys)
+All-common P [] ys _ = tt
+All-common P (x ∷ xs) ys h = All-common_with P x xs h.0 (λ zs. All-common P xs zs h.1) ys
+
+Chain-common_with : (R : ℕ → ℕ → Type 0) (x : ℕ) (xs : List ℕ)
+    → Chain R (x ∷ xs)
+    → ((zs : List ℕ) → Chain R (common xs zs))
+    → (ys : List ℕ) → Chain R (common_with x (common xs) ys)
+Chain-common_with R x xs h ih [] = tt
+Chain-common_with R x xs h ih (y ∷ ys) =
+    by_cond (Chain R) (ltb x y) (common xs (y ∷ ys)) (cond (ltb y x) (common_with x (common xs) ys) (x ∷ common xs ys))
+      (λ _. ih (y ∷ ys))
+      (λ _. by_cond (Chain R) (ltb y x) (common_with x (common xs) ys) (x ∷ common xs ys)
+        (λ _. Chain-common_with R x xs h ih ys)
+        (λ _. (All-common (R x) xs ys h.0, ih ys)))
+
+pub Chain-common : (R : ℕ → ℕ → Type 0) (xs ys : List ℕ) → Chain R xs → Chain R (common xs ys)
+Chain-common R [] ys _ = tt
+Chain-common R (x ∷ xs) ys h = Chain-common_with R x xs h (λ zs. Chain-common R xs zs h.1) ys
+
+-- Whether an item is `x`, as `count` counts it.
+abbrev indicator : ℕ → ℕ → ℕ
+indicator z x = cond (eqb z x) 1 0
+
+one_if : (z x : ℕ) → ((z ≡ x) × (indicator z x ≡ 1)) ⊎ ((z ≢ x) × (indicator z x ≡ 0))
+one_if z x =
+    by_cond {A = ℕ} (λ c. ((z ≡ x) × (c ≡ 1)) ⊎ ((z ≢ x) × (c ≡ 0))) (eqb z x) 1 0
+      (λ e. inl ((eqb-eq-true_iff z x).0 e, refl))
+      (λ e. inr ((eqb-eq-false_iff z x).0 e, refl))
+
+count-above : (z : ℕ) (l : List ℕ) → All (λ w. z < w) l → count z l ≡ 0
+count-above z [] _ = refl
+count-above z (w ∷ ws) h =
+    let rest = count-above z ws h.1 in
+    elim (one_if z w) [
+      | inl is ↦ absurd (omega only (is.0, h.0))
+      | inr isnt ↦ omega (isnt.1, rest)
+    ]
+
+common_with-count : (z x : ℕ) (xs : List ℕ)
+    → Chain ◌<◌ (x ∷ xs)
+    → ((zs : List ℕ) → Chain ◌<◌ zs → count z (common xs zs) ≡ min (count z xs) (count z zs))
+    → (ys : List ℕ) → Chain ◌<◌ ys
+    → count z (common_with x (common xs) ys) ≡ min (count z (x ∷ xs)) (count z ys)
+common_with-count z x xs hx ih [] _ = omega
+common_with-count z x xs hx ih (y ∷ ys) hy =
+    by_cond (λ c. count z c ≡ min (count z (x ∷ xs)) (count z (y ∷ ys))) (ltb x y)
+      (common xs (y ∷ ys)) (cond (ltb y x) (common_with x (common xs) ys) (x ∷ common xs ys))
+      (λ e.
+        let lt : x < y = (ltb-eq-true_iff x y).0 e in
+        let step = ih (y ∷ ys) hy in
+        elim (one_if z x) [
+          | inl is ↦
+              let none = count-above z (y ∷ ys)
+                (omega only (is.0, lt), All-map (◌<◌ y) (λ w. z < w) (λ w h. omega only (is.0, lt, h)) ys hy.0) in
+              omega (step, none, is.1)
+          | inr isnt ↦ omega (step, isnt.1)
+        ])
+      (λ e.
+        let ge : y ≤ x = (ltb-eq-false_iff x y).0 e in
+        by_cond (λ c. count z c ≡ min (count z (x ∷ xs)) (count z (y ∷ ys))) (ltb y x)
+          (common_with x (common xs) ys) (x ∷ common xs ys)
+          (λ f.
+            let lt : y < x = (ltb-eq-true_iff y x).0 f in
+            let step = common_with-count z x xs hx ih ys hy.1 in
+            elim (one_if z y) [
+              | inl is ↦
+                  let none = count-above z (x ∷ xs)
+                    (omega only (is.0, lt), All-map (◌<◌ x) (λ w. z < w) (λ w h. omega only (is.0, lt, h)) xs hx.0) in
+                  omega (step, none, is.1)
+              | inr isnt ↦ omega (step, isnt.1)
+            ])
+          (λ f.
+            let le : x ≤ y = (ltb-eq-false_iff y x).0 f in
+            let same : y ≡ x = omega only (ge, le) in
+            let step = ih ys hy.1 in
+            rw same (omega (step))))
+
+pub common-count : (z : ℕ) (xs ys : List ℕ) → Chain ◌<◌ xs → Chain ◌<◌ ys
+    → count z (common xs ys) ≡ min (count z xs) (count z ys)
+common-count z [] ys _ _ = omega
+common-count z (x ∷ xs) ys hx hy =
+    common_with-count z x xs hx (λ zs hz. common-count z xs zs hx.1 hz) ys hy
+
+pub common-is : (a b : List ℕ) → Sorted a → Sorted b → Intersected a b (common a b)
+common-is a b sa sb =
+    (chain-sorted (common a b) (Chain-common ◌<◌ a b (sorted-chain a sa)),
+      λ z. common-count z a b (sorted-chain a sa) (sorted-chain b sb))
+
+-- What `intersect` knows at the head of its loop: `out` has the first `k` items that `a` and `b` have in
+-- common, which are those of the first `i` of `a` and the first `j` of `b`, and the rest of `out` is as it was.
+abbrev pub CommonState : (a b out orig : List ℕ) (i j k : ℕ) → Type 0
+CommonState a b out orig i j k =
+    (i ≤ length a) × (j ≤ length b) × (k ≤ length orig)
+    × (take k out ≡ take k (common a b))
+    × (drop k (common a b) ≡ common (drop i a) (drop j b))
+    × (drop k out ≡ drop k orig)
+
+-- A step that skips items and writes none.
+pub common_skip : (a b out orig : List ℕ) (i j k i' j' : ℕ)
+    → CommonState a b out orig i j k
+    → i' ≤ length a
+    → j' ≤ length b
+    → common (drop i a) (drop j b) ≡ common (drop i' a) (drop j' b)
+    → CommonState a b out orig i' j' k
+common_skip a b out orig i j k i' j' state ai bj next =
+    (ai, bj, state.2, state.3, state.4 ∙ next, state.5)
+
+-- A step that writes an item that both have.
+pub common_step : (a b out orig : List ℕ) (i j k v : ℕ)
+    → CommonState a b out orig i j k
+    → length out ≡ length orig
+    → k < length orig
+    → i + 1 ≤ length a
+    → j + 1 ≤ length b
+    → common (drop i a) (drop j b) ≡ v ∷ common (drop (i + 1) a) (drop (j + 1) b)
+    → CommonState a b (set out k v) orig (i + 1) (j + 1) (k + 1)
+common_step a b out orig i j k v state same fits ai bj next =
+    let wrote = write_step out (common a b) (common (drop (i + 1) a) (drop (j + 1) b)) k v
+        (omega only (same, fits)) state.3 (state.4 ∙ next) in
+    (ai, bj, omega only fits, wrote.0, wrote.1, keep_step out orig k v state.5)
+
+pub common_end : (a b out new orig : List ℕ) (i j k : ℕ)
+    → Sorted a
+    → Sorted b
+    → CommonState a b out orig i j k
+    → length out ≡ length orig
+    → new ≡ out
+    → (length a ≤ i) ⊎ ((length b ≤ j) ⊎ (length orig ≤ k))
+    → Sorted (take k new)
+      × ((c : List ℕ) × Intersected a b c × WritesFront orig new k c)
+common_end a b out new orig i j k sa sb state same is ends =
+    let c = common a b in
+    let front : take k new ≡ take k c = ap (take k) is ∙ state.3 in
+    let rest_none : (length a ≤ i) ⊎ (length b ≤ j) → length c ≤ k = λ ran_out.
+        let tail_empty : common (drop i a) (drop j b) ≡ [] = elim ran_out [
+          | inl short ↦ ap (λ l. common l (drop j b)) (drop_of_length-le a short)
+          | inr short ↦ ap (common (drop i a)) (drop_of_length-le b short) ∙ common-nil (drop i a)
+        ] in
+        omega (ap length (state.4 ∙ tail_empty), length-drop k c) in
+    let ends_now : (length c ≤ k) ⊎ (length out ≤ k) = elim ends [
+      | inl short ↦ inl (rest_none (inl short))
+      | inr more ↦ elim more [
+          | inl short ↦ inl (rest_none (inr short))
+          | inr full ↦ inr (omega only (full, same))
+        ]
+    ] in
+    let wrote : k ≡ min (length c) (length orig) =
+        writes_front out c k (omega only (state.2, same)) state.3 ends_now ∙ ap (min (length c)) same in
+    (subst Sorted (sym front) (sorted-take k c (common-is a b sa sb).0),
+      (c, common-is a b sa sb, (wrote, front, ap (drop k) is ∙ state.5)))
+
+-- ---- Galloping
+
+-- What `gallop` knows at the head of its loops: the items from `from` up to `lo` are below `x`.
+abbrev pub GallopState : (xs : List ℕ) (x from lo hi : ℕ) → Type 0
+GallopState xs x from lo hi = (from ≤ lo) × (lo ≤ hi) × (hi ≤ length xs) × Below xs x from lo
+
+-- The item at `at` is below `x`, so all up to it are, and the search goes on after it.
+pub gallop_past : (xs : List ℕ) (x from lo hi at v hi' : ℕ)
+    → Sorted xs
+    → GallopState xs x from lo hi
+    → lo ≤ at
+    → get_elem? xs at ≡ some v
+    → v < x
+    → at + 1 ≤ hi'
+    → hi' ≤ length xs
+    → GallopState xs x from (at + 1) hi'
+gallop_past xs x from lo hi at v hi' s state le found lt up fits =
+    (omega only (state.0, le), up, fits, below-upto xs x from at v s found lt)
+
+pub gallop_end : (xs : List ℕ) (x from lo hi : ℕ)
+    → GallopState xs x from lo hi
+    → (from ≤ lo) × (lo ≤ length xs)
+      × ((t y : ℕ) (rest : List ℕ) → from ≤ t → t < lo → drop t xs ≡ y ∷ rest → y < x)
+gallop_end xs x from lo hi state =
+    (state.0, omega only (state.1, state.2), below-drop xs x from lo (omega only (state.1, state.2)) state.3)

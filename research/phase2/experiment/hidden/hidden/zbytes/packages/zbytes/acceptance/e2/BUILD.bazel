@@ -1,0 +1,17 @@
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "acceptance",
+    proved = False,
+    deps = [
+        "//build/exp_hidden/zbytes/reference/e2:bytes",
+        "//library/std",
+    ],
+)
+
+rattle_test(
+    name = "acceptance_test",
+    size = "small",
+    crate = ":acceptance",
+    proved = False,
+)

@@ -1,0 +1,14 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.search.crate.needs use find-returns-clause-miss-goal
+
+pub ruleset default_tactic = (auto)
+
+-- A key that occurs at all occurs in the window of the whole log.
+pub find-returns-clause-miss {𝓁} : find-returns-clause-miss-goal {𝓁}
+find-returns-clause-miss known = λ none has.
+  known.find_in.ensures.miss none
+    (has.0, omega, grind only (at_bound _ has.0 has.1, known.len.ensures.value), has.1)

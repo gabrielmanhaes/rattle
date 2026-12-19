@@ -1,0 +1,158 @@
+//! Removing repeated numbers from a slice, in place.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod tests;
+
+ghost { from native.List use set };
+
+/// How many blocks `dedup` splits the ids that it keeps into, at most.
+const BLOCKS: usize = 4096;
+
+/// Moves one copy of each distinct value in `items` other than 0 to its front, and returns how many
+/// there are. It keeps the first occurrence of each value, in the order of those occurrences, and
+/// removes the later ones and every 0, which marks a slot with no item. The removed items follow the
+/// kept ones, in no particular order, so `items` holds what it held before, rearranged.
+///
+/// It doesn't allocate, and it is fast on almost sorted input: an id above every id kept so far costs
+/// nothing to check, and the search for any other id skips the kept ids that are all below it or all
+/// above it, a block at a time. On input that is far from sorted, a search may still look at every
+/// kept id.
+pub fn dedup(items: &mut [u32]) -> usize
+    ensures within { result ≤ length items.old }
+    ensures distinct { specs.Perm (take result items.new) (specs.firsts items.old) }
+    ensures in_order { take result items.new ≡ specs.firsts items.old }
+    ensures rearranged { specs.Perm items.new items.old }
+{
+    // So that a search for an id can skip most of what is kept, the kept ids are split into blocks of
+    // about `size`, and each block is summarized: block `b` is `items[bounds[b]..bounds[b + 1]]`, none
+    // of its ids is below `lows[b]`, and no kept id before its end is above `highs[b]`.
+    let size = items.len() / BLOCKS + 1;
+    let mut bounds = [0usize; BLOCKS + 1];
+    let mut lows = [0u32; BLOCKS];
+    let mut highs = [0u32; BLOCKS];
+    let mut blocks = 0;
+    // No kept id is above `top`.
+    let mut top = 0;
+    let mut kept = 0;
+    let mut i = 0;
+    while i < items.len() {
+        let x = items[i];
+        let fresh = if x > top {
+            top = x;
+            true
+        } else if x == 0 || (kept > 0 && items[kept - 1] == x) {
+            false
+        } else {
+            !seen(items, kept, x, &bounds, &lows, &highs, blocks)
+        };
+        if fresh {
+            // `items[kept]` was removed, unless it is `x` itself, so swap it with `x`.
+            items[i] = items[kept];
+            keep(items, kept, x, top, size, &mut bounds, &mut lows, &mut highs, &mut blocks);
+            kept += 1;
+        }
+        i += 1;
+    }
+    kept
+}
+
+/// Whether `x` is among `items[..kept]`, which `bounds`, `lows` and `highs` summarize in `blocks` blocks.
+fn seen(
+    items: &[u32],
+    kept: usize,
+    x: u32,
+    bounds: &[usize; BLOCKS + 1],
+    lows: &[u32; BLOCKS],
+    highs: &[u32; BLOCKS],
+    blocks: usize,
+) -> bool
+    requires { specs.Summarizes items.now kept bounds.now lows.now highs.now blocks }
+    ensures { result ≡ specs.has x (take kept items.now) }
+{
+    // Find a block such that every id before it is below `x`.
+    let mut lo = 0;
+    let mut hi = blocks;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if highs[mid] < x {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    // Look through it and the later blocks, except those whose ids are all above `x`.
+    let mut b = lo;
+    while b < blocks {
+        if lows[b] <= x {
+            let mut p = bounds[b];
+            while p < bounds[b + 1] {
+                if items[p] == x {
+                    return true;
+                }
+                p += 1;
+            }
+        }
+        b += 1;
+    }
+    false
+}
+
+/// Keeps `x` at `items[kept]`, and adds it to the summary of `items[..kept]`: to its last block, or to a
+/// new block once that has `size` ids. No id in `items[..kept]` is above `top`, and nor is `x`.
+fn keep(
+    items: &mut [u32],
+    kept: usize,
+    x: u32,
+    top: u32,
+    size: usize,
+    bounds: &mut [usize; BLOCKS + 1],
+    lows: &mut [u32; BLOCKS],
+    highs: &mut [u32; BLOCKS],
+    blocks: &mut usize,
+)
+    requires room { kept < length items.old }
+    requires summary { specs.Summarizes items.old kept bounds.old lows.old highs.old blocks.old }
+    requires above { specs.AtMost top kept items.old × x ≤ top }
+    ensures written { items.new ≡ set items.old kept x }
+    ensures summary { specs.Summarizes items.new (kept + 1) bounds.new lows.new highs.new blocks.new }
+{
+    let (last, low) = if *blocks == 0 || (kept - bounds[*blocks - 1] >= size && *blocks < BLOCKS) {
+        (*blocks, x)
+    } else if x < lows[*blocks - 1] {
+        (*blocks - 1, x)
+    } else {
+        (*blocks - 1, lows[*blocks - 1])
+    };
+    lows[last] = low;
+    highs[last] = top;
+    bounds[last + 1] = kept + 1;
+    *blocks = last + 1;
+    items[kept] = x;
+}
+
+/// Collapses each run of equal adjacent items in `items` into one item, moves those items to its
+/// front in their original order, and returns how many there are, like Unix `uniq`. On sorted
+/// `items` that is each distinct value once, in increasing order. The removed items follow the kept
+/// ones, in no particular order, so `items` holds what it held before, rearranged.
+pub fn dedup_sorted(items: &mut [u32]) -> usize
+    ensures within { result ≤ length items.old }
+    ensures runs { take result items.new ≡ specs.runs items.old }
+    ensures rearranged { specs.Perm items.new items.old }
+{
+    let mut kept = 0;
+    let mut i = 0;
+    while i < items.len() {
+        let x = items[i];
+        if kept == 0 || items[kept - 1] != x {
+            // `items[kept]` was removed, unless it is `x` itself, so swap it with `x`.
+            items[i] = items[kept];
+            items[kept] = x;
+            kept += 1;
+        }
+        i += 1;
+    }
+    kept
+}

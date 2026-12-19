@@ -1,0 +1,17 @@
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "acceptance",
+    proved = False,
+    deps = [
+        "//build/exp_hidden/dedup/reference/e2:dedup",
+        "//library/std",
+    ],
+)
+
+rattle_test(
+    name = "acceptance_test",
+    crate = ":acceptance",
+    proved = False,
+    timeout = "long",
+)

@@ -1,0 +1,16 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.reqs.crate.needs use padded_field_read-returns-goal, trailing_spaces_read-returns-goal, inner_space_rejected-returns-goal
+
+pub ruleset default_tactic = (auto)
+
+pub padded_field_read-returns {𝓁} : padded_field_read-returns-goal {𝓁}
+padded_field_read-returns known = known.parse_u32.ensures.reads (grind_qf) (omega) (λ e. grind_qf) omega
+
+pub trailing_spaces_read-returns {𝓁} : trailing_spaces_read-returns-goal {𝓁}
+trailing_spaces_read-returns known = known.parse_u32.ensures.reads (grind_qf) (omega) (λ e. grind_qf) omega
+
+pub inner_space_rejected-returns {𝓁} : inner_space_rejected-returns-goal {𝓁}
+inner_space_rejected-returns known = known.parse_u32.ensures.rejects (λ d. omega only (d.1.0))

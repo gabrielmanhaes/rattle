@@ -1,0 +1,26 @@
+-- What looking up a key in a list of records means.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌+◌
+from RattleGenerated.Prelude use List, Some
+from native.Bool use eqb
+from native.List use get_elem?
+from std.Bool use cond
+from std.List use [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- `key` occurs among the items.
+abbrev pub Has : List ℕ → ℕ → Type 0
+Has items key = (i : ℕ) × (get_elem? items i ≡ Some key)
+
+-- `key` occurs among the items at a position from `start` up to but not including `end`.
+abbrev pub HasIn : List ℕ → ℕ → ℕ → ℕ → Type 0
+HasIn items key start end = (i : ℕ) × (start ≤ i) × (i < end) × (get_elem? items i ≡ Some key)
+
+-- `key` occurs at no position from `start` up to but not including `before`.
+abbrev pub AbsentIn : List ℕ → ℕ → ℕ → ℕ → Type 0
+AbsentIn items key start before = (j : ℕ) → start ≤ j → j < before → ¬ (get_elem? items j ≡ Some key)
+
+-- How many of the items are `key`.
+abbrev pub occurrences : ℕ → List ℕ → ℕ
+occurrences _ [] = 0
+occurrences key (x ∷ rest) = cond (eqb x key) 1 0 + occurrences key rest

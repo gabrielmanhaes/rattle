@@ -1,0 +1,239 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- A word's bytes, the first byte at which two words differ, and lists that start alike.
+
+from Prim.Native.Nat use bit_xor, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.bytes.specs use Loaded
+from Rattle.core.specs.Numbers.Bits use TrailingZeros
+from Rattle.format.specs.Bits use bits, from_lsb
+from Rattle.format.specs.Bytes use little_endian
+from Rattle.lemmas.specs.Base use
+    cases_eq, cases_lt, digits_div, digits_mod, field_of, mod-eq_of_lt, mod-lt, mod-mod-pow, mod-mul, pow-add,
+    pow_pos, suc-mul
+from Rattle.lemmas.specs.BitLaws use Bytes, from_lsb-lsb
+from Rattle.lemmas.specs.LittleEndian use bits-little_endian, little_endian-Bytes, take-little_endian
+from native.Bits use bit_xor-eq-zero_iff, bit_xor-mod-two-pow, bit_xor_self
+from native.Nat use min-eq_left, mod-one, zero-div, zero-mod
+from native.List use drop, drop-drop, drop-take, get_elem?, take, take-add, take-take
+from std.List use List, [], head-eq_of_cons-eq, tail-eq_of_cons-eq, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌
+from std.Option use none-ne-some, some, some-injective
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- loads
+
+-- What `n` bytes read as a number give, once their little-endian bytes are known.
+pub loaded : (n v : ℕ) (xs : List ℕ) → v < 2 ^ (n * 8) → little_endian n v ≡ take n xs → Loaded n v xs
+loaded n v xs small e = record {
+  value = e;
+  number =
+    sym (ap (λ (l : List ℕ). from_lsb (bits l)) (sym e)
+      ∙ ap from_lsb (bits-little_endian n v)
+      ∙ from_lsb-lsb (n * 8) v
+      ∙ mod-eq_of_lt small);
+  bytes = subst Bytes e (little_endian-Bytes n v);
+}
+
+-- ---- a number's low bytes are its low bits
+
+-- the low byte, and the bytes above it
+byte_digits : (n a : ℕ) → a % 2 ^ (suc n * 8) ≡ a / 256 % 2 ^ (n * 8) * 256 + a % 256
+byte_digits n a =
+    ap (λ (k : ℕ). a % 2 ^ k) (suc-mul n 8)
+    ∙ ap (λ (m : ℕ). a % m) (pow-add 2 (n * 8) 8)
+    ∙ mod-mul a (pow_pos (n * 8)) (pow_pos 8)
+
+pub le_eq : (n a b : ℕ) → a % 2 ^ (n * 8) ≡ b % 2 ^ (n * 8) → little_endian n a ≡ little_endian n b
+le_eq zero a b h = refl
+le_eq (suc n) a b h =
+    let ra : a % 256 < 256 = mod-lt a (pow_pos 8) in
+    let rb : b % 256 < 256 = mod-lt b (pow_pos 8) in
+    let e : a / 256 % 2 ^ (n * 8) * 256 + a % 256 ≡ b / 256 % 2 ^ (n * 8) * 256 + b % 256 =
+      sym (byte_digits n a) ∙ h ∙ byte_digits n b in
+    let low : a % 256 ≡ b % 256 =
+      sym (digits_mod (a / 256 % 2 ^ (n * 8)) ra)
+      ∙ ap (λ (x : ℕ). x % 256) e
+      ∙ digits_mod (b / 256 % 2 ^ (n * 8)) rb in
+    let high : a / 256 % 2 ^ (n * 8) ≡ b / 256 % 2 ^ (n * 8) =
+      sym (digits_div (a / 256 % 2 ^ (n * 8)) ra)
+      ∙ ap (λ (x : ℕ). x / 256) e
+      ∙ digits_div (b / 256 % 2 ^ (n * 8)) rb in
+    ap₂ (λ (x : ℕ) (l : List ℕ). x ∷ l) low (le_eq n (a / 256) (b / 256) high)
+
+pub le_mod : (n a b : ℕ) → little_endian n a ≡ little_endian n b → a % 2 ^ (n * 8) ≡ b % 2 ^ (n * 8)
+le_mod zero a b e = mod-one a ∙ sym (mod-one b)
+le_mod (suc n) a b e =
+    byte_digits n a
+    ∙ ap₂ (λ (x y : ℕ). x * 256 + y)
+        (le_mod n (a / 256) (b / 256) (tail-eq_of_cons-eq e)) (head-eq_of_cons-eq e)
+    ∙ sym (byte_digits n b)
+
+-- ---- lists that start alike
+
+pub shorter : (k n : ℕ) (x y : List ℕ) → k ≤ n → take n x ≡ take n y → take k x ≡ take k y
+shorter k n x y h e =
+    subst (λ (j : ℕ). take j x ≡ take j y) (min-eq_left h)
+      (sym (take-take k n x) ∙ ap (take k) e ∙ take-take k n y)
+
+pub join : (n m : ℕ) (x y : List ℕ)
+    → take n x ≡ take n y
+    → take m (drop n x) ≡ take m (drop n y)
+    → take (n + m) x ≡ take (n + m) y
+join n m x y e f = take-add n m x ∙ ap₂ (λ (p q : List ℕ). p ++ q) e f ∙ sym (take-add n m y)
+
+pub rest : (n m : ℕ) (x y : List ℕ) → take (n + m) x ≡ take (n + m) y → take m (drop n x) ≡ take m (drop n y)
+rest n m x y e =
+    let k : n + m - n ≡ m = omega in
+    subst (λ (j : ℕ). take j (drop n x) ≡ take j (drop n y)) k
+      (sym (drop-take n (n + m) x) ∙ ap (drop n) e ∙ drop-take n (n + m) y)
+
+-- If `r + 1` bytes differ, a match that runs through `n` stops before `r`.
+pub not_before : (r n : ℕ) (x y : List ℕ)
+    → take n x ≡ take n y
+    → take (r + 1) x ≢ take (r + 1) y
+    → n ≤ r
+not_before r n x y e ne =
+    elim (cases_lt r n) [
+      | inl lt ↦ absurd (ne (shorter (r + 1) n x y omega e))
+      | inr le ↦ le
+    ]
+
+-- the next byte, if both are the same
+take1 : (s : List ℕ) (i v : ℕ) → get_elem? s i ≡ some v → take 1 (drop i s) ≡ v ∷ []
+take1 [] i v e = absurd (none-ne-some v e)
+take1 (x ∷ s) zero v e = ap (λ (y : ℕ). y ∷ []) (some-injective x v e)
+take1 (x ∷ s) (suc i) v e = take1 s i v e
+
+pub one_more : (s : List ℕ) (a b n v w : ℕ)
+    → get_elem? s (a + n) ≡ some v
+    → get_elem? s (b + n) ≡ some w
+    → v ≡ w
+    → take n (drop a s) ≡ take n (drop b s)
+    → take (n + 1) (drop a s) ≡ take (n + 1) (drop b s)
+one_more s a b n v w ea eb same e =
+    join n 1 (drop a s) (drop b s) e
+      (ap (take 1) (drop-drop n a s)
+        ∙ take1 s (a + n) v ea
+        ∙ ap (λ (y : ℕ). y ∷ []) same
+        ∙ sym (take1 s (b + n) w eb)
+        ∙ sym (ap (take 1) (drop-drop n b s)))
+
+-- ---- a step of a match: a word at each position
+
+-- The first `c` bytes of a word that was loaded at `at`.
+word_prefix : (c at v : ℕ) (s : List ℕ)
+    → c ≤ 8
+    → little_endian 8 v ≡ take 8 (drop at s)
+    → take c (little_endian 8 v) ≡ take c (drop at s)
+word_prefix c at v s h e =
+    ap (take c) e ∙ take-take c 8 (drop at s) ∙ ap (λ (j : ℕ). take j (drop at s)) (min-eq_left h)
+
+-- The bytes after `done` at each position, as the words there.
+after : (c done a b x y : ℕ) (s : List ℕ)
+    → c ≤ 8
+    → little_endian 8 x ≡ take 8 (drop (a + done) s)
+    → little_endian 8 y ≡ take 8 (drop (b + done) s)
+    → take c (drop done (drop a s)) ≡ take c (drop done (drop b s))
+    → take c (little_endian 8 x) ≡ take c (little_endian 8 y)
+after c done a b x y s h ex ey e =
+    word_prefix c (a + done) x s h ex
+    ∙ sym (ap (take c) (drop-drop done a s))
+    ∙ e
+    ∙ ap (take c) (drop-drop done b s)
+    ∙ sym (word_prefix c (b + done) y s h ey)
+
+pub step_equal : (s : List ℕ) (a b done c x y : ℕ)
+    → c ≤ 8
+    → little_endian 8 x ≡ take 8 (drop (a + done) s)
+    → little_endian 8 y ≡ take 8 (drop (b + done) s)
+    → take done (drop a s) ≡ take done (drop b s)
+    → take c (little_endian 8 x) ≡ take c (little_endian 8 y)
+    → take (done + c) (drop a s) ≡ take (done + c) (drop b s)
+step_equal s a b done c x y h ex ey before same =
+    join done c (drop a s) (drop b s) before
+      (ap (take c) (drop-drop done a s)
+        ∙ sym (word_prefix c (a + done) x s h ex)
+        ∙ same
+        ∙ word_prefix c (b + done) y s h ey
+        ∙ sym (ap (take c) (drop-drop done b s)))
+
+pub step_stops : (s : List ℕ) (a b done c x y : ℕ)
+    → c < 8
+    → little_endian 8 x ≡ take 8 (drop (a + done) s)
+    → little_endian 8 y ≡ take 8 (drop (b + done) s)
+    → take (c + 1) (little_endian 8 x) ≢ take (c + 1) (little_endian 8 y)
+    → take (done + c + 1) (drop a s) ≢ take (done + c + 1) (drop b s)
+step_stops s a b done c x y h ex ey ne e =
+    let moved : done + c + 1 ≡ done + (c + 1) = omega in
+    ne (after (c + 1) done a b x y s omega ex ey
+          (rest done (c + 1) (drop a s) (drop b s)
+            (subst (λ (j : ℕ). take j (drop a s) ≡ take j (drop b s)) moved e)))
+
+-- ---- the first byte at which two words differ: the lowest set bit of `a ^ b`, over 8
+
+xor_low : (a b k : ℕ) → bit_xor a b % 2 ^ k ≡ 0 → a % 2 ^ k ≡ b % 2 ^ k
+xor_low a b k h = (bit_xor-eq-zero_iff (a % 2 ^ k) (b % 2 ^ k)).0 (sym (bit_xor-mod-two-pow k a b) ∙ h)
+
+xor_high : (a b k : ℕ) → a % 2 ^ k ≡ b % 2 ^ k → bit_xor a b % 2 ^ k ≡ 0
+xor_high a b k h =
+    bit_xor-mod-two-pow k a b
+    ∙ ap (λ (x : ℕ). bit_xor x (b % 2 ^ k)) h
+    ∙ bit_xor_self (b % 2 ^ k)
+
+count_bound : (n t : ℕ) → TrailingZeros 64 n t → t ≤ 64
+count_bound n t z =
+    elim (cases_eq n 0) [
+      | inl is_zero ↦ omega (z.of_zero is_zero)
+      | inr other ↦ omega ((z.below_one omega).0)
+    ]
+
+pub count_most : (a b t : ℕ) → TrailingZeros 64 (bit_xor a b) t → t / 8 ≤ 8
+count_most a b t z = omega (count_bound (bit_xor a b) t z)
+
+pub count_few : (a b t : ℕ) → TrailingZeros 64 (bit_xor a b) t → a ≢ b → t / 8 < 8
+count_few a b t z ne =
+    elim (cases_eq (bit_xor a b) 0) [
+      | inl is_zero ↦ absurd (ne ((bit_xor-eq-zero_iff a b).0 is_zero))
+      | inr other ↦ omega ((z.below_one omega).0)
+    ]
+
+pub count_all : (a b t : ℕ) → TrailingZeros 64 (bit_xor a b) t → a ≡ b → t / 8 ≡ 8
+count_all a b t z e = omega (z.of_zero ((bit_xor-eq-zero_iff a b).1 e))
+
+pub count_equal : (a b t : ℕ) → TrailingZeros 64 (bit_xor a b) t
+    → take (t / 8) (little_endian 8 a) ≡ take (t / 8) (little_endian 8 b)
+count_equal a b t z =
+    let r : ℕ = t / 8 in
+    let fits : r ≤ 8 = count_most a b t z in
+    let low : bit_xor a b % 2 ^ (r * 8) ≡ 0 =
+      sym (mod-mod-pow (bit_xor a b) (r * 8) t omega)
+      ∙ ap (λ (m : ℕ). m % 2 ^ (r * 8)) z.zeros
+      ∙ zero-mod (2 ^ (r * 8)) in
+    take-little_endian r 8 a fits
+    ∙ le_eq r a b (xor_low a b (r * 8) low)
+    ∙ sym (take-little_endian r 8 b fits)
+
+pub count_stops : (a b t : ℕ) → TrailingZeros 64 (bit_xor a b) t
+    → t / 8 < 8
+    → take (t / 8 + 1) (little_endian 8 a) ≢ take (t / 8 + 1) (little_endian 8 b)
+count_stops a b t z few e =
+    let n : ℕ = bit_xor a b in
+    let w : ℕ = (t / 8 + 1) * 8 in
+    let set : n / 2 ^ t % 2 ≡ 1 =
+      elim (cases_eq n 0) [
+        | inl is_zero ↦ absurd (omega (z.of_zero is_zero, few))
+        | inr other ↦ (z.below_one omega).1
+      ] in
+    let same : little_endian (t / 8 + 1) a ≡ little_endian (t / 8 + 1) b =
+      sym (take-little_endian (t / 8 + 1) 8 a omega) ∙ e ∙ take-little_endian (t / 8 + 1) 8 b omega in
+    let low : n % 2 ^ w ≡ 0 = xor_high a b w (le_mod (t / 8 + 1) a b same) in
+    let whole : w - t + t ≡ w = omega in
+    let above : n / 2 ^ t % 2 ^ (w - t) ≡ 0 =
+      sym (field_of n (w - t) t)
+      ∙ ap (λ (k : ℕ). n % 2 ^ k / 2 ^ t) whole
+      ∙ ap (λ (m : ℕ). m / 2 ^ t) low
+      ∙ zero-div (2 ^ t) in
+    let clear : n / 2 ^ t % 2 ≡ 0 =
+      sym (mod-mod-pow (n / 2 ^ t) 1 (w - t) omega) ∙ ap (λ (m : ℕ). m % 2) above in
+    absurd (omega (set, clear))

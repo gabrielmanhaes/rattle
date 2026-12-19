@@ -1,0 +1,54 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.freemap.crate.needs use
+    fill-loop-i-preserved-goal, fits-loop-i-preserved-goal, fits-returns-then-not-free-clause-no-goal
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from native.List use get_elem?-eq-get_or, get_or-set-ne, get_or-set_same, length
+from std.Bool use false
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- The cell that `fits` finds used is inside every block from `at` that would fit.
+pub fits-returns-then-not-free-clause-no {𝓁} : fits-returns-then-not-free-clause-no-goal {𝓁}
+fits-returns-then-not-free-clause-no known = λ _ fit.
+    let i = known.loop-i.i in
+    let inside : i < length known.args.free.now = omega in
+    grind_qf (fit.1 i known.loop-i.invariant.0 omega, get_elem?-eq-get_or known.args.free.now false inside)
+
+-- The cell at `i` is free too.
+pub fits-loop-i-preserved {𝓁} : fits-loop-i-preserved-goal {𝓁}
+fits-loop-i-preserved known =
+    let old = known.loop-i.invariant in
+    let i = known.loop-i.i in
+    let inside : i < length known.args.free.now = omega in
+    (omega, λ j low high.
+        let split : (j < i) ⊎ (i ≤ j) = omega in
+        elim split [
+          inl below ↦ old.1 j low below
+        | inr above ↦
+            let same : j ≡ i = omega in
+            rw same (grind_qf (get_elem?-eq-get_or known.args.free.now false inside)) ])
+
+-- Writing the cell at `i` changes no other cell.
+pub fill-loop-i-preserved {𝓁} : fill-loop-i-preserved-goal {𝓁}
+fill-loop-i-preserved known =
+    let old = known.loop-i.invariant in
+    let free = known.loop-i.free in
+    let i = known.loop-i.i in
+    let value = known.args.value in
+    let inside : i < length free = omega in
+    (omega, omega,
+     λ j low high.
+        let split : (j < i) ⊎ (i ≤ j) = omega in
+        elim split [
+          inl below ↦ rw (get_or-set-ne free i j value false omega) (old.2 j low below)
+        | inr above ↦
+            let same : j ≡ i = omega in
+            rw (same, get_or-set_same free i value false inside) refl ],
+     λ j outside.
+        rw (get_or-set-ne free i j value false omega)
+          (old.3 j (elim outside [ inl before ↦ inl before | inr after ↦ inr omega ])))

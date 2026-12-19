@@ -1,0 +1,410 @@
+-- What each scan of the map knows about the cells that it has read, and why each step keeps that.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.freemap.specs use AllAre, BestFit, Fits, NoFit, NoFitBetween, NoFitFrom, Run, SameOutside
+from native.List use
+    ext_get_or, get_elem?, get_or, get_or-eq_default, get_or-set-ne, get_or-set_same, length, set
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
+
+-- ---- Cells
+
+-- What the code reads at a cell inside the map.
+pub read : (cells : List Bool) (i : ℕ) (v : Bool) → get_elem? cells i ≡ some v → get_or cells i false ≡ v
+read [] _ _ found = absurd (grind only found)
+read (_ ∷ _) zero _ found = grind only found
+read (_ ∷ rest) (suc i) v found = read rest i v found
+
+clash : {b : Bool} → b ≡ true → b ≡ false → ⊥
+clash on off = grind only (on, off)
+
+-- A free cell is inside the map.
+inside : (cells : List Bool) (k : ℕ) → get_or cells k false ≡ true → k < length cells
+inside cells k on =
+    let side : (k < length cells) ⊎ (length cells ≤ k) = omega in
+    elim side [
+      | inl below ↦ below
+      | inr past ↦ absurd (clash on (get_or-eq_default cells false past))
+    ]
+
+-- A run of free cells that isn't empty ends inside the map.
+ends_inside : (cells : List Bool) (start len : ℕ) → AllAre cells start len true → 0 < len → start + len ≤ length cells
+ends_inside cells start len all pos =
+    let last = inside cells (start + len - 1) (all (start + len - 1) (omega only pos) (omega only pos)) in
+    omega only (last, pos)
+
+-- A maximal run that holds `size` cells starts a block of them.
+run_fits : (cells : List Bool) (size start other : ℕ) → Run cells start other → size ≤ other → 0 < size
+    → Fits cells start size
+run_fits cells size start other (all, _, _) big pos =
+    (omega only (ends_inside cells start other all (omega only (big, pos)), big), λ k lo hi. all k lo (omega only (hi, big)))
+
+-- ---- `fill`
+
+-- The cells from `at` up to `i` are `value`, and each cell outside them is as it was.
+abbrev pub FillInv : List Bool → List Bool → ℕ → ℕ → ℕ → ℕ → Bool → Type 0
+FillInv old now at size end i value =
+    (at ≤ i) × (i ≤ end) × (end ≡ at + size)
+  × ((k : ℕ) → at ≤ k → k < i → get_or now k false ≡ value)
+  × ((k : ℕ) → (k < at) ⊎ (i ≤ k) → get_or now k false ≡ get_or old k false)
+
+pub fill_init : (old : List Bool) (at size end : ℕ) (value : Bool) → end ≡ at + size → FillInv old old at size end at value
+fill_init old at size end value sum =
+    (omega, omega only sum, sum, λ k lo hi. absurd (omega only (lo, hi)), λ k _. refl)
+
+pub fill_step : (old now : List Bool) (at size end i next : ℕ) (value : Bool)
+    → length now ≡ length old → at + size ≤ length old → i < end → next ≡ i + 1
+    → FillInv old now at size end i value → FillInv old (set now i value) at size end next value
+fill_step old now at size end i next value same fits below step (lo, hi, sum, done, kept) =
+    ( omega only (lo, step)
+    , omega only (below, step)
+    , sum
+    , λ k from to.
+        let side : (k ≡ i) ⊎ (k < i) = omega only (step, to) in
+        elim side [
+          | inl here ↦
+              ap (λ j. get_or (set now i value) j false) here
+              ∙ get_or-set_same now i value false (omega only (same, fits, below, sum))
+          | inr earlier ↦ get_or-set-ne now i k value false (λ e. omega only (e, earlier)) ∙ done k from earlier
+        ]
+    , λ k out. get_or-set-ne now i k value false (λ e. omega only (e, out, lo, step)) ∙ kept k (omega only (out, step))
+    )
+
+pub fill_all : (old now new : List Bool) (at size end i : ℕ) (value : Bool)
+    → new ≡ now → end ≤ i → FillInv old now at size end i value → AllAre new at size value
+fill_all old now new at size end i value is past (lo, hi, sum, done, kept) =
+    subst⁻¹ (λ l. AllAre l at size value) is (λ k from to. done k from (omega only (to, past, hi, sum)))
+
+pub fill_keeps : (old now new : List Bool) (at size end i : ℕ) (value : Bool)
+    → new ≡ now → length now ≡ length old → end ≤ i → FillInv old now at size end i value
+    → SameOutside old new at size
+fill_keeps old now new at size end i value is same past (lo, hi, sum, done, kept) =
+    subst⁻¹ (λ l. SameOutside old l at size) is (same, λ k out. kept k (omega only (out, past, hi, sum)))
+
+-- With no cells to change, nothing changes.
+pub unchanged : (old new : List Bool) (at size : ℕ) → SameOutside old new at size → size ≡ 0 → new ≡ old
+unchanged old new at size (long, same) none = ext_get_or false new old long (λ k _. same k (omega only none))
+
+-- ---- `first_fit`
+
+-- The tail of `run` free cells before `i` starts at `from` or just after a used cell, and no block of `size` free
+-- cells starts at or after `from` and ends by `i`.
+abbrev pub FirstInv : List Bool → ℕ → ℕ → ℕ → ℕ → Type 0
+FirstInv cells from size i run =
+    (from + run ≤ i)
+  × (run < size)
+  × AllAre cells (i - run) run true
+  × ((before : ℕ) → before + 1 ≡ i - run → from ≤ before → get_or cells before false ≡ false)
+  × ((start : ℕ) → from ≤ start → start + size ≤ i → Fits cells start size → ⊥)
+
+pub first_init : (cells : List Bool) (from size : ℕ) → 0 < size → FirstInv cells from size from 0
+first_init cells from size pos =
+    ( omega
+    , pos
+    , λ k lo hi. absurd (omega only (lo, hi))
+    , λ before is lo. absurd (omega only (is, lo))
+    , λ start lo hi _. omega only (lo, hi, pos)
+    )
+
+pub first_free : (cells : List Bool) (from size i run i' run' : ℕ)
+    → get_or cells i false ≡ true → run' ≡ run + 1 → ¬ (run' ≡ size) → i' ≡ i + 1
+    → FirstInv cells from size i run → FirstInv cells from size i' run'
+first_free cells from size i run i' run' on grew short step (room, few, tail, left, none) =
+    ( omega only (room, grew, step)
+    , omega only (few, grew, short)
+    , λ k lo hi.
+        let side : (k ≡ i) ⊎ (k < i) = omega only (hi, grew, step, room) in
+        elim side [
+          | inl here ↦ ap (λ j. get_or cells j false) here ∙ on
+          | inr earlier ↦ tail k (omega only (lo, grew, step, room)) (omega only (earlier, room))
+        ]
+    , λ before is lo. left before (omega only (is, grew, step, room)) lo
+    , λ start lo hi fits.
+        let side : (start + size ≤ i) ⊎ (start + size ≡ i + 1) = omega only (hi, step) in
+        elim side [
+          | inl early ↦ none start lo early fits
+          | inr late ↦
+              -- Such a block reaches back past the tail, over the used cell just before it.
+              clash
+                (fits.1 (i - run - 1) (omega only (late, few, grew, short, room)) (omega only (late, room)))
+                (left (i - run - 1) (omega only (late, few, grew, short, room))
+                  (omega only (late, few, grew, short, room, lo)))
+        ]
+    )
+
+pub first_used : (cells : List Bool) (from size i run i' run' : ℕ)
+    → get_or cells i false ≡ false → run' ≡ 0 → i' ≡ i + 1
+    → FirstInv cells from size i run → FirstInv cells from size i' run'
+first_used cells from size i run i' run' off reset step (room, few, tail, left, none) =
+    ( omega only (room, reset, step)
+    , omega only (few, reset)
+    , λ k lo hi. absurd (omega only (lo, hi, reset))
+    , λ before is lo. ap (λ j. get_or cells j false) (omega only (is, reset, step)) ∙ off
+    , λ start lo hi fits.
+        let side : (start + size ≤ i) ⊎ (start + size ≡ i + 1) = omega only (hi, step) in
+        elim side [
+          | inl early ↦ none start lo early fits
+          | inr late ↦ clash (fits.1 i (omega only (late, few)) (omega only late)) off
+        ]
+    )
+
+pub first_found : (cells : List Bool) (from size i run at : ℕ)
+    → i < length cells → get_or cells i false ≡ true → run + 1 ≡ size → at ≡ i + 1 - size
+    → FirstInv cells from size i run
+    → Fits cells at size × (from ≤ at) × NoFitBetween cells from at size
+first_found cells from size i run at within on full is (room, few, tail, left, none) =
+    ( ( omega only (within, full, is, room)
+      , λ k lo hi.
+          let side : (k ≡ i) ⊎ (k < i) = omega only (hi, is, full, room) in
+          elim side [
+            | inl here ↦ ap (λ j. get_or cells j false) here ∙ on
+            | inr earlier ↦ tail k (omega only (lo, is, full, room)) (omega only (earlier, room))
+          ]
+      )
+    , omega only (room, full, is)
+    , λ start lo hi fits. none start lo (omega only (hi, is, full, room)) fits
+    )
+
+pub first_missing : (cells : List Bool) (from size i run : ℕ) → length cells ≤ i → FirstInv cells from size i run
+    → NoFitFrom cells from size
+first_missing cells from size i run past (_, _, _, _, none) start lo fits = none start lo (omega only (past, fits.0)) fits
+
+-- ---- `best_fit`
+
+-- The `run` cells before `i` are free, and the cell before them is used, or they start the map.
+abbrev pub Tail : List Bool → ℕ → ℕ → Type 0
+Tail cells i run =
+    (run ≤ i)
+  × AllAre cells (i - run) run true
+  × ((before : ℕ) → before + 1 ≡ i - run → get_or cells before false ≡ false)
+
+-- Of the maximal runs that hold `size` cells and end before `i`, none is shorter than `len`, and each that starts
+-- before `at` is longer.
+abbrev pub Beats : List Bool → ℕ → ℕ → ℕ → ℕ → Type 0
+Beats cells size i at len =
+    (start other : ℕ) → Run cells start other → size ≤ other → start + other < i
+    → (len ≤ other) × (start < at → len < other)
+
+-- Each block of `size` free cells that ends by `i` is inside the tail.
+abbrev pub InTail : List Bool → ℕ → ℕ → ℕ → Type 0
+InTail cells size i run = (start : ℕ) → Fits cells start size → start + size ≤ i → i - run ≤ start
+
+-- With `len` 0, nothing holds `size` cells yet. Otherwise `at` starts the best run so far, which ended before the tail.
+abbrev pub Chosen : List Bool → ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+Chosen cells size i run at len =
+    ((len ≡ 0) × InTail cells size i run)
+  ⊎ ((0 < len) × Run cells at len × (size ≤ len) × (at + len + run < i) × Beats cells size i at len)
+
+abbrev pub BestInv : List Bool → ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+BestInv cells size i run at len =
+    (i ≤ length cells + 1) × (length cells < i → run ≡ 0) × Tail cells i run × Chosen cells size i run at len
+
+-- The tail ends at a used cell, so it is a maximal run.
+tail_run : (cells : List Bool) (i run : ℕ) → Tail cells i run → get_or cells i false ≡ false → Run cells (i - run) run
+tail_run cells i run (few, all, left) off = (all, left, ap (λ j. get_or cells j false) (omega only few) ∙ off)
+
+-- A maximal run that isn't empty and ends where the tail does starts where the tail does.
+same_run : (cells : List Bool) (i run start other : ℕ) → Tail cells i run → Run cells start other → 0 < other
+    → start + other ≡ i → start ≡ i - run
+same_run cells i run start other (few, all, left) (all', before, _) pos ends =
+    let side : (start < i - run) ⊎ ((start ≡ i - run) ⊎ (i - run < start)) = omega in
+    elim side [
+      | inl early ↦
+          absurd
+            (clash (all' (i - run - 1) (omega only early) (omega only (early, ends, few)))
+              (left (i - run - 1) (omega only early)))
+      | inr rest ↦
+          elim rest [
+            | inl same ↦ same
+            | inr late ↦
+                absurd
+                  (clash (all (start - 1) (omega only late) (omega only (late, ends, pos, few)))
+                    (before (start - 1) (omega only late)))
+          ]
+    ]
+
+reset : (cells : List Bool) (i : ℕ) → get_or cells i false ≡ false → i ≤ length cells
+    → (i + 1 ≤ length cells + 1) × (length cells < i + 1 → ◌≡◌ {A = ℕ} 0 0) × Tail cells (i + 1) 0
+reset cells i off within =
+    ( omega only within
+    , λ _. refl
+    , (omega, λ k lo hi. absurd (omega only (lo, hi)), λ before is. ap (λ j. get_or cells j false) (omega only is) ∙ off)
+    )
+
+pub best_few : (cells : List Bool) (size i run at len : ℕ) → BestInv cells size i run at len → run ≤ i
+best_few cells size i run at len (_, _, (few, _, _), _) = few
+
+pub best_init : (cells : List Bool) (size : ℕ) → BestInv cells size 0 0 0 0
+best_init cells size =
+    ( omega
+    , λ past. absurd (omega only past)
+    , (omega, λ k lo hi. absurd (omega only (lo, hi)), λ before is. absurd (omega only is))
+    , inl (refl, λ start _ ends. omega)
+    )
+
+-- Each step keeps the invariant. The ends of the reads, and of the steps, have their own names in the goals.
+pub moved : (cells : List Bool) (size i run at len i' run' at' len' : ℕ)
+    → i' ≡ i → run' ≡ run → at' ≡ at → len' ≡ len
+    → BestInv cells size i run at len → BestInv cells size i' run' at' len'
+moved cells size i run at len i' run' at' len' ei er ea el inv =
+    subst⁻¹ (λ (z : ℕ × ℕ × ℕ × ℕ). BestInv cells size z.0 z.1 z.2 z.3) (λ k. (ei k, er k, ea k, el k)) inv
+
+-- A free cell makes the tail longer.
+pub best_free : (cells : List Bool) (size i run at len : ℕ)
+    → get_or cells i false ≡ true → BestInv cells size i run at len → BestInv cells size (i + 1) (run + 1) at len
+best_free cells size i run at len on (within, ended, (few, all, left), chosen) =
+    let here = inside cells i on in
+    ( omega only here
+    , λ past. absurd (omega only (past, here))
+    , ( omega only few
+      , λ k lo hi.
+          let side : (k ≡ i) ⊎ (k < i) = omega only (hi, few) in
+          elim side [
+            | inl now ↦ ap (λ j. get_or cells j false) now ∙ on
+            | inr earlier ↦ all k (omega only (lo, few)) (omega only (earlier, few))
+          ]
+      , λ before is. left before (omega only (is, few))
+      )
+    , elim chosen [
+        | inl z ↦
+            let (none, inner) = z in
+            inl (none, λ start fits ends.
+              let side : (i - run ≤ start) ⊎ (start < i - run) = omega in
+              elim side [
+                | inl ok ↦ omega only (ok, few)
+                | inr early ↦
+                    let side2 : (start + size ≤ i) ⊎ (start + size ≡ i + 1) = omega only ends in
+                    elim side2 [
+                      | inl short ↦ absurd (omega only (inner start fits short, early))
+                      | inr long ↦
+                          absurd
+                            (clash (fits.1 (i - run - 1) (omega only early) (omega only (long, early, few)))
+                              (left (i - run - 1) (omega only early)))
+                    ]
+              ])
+        | inr z ↦
+            let (pos, r, big, order, beats) = z in
+            inr (pos, r, big, omega only order, λ start other r' big' ends.
+              let side : (start + other < i) ⊎ (start + other ≡ i) = omega only ends in
+              elim side [
+                | inl early ↦ beats start other r' big' early
+                | inr last ↦ absurd (clash (ap (λ j. get_or cells j false) last ∙ on) r'.2)
+              ])
+      ]
+    )
+
+-- A used cell ends the tail, which becomes the best run so far.
+pub best_take : (cells : List Bool) (size i run at len : ℕ)
+    → 0 < size → get_or cells i false ≡ false → i ≤ length cells → size ≤ run → (len ≡ 0) ⊎ (run < len)
+    → BestInv cells size i run at len → BestInv cells size (i + 1) 0 (i - run) run
+best_take cells size i run at len pos off within big better (_, _, tail, chosen) =
+    let (a, b, c) = reset cells i off within in
+    let (few, all, left) = tail in
+    ( a, b, c
+    , inr ( omega only (big, pos)
+          , tail_run cells i run tail off
+          , big
+          , omega only few
+          , λ start other r' big' ends.
+              let side : (start + other ≡ i) ⊎ (start + other < i) = omega only ends in
+              elim side [
+                | inl last ↦
+                    let same = same_run cells i run start other tail r' (omega only (big', pos)) last in
+                    (omega only (same, last, few), λ lt. absurd (omega only (lt, same)))
+                | inr early ↦
+                    elim chosen [
+                      | inl z ↦
+                          let (none, inner) = z in
+                          let lo = inner start (run_fits cells size start other r' big' pos) (omega only (big', early)) in
+                          absurd (clash (all (start + other) (omega only lo) (omega only (early, few))) r'.2)
+                      | inr z ↦
+                          let (pos', r, big0, order, beats) = z in
+                          let (shorter, _) = beats start other r' big' early in
+                          let less : run < len =
+                              elim better [
+                                | inl empty ↦ absurd (omega only (empty, pos'))
+                                | inr lt ↦ lt
+                              ] in
+                          (omega only (less, shorter), λ _. omega only (less, shorter))
+                    ]
+              ]
+          )
+    )
+
+-- A used cell ends the tail, and the best run so far stays.
+pub best_keep : (cells : List Bool) (size i run at len : ℕ)
+    → 0 < size → get_or cells i false ≡ false → i ≤ length cells → (run < size) ⊎ ((0 < len) × (len ≤ run))
+    → BestInv cells size i run at len → BestInv cells size (i + 1) 0 at len
+best_keep cells size i run at len pos off within worse (_, _, tail, chosen) =
+    let (a, b, c) = reset cells i off within in
+    let (few, all, left) = tail in
+    ( a, b, c
+    , elim chosen [
+        | inl z ↦
+            let (none, inner) = z in
+            let small : run < size =
+                elim worse [
+                  | inl lt ↦ lt
+                  | inr w ↦ absurd (omega only (w.0, none))
+                ] in
+            inl (none, λ start fits ends.
+              let side : (start + size ≡ i + 1) ⊎ (start + size ≤ i) = omega only ends in
+              elim side [
+                | inl last ↦ absurd (clash (fits.1 i (omega only (last, pos)) (omega only last)) off)
+                | inr early ↦ absurd (omega only (inner start fits early, early, small, few))
+              ])
+        | inr z ↦
+            let (pos', r, big, order, beats) = z in
+            inr (pos', r, big, omega only order, λ start other r' big' ends.
+              let side : (start + other ≡ i) ⊎ (start + other < i) = omega only ends in
+              elim side [
+                | inl last ↦
+                    let same = same_run cells i run start other tail r' (omega only (big', pos)) last in
+                    let longer : (0 < len) × (len ≤ run) =
+                        elim worse [
+                          | inl lt ↦ absurd (omega only (lt, big', same, last, few))
+                          | inr w ↦ w
+                        ] in
+                    (omega only (longer.1, same, last, few), λ lt. absurd (omega only (lt, same, order)))
+                | inr early ↦ beats start other r' big' early
+              ])
+      ]
+    )
+
+-- After the end of the map, with nothing chosen, no block fits.
+pub best_none : (cells : List Bool) (size i run at len : ℕ) → length cells < i → len ≡ 0 → BestInv cells size i run at len
+    → NoFit cells size
+best_none cells size i run at len past empty (within, ended, _, chosen) start fits =
+    elim chosen [
+      | inl z ↦ omega only (z.1 start fits (omega only (fits.0, past)), ended past, within, past, fits.0)
+      | inr z ↦ omega only (z.0, empty)
+    ]
+
+best_found : (cells : List Bool) (size i run at len : ℕ) → 0 < size → length cells < i → ¬ (len ≡ 0)
+    → BestInv cells size i run at len → Fits cells at size × BestFit cells at size
+best_found cells size i run at len pos past nonzero (_, _, _, chosen) =
+    elim chosen [
+      | inl z ↦ absurd (nonzero z.0)
+      | inr z ↦
+          let (some', r, big, order, beats) = z in
+          let ends = ends_inside cells at len r.0 some' in
+          let early : (start other : ℕ) → Run cells start other → size ≤ other → start + other < i =
+              λ start other r' big'. omega only (ends_inside cells start other r'.0 (omega only (big', pos)), past) in
+          ( (omega only (ends, big), λ k lo hi. r.0 k lo (omega only (hi, big)))
+          , ( len
+            , ( r
+              , big
+              , λ start other r' big'. (beats start other r' big' (early start other r' big')).0
+              , λ start other r' big' lt. (beats start other r' big' (early start other r' big')).1 lt
+              )
+            )
+          )
+    ]
+
+-- After the end of the map, the run chosen is the best fit.
+pub best_some : (cells : List Bool) (size i run at len found : ℕ) → found ≡ at → 0 < size → length cells < i
+    → ¬ (len ≡ 0) → BestInv cells size i run at len → Fits cells found size × BestFit cells found size
+best_some cells size i run at len found is pos past nonzero inv =
+    subst⁻¹ (λ a. Fits cells a size × BestFit cells a size) is (best_found cells size i run at len pos past nonzero inv)

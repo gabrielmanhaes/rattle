@@ -1,0 +1,53 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.select.crate.given use best_fit-given, kth_smallest-given, max_index-given
+from Rattle.select.crate.proofs.Counts use
+    AtMostBefore, FitsAtMostBefore, FitsBelowBefore, NoneFitBefore, OutsideBefore
+from Rattle.select.specs use AllBeforeBelow, at_most, below, clamped
+from native.List use drop, get_elem?, length
+from std.Bool use false, true
+from std.Option use some
+from std.Path use ◌≡◌
+
+abbrev pub max_index {𝓁} : max_index-given {𝓁, _}
+max_index = record {
+  scan = λ now.
+      (now.best < now.index)
+      × (now.index ≤ length now.items.now)
+      × (get_elem? now.items.now now.best ≡ some now.top)
+      × AtMostBefore now.items.now now.index now.top
+      × AllBeforeBelow now.items.now now.best now.top;
+  scan-measure = λ now. now.count - now.index;
+}
+
+abbrev pub best_fit {𝓁} : best_fit-given {𝓁, _}
+best_fit = record {
+  scan = λ now.
+      (now.index ≤ length now.items.now)
+      × (now.found ≡ false → NoneFitBefore now.items.now now.limit now.index)
+      × (now.found ≡ true
+          → (now.best < now.index)
+            × (get_elem? now.items.now now.best ≡ some now.top)
+            × (now.top ≤ now.limit)
+            × FitsAtMostBefore now.items.now now.limit now.index now.top
+            × FitsBelowBefore now.items.now now.limit now.best now.top);
+  scan-measure = λ now. now.count - now.index;
+}
+
+abbrev pub kth_smallest {𝓁} : kth_smallest-given {𝓁, _}
+kth_smallest = record {
+  climb = λ now.
+      (now.target ≡ clamped now.items.now now.args.k)
+      × (now.target < length now.items.now)
+      × (below now.value now.items.now ≤ now.target);
+  climb-measure = λ now. 4294967296 - now.value;
+  scan = λ now.
+      (now.index ≤ length now.items.now)
+      × (now.covered ≤ now.index)
+      × (now.covered + at_most now.value (drop now.index now.items.now) ≡ at_most now.value now.items.now)
+      × (now.above ≡ false → AtMostBefore now.items.now now.index now.value)
+      × (now.above ≡ true → (now.value < now.next) × OutsideBefore now.items.now now.index now.value now.next);
+  scan-measure = λ now. now.count - now.index;
+}

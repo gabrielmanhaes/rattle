@@ -1,0 +1,52 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.select.crate.given use best_fit-given, kth_smallest-given, max_index-given
+from Rattle.select.specs use AllBeforeBelow, at_most, below, clamped
+from RattleGenerated.Prelude use Some
+from native.List use drop, get_elem?, length
+from std.Bool use false, true
+from std.Path use ◌≡◌
+
+abbrev pub max_index {𝓁} : max_index-given {𝓁, _}
+max_index = record {
+  loop-i = λ now. (now.n ≡ length now.items.now) × (now.best < now.i) × (now.i ≤ now.n)
+    × (get_elem? now.items.now now.best ≡ Some now.largest)
+    × ((j y : ℕ) → j < now.i → get_elem? now.items.now j ≡ Some y → y ≤ now.largest)
+    × AllBeforeBelow now.items.now now.best now.largest;
+  loop-i-measure = λ now. now.n - now.i;
+}
+
+abbrev pub best_fit {𝓁} : best_fit-given {𝓁, _}
+best_fit = record {
+  loop-lo = λ now. (now.lo ≤ now.hi) × (now.hi ≤ length now.items.now)
+    × ((i x : ℕ) → i < now.lo → get_elem? now.items.now i ≡ Some x → x ≤ now.limit)
+    × ((i x : ℕ) → now.hi ≤ i → get_elem? now.items.now i ≡ Some x → now.limit < x);
+  loop-lo-measure = λ now. now.hi - now.lo;
+  loop-start = λ now. (now.start ≤ now.end) × (now.end < now.lo) × (now.lo ≤ length now.items.now)
+    × ((i x : ℕ) → i < now.lo → get_elem? now.items.now i ≡ Some x → x ≤ now.best)
+    × ((i x : ℕ) → now.lo ≤ i → get_elem? now.items.now i ≡ Some x → now.limit < x)
+    × ((i x : ℕ) → i < now.start → get_elem? now.items.now i ≡ Some x → x < now.best)
+    × ((i x : ℕ) → now.end ≤ i → get_elem? now.items.now i ≡ Some x → now.best ≤ x)
+    × (now.best ≤ now.limit);
+  loop-start-measure = λ now. now.end - now.start;
+}
+
+abbrev pub kth_smallest {𝓁} : kth_smallest-given {𝓁, _}
+kth_smallest = record {
+  values = λ now. (now.n ≡ length now.items.now) × (now.target < now.n)
+    × (now.target ≡ clamped now.items.now now.args.k)
+    × (below now.value now.items.now ≤ now.target);
+  values-measure = λ now. 4294967295 - now.value;
+  loop-j = λ now. (now.n ≡ length now.items.now) × (now.target < now.n)
+    × (now.target ≡ clamped now.items.now now.args.k)
+    × (below now.value now.items.now ≤ now.target)
+    × (now.j ≤ now.n) × (now.count ≤ now.j)
+    × (now.count + at_most now.value (drop now.j now.items.now) ≡ at_most now.value now.items.now)
+    × (now.found ≡ false → now.count ≡ now.j)
+    × (now.found ≡ true → now.value < now.next)
+    × ((i y : ℕ) → i < now.j → get_elem? now.items.now i ≡ Some y → now.value < y
+        → (now.found ≡ true) × (now.next ≤ y));
+  loop-j-measure = λ now. now.n - now.j;
+}

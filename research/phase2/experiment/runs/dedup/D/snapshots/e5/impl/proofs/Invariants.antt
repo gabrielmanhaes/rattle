@@ -1,0 +1,22 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.dedup.crate.given use dedup_sorted-given
+from Rattle.dedup.specs use runs
+from native.List use drop, length, take
+from std.List use Perm
+from std.Path use ◌≡◌
+
+-- `items[..kept]` is one item per run of what `items[..i]` was, `items[i..]` is as it was, and
+-- nothing was lost.
+abbrev pub dedup_sorted {𝓁} : dedup_sorted-given {𝓁, _}
+dedup_sorted = record {
+  loop-i = λ now.
+    (1 ≤ now.kept) × (now.kept ≤ now.i) × (now.i ≤ now.len)
+    × (now.len ≡ length now.args.items.old)
+    × (take now.kept now.items.old ≡ runs (take now.i now.args.items.old))
+    × (drop now.i now.items.old ≡ drop now.i now.args.items.old)
+    × Perm now.items.old now.args.items.old;
+  loop-i-measure = λ now. now.len - now.i;
+}

@@ -1,0 +1,12 @@
+from RattleGenerated.Prelude use ThisTarget
+mod ForTests ⦃this_target : ThisTarget⦄ where
+
+from Rattle.search.crate.needs use
+    tests-finds_in_a_window_past_the_end-prove-goal, tests-finds_the_last_key_of_a_sorted_log-prove-goal
+
+-- In these the tactic doesn't guess where the key is, so they name its position.
+pub tests-finds_in_a_window_past_the_end-prove {𝓁} : tests-finds_in_a_window_past_the_end-prove-goal {𝓁}
+tests-finds_in_a_window_past_the_end-prove known none = known.find_in-found.ensures.miss none (2, grind_qf, grind_qf, grind_qf)
+
+pub tests-finds_the_last_key_of_a_sorted_log-prove {𝓁} : tests-finds_the_last_key_of_a_sorted_log-prove-goal {𝓁}
+tests-finds_the_last_key_of_a_sorted_log-prove known none = known.find_sorted-found.ensures.miss none (2, grind_qf)

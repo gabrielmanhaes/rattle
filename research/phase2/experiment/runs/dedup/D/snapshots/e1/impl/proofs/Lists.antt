@@ -1,0 +1,95 @@
+-- What one more item does to `has`, `ends_with`, `firsts_after` and `runs_after`, and to the front of a slice.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.dedup.specs use ends_with, firsts_after, has, runs_after
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff
+from native.List use
+    drop, drop-eq-get_or-cons, drop-set_of_lt, get_elem?, get_or, get_or-set_same, get_or-take, length,
+    length-set, length-take_of_le, set, take, take-set_of_le, take-suc
+from native.Numerals use add-one, sub-one
+from std.Bool use cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use some
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- Reading an item
+
+pub get_at : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → get_or l i 0 ≡ x
+get_at [] _ _ e = absurd (grind_qf only e)
+get_at (_ ∷ _) zero _ e = grind_qf only e
+get_at (_ ∷ rest) (suc i) x e = get_at rest i x e
+
+-- ---- Writing the item at `i` to `k`, at or before it
+
+pub write_front : (l : List ℕ) (k i x : ℕ) → k ≤ i → i < length l → take (suc k) (set l k x) ≡ take k l ++ [ x ]
+write_front l k i x hk h =
+  let lt : k < length (set l k x) = rw (length-set l k x) (omega) in
+  rw (take-suc (set l k x) k 0 lt, take-set_of_le k l k x (omega), get_or-set_same l k x 0 (omega)) refl
+
+pub write_back : (l : List ℕ) (k i x : ℕ) → k ≤ i → drop (suc i) (set l k x) ≡ drop (suc i) l
+write_back l k i x hk = drop-set_of_lt (suc i) l k x (omega)
+
+-- ---- `has`
+
+pub has_snoc : (m : List ℕ) (x y : ℕ) → has x (m ++ [ y ]) ≡ cond (eqb x y) true (has x m)
+has_snoc [] _ _ = refl
+has_snoc (a ∷ m) x y = grind (has_snoc m x y)
+
+pub has_at : (l : List ℕ) (i x : ℕ) → i < length l → get_or l i 0 ≡ x → has x l ≡ true
+has_at [] _ _ h _ = absurd (omega only h)
+has_at (a ∷ _) zero x _ e = grind_qf
+has_at (a ∷ rest) (suc i) x h e = grind (has_at rest i x (omega only h) e)
+
+pub has_at_take : (l : List ℕ) (n i x : ℕ) → i < n → n ≤ length l → get_elem? l i ≡ some x → has x (take n l) ≡ true
+has_at_take l n i x lt le e =
+  has_at (take n l) i x (rw (length-take_of_le n l le) lt) (get_or-take n l i 0 lt ∙ get_at l i x e)
+
+pub has_step_take : (l : List ℕ) (i x y : ℕ) → i < length l → get_elem? l i ≡ some y → y ≢ x
+    → has x (take i l) ≡ false → has x (take (i + 1) l) ≡ false
+has_step_take l i x y h e ne before =
+  rw (add-one i, take-suc l i 0 h, has_snoc (take i l) x (get_or l i 0), get_at l i y e, before,
+      (eqb-eq-false_iff x y).1 (λ same. ne (sym same))) refl
+
+-- ---- `ends_with`
+
+pub ends_with_snoc : (m : List ℕ) (x y : ℕ) → ends_with x (m ++ [ y ]) ≡ eqb x y
+ends_with_snoc [] _ _ = refl
+ends_with_snoc (_ ∷ []) _ _ = refl
+ends_with_snoc (_ ∷ b ∷ m) x y = ends_with_snoc (b ∷ m) x y
+
+pub ends_take : (l : List ℕ) (k x y : ℕ) → 1 ≤ k → k ≤ length l → get_elem? l (k - 1) ≡ some y
+    → ends_with x (take k l) ≡ eqb x y
+ends_take _ zero _ _ h _ _ = absurd (omega only h)
+ends_take l (suc j) x y _ h e =
+  rw (take-suc l j 0 (omega only h), ends_with_snoc (take j l) x (get_or l j 0), get_at l j y (rw (sub-one (suc j)) at e)) refl
+
+-- ---- One more step of `dedup`
+
+pub firsts_step_skip : (l kept : List ℕ) (i x : ℕ) → i < length l → get_elem? l i ≡ some x → has x kept ≡ true
+    → firsts_after kept (drop i l) ≡ firsts_after kept (drop (i + 1) l)
+firsts_step_skip l kept i x h e seen =
+  rw (drop-eq-get_or-cons l i 0 h, get_at l i x e, add-one i, seen) refl
+
+pub firsts_step_add : (l : List ℕ) (k i x : ℕ) → k ≤ i → i < length l → get_elem? l i ≡ some x
+    → has x (take k l) ≡ false
+    → firsts_after (take k l) (drop i l) ≡ firsts_after (take (k + 1) (set l k x)) (drop (i + 1) (set l k x))
+firsts_step_add l k i x hk h e unseen =
+  rw (drop-eq-get_or-cons l i 0 h, get_at l i x e, add-one k, add-one i, write_front l k i x hk h,
+      write_back l k i x hk, unseen) refl
+
+-- ---- One more step of `dedup_sorted`
+
+pub runs_step_skip : (l : List ℕ) (k i x y : ℕ) → 1 ≤ k → k ≤ i → i < length l
+    → get_elem? l i ≡ some x → get_elem? l (k - 1) ≡ some y → x ≡ y
+    → runs_after (take k l) (drop i l) ≡ runs_after (take k l) (drop (i + 1) l)
+runs_step_skip l k i x y one hk h e last same =
+  rw (drop-eq-get_or-cons l i 0 h, get_at l i x e, add-one i,
+      ends_take l k x y one (omega) last, (eqb-eq-true_iff x y).1 same) refl
+
+pub runs_step_add : (l : List ℕ) (k i x y : ℕ) → 1 ≤ k → k ≤ i → i < length l
+    → get_elem? l i ≡ some x → get_elem? l (k - 1) ≡ some y → x ≢ y
+    → runs_after (take k l) (drop i l) ≡ runs_after (take (k + 1) (set l k x)) (drop (i + 1) (set l k x))
+runs_step_add l k i x y one hk h e last ne =
+  rw (drop-eq-get_or-cons l i 0 h, get_at l i x e, add-one k, add-one i, write_front l k i x hk h,
+      write_back l k i x hk, ends_take l k x y one (omega) last, (eqb-eq-false_iff x y).1 ne) refl

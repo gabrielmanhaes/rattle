@@ -1,0 +1,152 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Lists
+
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_drop, swap_permutes, take_next
+from Rattle.core.specs.Sequences.Slice use Swaps
+from Rattle.dedup.crate.invariants use Scanned
+from Rattle.dedup.crate.proofs.Lists use
+    at_most, drop_one_more, drop_swap, ends_snoc, first_run, rising_of, runs_of_sorted, runs_snoc,
+    take_swap
+use Rattle.dedup.crate.needs as needs
+from Rattle.dedup.specs use ends_with, firsts, runs, runs_after
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff
+from native.List use Perm-length-eq, drop, get_elem?, length, length-set, set, take, take_of_length-le
+from std.Bool use cond
+from std.List use List, Perm, [], ◌++◌, ◌∷◌
+use std.List.Perm
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- dedup_sorted
+
+-- The item at `read` is as it came.
+unread : (old list : List ℕ) (read v : ℕ)
+    → drop read list ≡ drop read old → get_elem? list read ≡ some v → get_elem? old read ≡ some v
+unread old list read v same found =
+    sym (at_drop old read) ∙ ap (λ l. get_elem? l 0) (sym same) ∙ at_drop list read ∙ found
+
+-- What `uniq` keeps after one more item `v`, where `w` is the last that it kept.
+runs_next : (old list : List ℕ) (kept read v w : ℕ)
+    → 1 ≤ kept
+    → take kept list ≡ runs (take read old)
+    → get_elem? old read ≡ some v
+    → get_elem? list (kept - 1) ≡ some w
+    → runs (take (read + 1) old) ≡ cond (eqb v w) (take kept list) (take kept list ++ [ v ])
+runs_next old list kept read v w one done at_read last =
+    let front = take kept list in
+    let back : kept ≡ kept - 1 + 1 = omega only one in
+    let ends : ends_with v front ≡ eqb v w =
+        ap (ends_with v) (ap (λ n. take n list) back ∙ take_next list (kept - 1) last)
+        ∙ ends_snoc v w (take (kept - 1) list) in
+    ap runs (take_next old read at_read)
+    ∙ runs_snoc [] (take read old) v
+    ∙ ap (λ l. runs_after l [ v ]) (sym done)
+    ∙ ap (λ c. cond c front (front ++ [ v ])) ends
+
+repeated : (old list : List ℕ) (len kept read v w : ℕ)
+    → Scanned old list len kept read
+    → read < len
+    → get_elem? list read ≡ some v
+    → get_elem? list (kept - 1) ≡ some w
+    → v ≡ w
+    → Scanned old list len kept (read + 1)
+repeated old list len kept read v w (one, ordered, within, size, done, rest, moved) below at_read last same =
+    let next = runs_next old list kept read v w one done (unread old list read v rest at_read) last in
+    let front = take kept list in
+    (one, omega only ordered, omega only below, size,
+      sym (next ∙ ap (λ c. cond c front (front ++ [ v ])) ((eqb-eq-true_iff v w).1 same)),
+      drop_one_more list old read rest, moved)
+
+added : (old list new : List ℕ) (len kept read v w : ℕ)
+    → Scanned old list len kept read
+    → read < len
+    → get_elem? list read ≡ some v
+    → get_elem? list (kept - 1) ≡ some w
+    → (v ≡ w → ⊥)
+    → Swaps (record { old = list; new = new }) kept read
+    → Scanned old new len (kept + 1) (read + 1)
+added old list new len kept read v w (one, ordered, within, size, done, rest, moved) below at_read last differ swaps =
+    let (x, y, at_kept, at_y, is_new) = swaps in
+    let is_v : y ≡ v = grind only (at_y, at_read) in
+    let next = runs_next old list kept read v w one done (unread old list read v rest at_read) last in
+    let front = take kept list in
+    let bump : kept + 1 ≡ suc kept = omega in
+    let taken : take (kept + 1) new ≡ front ++ [ v ] =
+        ap (take (kept + 1)) is_new
+        ∙ ap (λ n. take n (set (set list kept y) read x)) bump
+        ∙ take_swap list kept read ordered at_kept at_y
+        ∙ ap (λ u. front ++ [ u ]) is_v in
+    (omega, omega only ordered, omega only below,
+      size ∙ sym (ap length is_new ∙ length-set (set list kept y) read x ∙ length-set list kept y),
+      taken ∙ sym (next ∙ ap (λ c. cond c front (front ++ [ v ])) ((eqb-eq-false_iff v w).1 differ)),
+      ap (drop (read + 1)) is_new ∙ drop_swap list kept read x y ordered ∙ drop_one_more list old read rest,
+      Perm.trans (subst (λ l. Perm l list) (sym is_new) (swap_permutes list kept read at_kept at_y)) moved)
+
+pub dedup_sorted-returns-then-len-eq0-clause-rearranged {𝓁} :
+    needs.dedup_sorted-returns-then-len-eq0-clause-rearranged-goal {𝓁}
+dedup_sorted-returns-then-len-eq0-clause-rearranged known =
+    subst (λ l. Perm l known.args.items.old) (sym known.end-items) (Perm.refl known.args.items.old)
+
+pub dedup_sorted-loop-read-init {𝓁} : needs.dedup_sorted-loop-read-init-goal {𝓁}
+dedup_sorted-loop-read-init known =
+    let old = known.args.items.old in
+    let size = known.len-len.ensures.value in
+    (omega, omega, omega only (size, known.if-len-eq0.is), size,
+      first_run old λ empty. known.if-len-eq0.is (size ∙ empty), refl, Perm.refl old)
+
+pub dedup_sorted-loop-read-preserved {𝓁} : needs.dedup_sorted-loop-read-preserved-goal {𝓁}
+dedup_sorted-loop-read-preserved known =
+    let it = known.loop-read in
+    let old = known.args.items.old in
+    let len = known.len-len.result in
+    let v = known.element-items.value in
+    let w = known.element-items-2.value in
+    let below = known.loop-read-test.is in
+    elim known.if-items-items.branch [
+      | inl way ↦
+          subst (λ k. Scanned old known.if-items-items.items len k known.read.result)
+            (sym (way.kept-is ∙ way.kept.is))
+            (subst (λ l. Scanned old l len (it.kept + 1) known.read.result) (sym way.items-is)
+              (subst (λ r. Scanned old way.borrow-swap.new len (it.kept + 1) r) (sym known.read.is)
+                (added old it.items way.borrow-swap.new len it.kept it.read v w it.invariant below
+                  known.element-items.is known.element-items-2.is way.if-items-items.is
+                  way.swap.ensures.value)))
+      | inr way ↦
+          subst (λ k. Scanned old known.if-items-items.items len k known.read.result) (sym way.kept-is)
+            (subst (λ l. Scanned old l len it.kept known.read.result) (sym way.items-is)
+              (subst (λ r. Scanned old it.items len it.kept r) (sym known.read.is)
+                (repeated old it.items len it.kept it.read v w it.invariant below
+                  known.element-items.is known.element-items-2.is way.if-items-items.is)))
+    ]
+
+pub dedup_sorted-returns-clause-runs {𝓁} : needs.dedup_sorted-returns-clause-runs-goal {𝓁}
+dedup_sorted-returns-clause-runs known =
+    let it = known.loop-read in
+    let old = known.args.items.old in
+    let (one, ordered, within, size, done, rest, moved) = it.invariant in
+    ap (take it.kept) known.end-items
+    ∙ done
+    ∙ ap runs (take_of_length-le old (omega only (known.loop-read-test.is, size, Perm-length-eq moved)))
+
+-- ---- dedup
+
+pub dedup-returns-clause-distinct {𝓁} : needs.dedup-returns-clause-distinct-goal {𝓁}
+dedup-returns-clause-distinct known =
+    let old = known.args.items.old in
+    let sorted = known.borrow-sort_unstable.new in
+    let sorts = known.sort_unstable.ensures.sorts in
+    let rising = rising_of sorted λ i j x y below at_i at_j. at_most x y (sorts i j x y below at_i at_j) in
+    subst (λ l. Perm l (firsts old))
+      (sym (ap (take known.dedup_sorted.result) known.end-items ∙ known.dedup_sorted.ensures.runs))
+      (runs_of_sorted old sorted known.sort_unstable.ensures.permutes rising)
+
+pub dedup-returns-clause-rearranged {𝓁} : needs.dedup-returns-clause-rearranged-goal {𝓁}
+dedup-returns-clause-rearranged known =
+    subst (λ l. Perm l known.args.items.old) (sym known.end-items)
+      (Perm.trans known.dedup_sorted.ensures.rearranged (Perm.symm known.sort_unstable.ensures.permutes))

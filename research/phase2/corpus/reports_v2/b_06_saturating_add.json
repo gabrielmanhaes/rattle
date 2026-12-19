@@ -1,0 +1,1 @@
+{"crate": "//build/adequacy_corpus/b/06_saturating_add/crate:subject", "asked": true, "seconds": 42, "functions": [{"function": "saturating_add", "place": "src/lib.rt:6", "mark": "total", "vacuous": "", "result": "fixed", "failure": "", "others": []}], "requirements": {}, "outside": []}

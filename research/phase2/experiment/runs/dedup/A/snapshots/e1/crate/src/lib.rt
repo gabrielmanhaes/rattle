@@ -1,0 +1,50 @@
+//! Removing repeated numbers from a slice, in place.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod tests;
+
+/// Moves one copy of each distinct value in `items` to its front, and returns how many there are.
+/// It keeps the first occurrence of each value and drops the later ones.
+pub fn dedup(items: &mut [u32]) -> usize
+    ensures within { result ≤ length items.old }
+    ensures distinct { specs.Perm (take result items.new) (specs.firsts items.old) }
+{
+    let mut kept = 0;
+    let mut i = 0;
+    while i < items.len() {
+        let x = items[i];
+        let mut j = 0;
+        while j < kept && items[j] != x {
+            j += 1;
+        }
+        if j == kept {
+            items[kept] = x;
+            kept += 1;
+        }
+        i += 1;
+    }
+    kept
+}
+
+/// Collapses each run of equal adjacent items in `items` into one item, moves those items to its
+/// front in their original order, and returns how many there are, like Unix `uniq`. On sorted
+/// `items` that is each distinct value once, in increasing order.
+pub fn dedup_sorted(items: &mut [u32]) -> usize
+    ensures within { result ≤ length items.old }
+    ensures runs { take result items.new ≡ specs.runs items.old }
+{
+    let mut kept = 0;
+    let mut i = 0;
+    while i < items.len() {
+        let x = items[i];
+        if kept == 0 || items[kept - 1] != x {
+            items[kept] = x;
+            kept += 1;
+        }
+        i += 1;
+    }
+    kept
+}

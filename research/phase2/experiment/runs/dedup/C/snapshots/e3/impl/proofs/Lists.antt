@@ -1,0 +1,96 @@
+-- Facts about the lists that the loops build: their fronts, their runs and their nonzero items.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.dedup.specs use ends_with, nonzero, runs, runs_after
+from native.Bool use eqb
+from native.List use drop, drop-drop, drop-set_of_lt, get_elem?, length, set, take, take-set_of_le
+from std.Bool use cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- Runs
+
+pub runs_after-append : (kept front back : List ℕ)
+    → runs_after kept (front ++ back) ≡ runs_after (runs_after kept front) back
+runs_after-append kept [] back = refl
+runs_after-append kept (x ∷ front) back =
+    runs_after-append (cond (ends_with x kept) kept (kept ++ [ x ])) front back
+
+pub runs-snoc : (front : List ℕ) (x : ℕ)
+    → runs (front ++ [ x ]) ≡ cond (ends_with x (runs front)) (runs front) (runs front ++ [ x ])
+runs-snoc front x = runs_after-append [] front [ x ]
+
+pub ends_with-snoc : (x : ℕ) (front : List ℕ) (last : ℕ) → ends_with x (front ++ [ last ]) ≡ eqb x last
+ends_with-snoc x [] last = refl
+ends_with-snoc x (a ∷ []) last = refl
+ends_with-snoc x (a ∷ b ∷ front) last = ends_with-snoc x (b ∷ front) last
+
+-- ---- Nonzero items
+
+pub nonzero-append : (front back : List ℕ) → nonzero (front ++ back) ≡ nonzero front ++ nonzero back
+nonzero-append [] back = refl
+nonzero-append (x ∷ front) back = grind_qf (nonzero-append front back)
+
+-- ---- Fronts of lists
+
+pub take-suc-at : (l : List ℕ) (i v : ℕ) → get_elem? l i ≡ some v → take (suc i) l ≡ take i l ++ [ v ]
+take-suc-at [] i v found = absurd (grind_qf only found)
+take-suc-at (x ∷ l) zero v found = grind_qf only found
+take-suc-at (x ∷ l) (suc i) v found = ap (λ r. x ∷ r) (take-suc-at l i v found)
+
+pub get_elem?-drop : (l : List ℕ) (i : ℕ) → get_elem? l i ≡ get_elem? (drop i l) 0
+get_elem?-drop [] zero = refl
+get_elem?-drop [] (suc i) = refl
+get_elem?-drop (x ∷ l) zero = refl
+get_elem?-drop (x ∷ l) (suc i) = get_elem?-drop l i
+
+pub get_elem?-set : (l : List ℕ) (k v : ℕ) → k < length l → get_elem? (set l k v) k ≡ some v
+get_elem?-set [] k v inside = absurd (omega only inside)
+get_elem?-set (x ∷ l) zero v inside = refl
+get_elem?-set (x ∷ l) (suc k) v inside = get_elem?-set l k v (omega only inside)
+
+pub ends_with-take : (items : List ℕ) (k v w : ℕ)
+    → get_elem? items k ≡ some w → ends_with v (take (suc k) items) ≡ eqb v w
+ends_with-take items k v w found =
+    ap (ends_with v) (take-suc-at items k w found) ∙ ends_with-snoc v (take k items) w
+
+-- ---- A step of a loop that reads `old` at `index` and writes the kept items to the front
+
+-- `items` agrees with `old` from `i` on, and holds `v` at `i`.
+pub front-next : (items old : List ℕ) (i v : ℕ)
+    → drop i items ≡ drop i old → get_elem? items i ≡ some v → take (i + 1) old ≡ take i old ++ [ v ]
+front-next items old i v agree found =
+    let next : i + 1 ≡ suc i = omega in
+    ap (λ n. take n old) next
+    ∙ take-suc-at old i v (get_elem?-drop old i ∙ ap (λ l. get_elem? l 0) (sym agree) ∙ sym (get_elem?-drop items i) ∙ found)
+
+pub rest-next : (items old : List ℕ) (i : ℕ) → drop i items ≡ drop i old → drop (i + 1) items ≡ drop (i + 1) old
+rest-next items old i agree = sym (drop-drop 1 i items) ∙ ap (drop 1) agree ∙ drop-drop 1 i old
+
+pub rest-set : (items old : List ℕ) (i kept v : ℕ)
+    → kept ≤ i → drop (i + 1) items ≡ drop (i + 1) old → drop (i + 1) (set items kept v) ≡ drop (i + 1) old
+rest-set items old i kept v before agree = drop-set_of_lt (i + 1) items kept v (omega only before) ∙ agree
+
+pub front-set : (items : List ℕ) (kept v : ℕ)
+    → kept < length items → take (kept + 1) (set items kept v) ≡ take kept items ++ [ v ]
+front-set items kept v inside =
+    let next : kept + 1 ≡ suc kept = omega in
+    ap (λ n. take n (set items kept v)) next
+    ∙ take-suc-at (set items kept v) kept v (get_elem?-set items kept v inside)
+    ∙ ap (λ front. front ++ [ v ]) (take-set_of_le kept items kept v (omega only))
+
+-- The kept items are the runs of `front`, and `v` comes after it.
+pub runs-push : (front kept : List ℕ) (v : ℕ)
+    → kept ≡ runs front → ends_with v kept ≡ false → kept ++ [ v ] ≡ runs (front ++ [ v ])
+runs-push front kept v is_runs differs =
+    sym (runs-snoc front v
+      ∙ ap (λ r. cond (ends_with v r) r (r ++ [ v ])) (sym is_runs)
+      ∙ ap (λ b. cond b kept (kept ++ [ v ])) differs)
+
+pub runs-same : (front kept : List ℕ) (v : ℕ)
+    → kept ≡ runs front → ends_with v kept ≡ true → kept ≡ runs (front ++ [ v ])
+runs-same front kept v is_runs repeats =
+    sym (runs-snoc front v
+      ∙ ap (λ r. cond (ends_with v r) r (r ++ [ v ])) (sym is_runs)
+      ∙ ap (λ b. cond b kept (kept ++ [ v ])) repeats)

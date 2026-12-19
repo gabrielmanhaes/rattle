@@ -1,0 +1,93 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Walks ⦃this_target : ThisTarget⦄ where
+
+-- The goals of `intersect` and `walk`.
+
+from Prim.Native.Nat use suc, ◌<◌, ◌≤◌
+from Rattle.merge.crate.needs use
+    intersect-returns-clause-sorted-goal, walk-items-preserved-goal, walk-returns-clause-common-goal,
+    walk-returns-then-q-len-clause-common-goal
+from Rattle.merge.crate.proofs.Lists use common, of_elem, sorted_take, take_one
+from Rattle.merge.crate.proofs.Steps use
+    ran_out, skip_to, used_up, walking_match, walking_pass, walking_result
+from native.List use drop, get_or, length
+from std.List use ◌∷◌
+from native.Numerals use add-one
+from std.Logic use inl, inr
+from std.Path use ap, ◌∙◌, ◌≡◌
+
+pub intersect-returns-clause-sorted {𝓁} : intersect-returns-clause-sorted-goal {𝓁}
+intersect-returns-clause-sorted known =
+    elim known.if-len-len.branch [
+      inl way ↦
+        let found = way.walk.ensures.common in
+        rw (known.end-out, way.out-is, way.value-is, found.2.1) (sorted_take found.0 way.walk.result found.1.0)
+    | inr way ↦
+        let found = way.walk-else-len-len.ensures.common in
+        rw (known.end-out, way.out-is, way.value-is, found.2.1)
+          (sorted_take found.0 way.walk-else-len-len.result found.1.0)
+    ]
+
+pub walk-items-preserved {𝓁} : walk-items-preserved-goal {𝓁}
+walk-items-preserved known =
+    let short = known.args.short.now in
+    let long = known.args.long.now in
+    let i = known.items.i in
+    let p = known.items.p in
+    let k = known.items.k in
+    let q = known.gallop-q.result in
+    let x = known.element-short.value in
+    let found = known.gallop-q.ensures in
+    let at_x = of_elem short i x known.element-short.is in
+    let at_q = of_elem long q known.element-long.value known.element-long.is in
+    let room : k < length known.items.out = omega in
+    let skipped = skip_to short long i p q x at_x.0 at_x.1 found.within.0 found.within.1 found.below in
+    let after = known.if-long-x in
+    elim after.branch [
+      inl way ↦
+        walking_match short long known.items.out known.args.out.old after.out i p k q x known.i.result after.p
+          after.k known.items.invariant room at_q.0 (at_q.1 ∙ way.if-long-x.is) skipped at_x.0 way.out-is
+          (known.i.is ∙ add-one i) (way.p-is ∙ way.p.is ∙ add-one q) (way.k-is ∙ way.k.is ∙ add-one k)
+    | inr way ↦
+        let least : x ≤ get_or long q 0 = found.above (get_or long q 0) (take_one long q at_q.0) in
+        let above : x < get_or long q 0 = omega in
+        walking_pass short long known.items.out known.args.out.old after.out i p k q x known.i.result after.p
+          after.k known.items.invariant at_q.0 above skipped at_x.0 way.out-is (known.i.is ∙ add-one i)
+          way.p-is way.k-is
+    ]
+
+pub walk-returns-then-q-len-clause-common {𝓁} : walk-returns-then-q-len-clause-common-goal {𝓁}
+walk-returns-then-q-len-clause-common known =
+    let short = known.args.short.now in
+    let long = known.args.long.now in
+    let i = known.items.i in
+    let p = known.items.p in
+    let q = known.gallop-q.result in
+    let x = known.element-short.value in
+    let found = known.gallop-q.ensures in
+    let at_x = of_elem short i x known.element-short.is in
+    let skipped = skip_to short long i p q x at_x.0 at_x.1 found.within.0 found.within.1 found.below in
+    let ended : q ≡ length long = omega in
+    let none_left =
+      ran_out short long i p x
+        (skipped ∙ ap (λ n. common (x ∷ drop (suc i) short) (drop n long)) ended) in
+    rw known.end-out (
+      walking_result short long known.items.out known.args.out.old i p known.items.k
+        known.requires.sorted_short known.requires.sorted_long known.items.invariant
+        known.items.out-keeps_length (inr none_left))
+
+pub walk-returns-clause-common {𝓁} : walk-returns-clause-common-goal {𝓁}
+walk-returns-clause-common known =
+    let short = known.args.short.now in
+    let long = known.args.long.now in
+    let i = known.items.i in
+    let p = known.items.p in
+    let k = known.items.k in
+    rw known.end-out (
+      walking_result short long known.items.out known.args.out.old i p k
+        known.requires.sorted_short known.requires.sorted_long known.items.invariant
+        known.items.out-keeps_length
+        (elim known.not-then-i-len.branch [
+          inl way ↦ inr (used_up short long i p omega)
+        | inr way ↦ inl omega
+        ]))

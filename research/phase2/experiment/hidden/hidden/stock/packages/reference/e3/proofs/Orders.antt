@@ -1,0 +1,33 @@
+-- Taking an order out of stock, one item at a time.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Orders ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, same_or_not
+from Rattle.stock.crate.proofs.Counts use count_at, count_set_same, count_set_other, length_set
+use Rattle.stock.crate.needs
+from std.Logic use inl, inr
+
+pub reserve_order-loop-j-preserved {𝓁} : needs.reserve_order-loop-j-preserved-goal {𝓁}
+reserve_order-loop-j-preserved known =
+    let (within, short, same_length, enough, done, left) = known.loop-j.invariant in
+    let s = known.loop-j.stock in
+    let j = known.loop-j.j in
+    let old = known.args.stock.old in
+    let a = known.args.amounts.now in
+    let v = known.element-stock.value - known.element-amounts.value in
+    let small = at_bound s j known.element-stock.is in
+    let at_j = count_at s j known.element-stock.is in
+    let wanted = count_at a j known.element-amounts.is in
+    let was = left j omega in
+    let fits = enough j (grind_qf only (known.loop-j-test.is, known.len-4.ensures.value)) in
+    (grind_qf only (known.j.is, known.loop-j-test.is, known.len-4.ensures.value),
+      short,
+      grind_qf only (length_set s j v, same_length),
+      enough,
+      (λ k below. elim (same_or_not k j) [
+        | inl same ↦ grind_qf only (same, count_set_same s j v small, at_j, was, wanted, fits)
+        | inr other ↦
+            grind_qf only (count_set_other s j k v other, done k (grind_qf only (below, other, known.j.is)))
+      ]),
+      λ k after. grind_qf only (count_set_other s j k v (omega only (after, known.j.is)), left k (omega only (after, known.j.is))))

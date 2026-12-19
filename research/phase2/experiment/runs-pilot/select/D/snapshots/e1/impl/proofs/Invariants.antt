@@ -1,0 +1,43 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.select.crate.given use best_fit-given, count_at_most-given, kth_smallest-given, max_index-given
+from Rattle.select.specs use at_most, below
+from RattleGenerated.Prelude use Some, length
+from native.List use get_elem?
+from std.Path use ◌≡◌
+
+abbrev pub max_index {𝓁} : max_index-given {𝓁, _}
+max_index = record {
+  loop-i = λ now. (now.best < now.i) × (now.i ≤ length now.items.now)
+    × (get_elem? now.items.now now.best ≡ Some now.top)
+    × ((j y : ℕ) → j < now.i → get_elem? now.items.now j ≡ Some y → y ≤ now.top)
+    × ((j y : ℕ) → j < now.best → get_elem? now.items.now j ≡ Some y → y < now.top);
+  loop-i-measure = λ now. length now.items - now.i;
+}
+
+abbrev pub best_fit {𝓁} : best_fit-given {𝓁, _}
+best_fit = record {
+  loop-first = λ now. (now.first ≤ length now.items.now)
+    × ((j y : ℕ) → j < now.first → get_elem? now.items.now j ≡ Some y → now.limit < y);
+  loop-first-measure = λ now. length now.items - now.first;
+  loop-i = λ now. (now.best < now.i) × (now.i ≤ length now.items.now)
+    × (get_elem? now.items.now now.best ≡ Some now.top) × (now.top ≤ now.limit)
+    × ((j y : ℕ) → j < now.i → get_elem? now.items.now j ≡ Some y → y ≤ now.limit → y ≤ now.top)
+    × ((j y : ℕ) → j < now.best → get_elem? now.items.now j ≡ Some y → y ≤ now.limit → y < now.top);
+  loop-i-measure = λ now. length now.items - now.i;
+}
+
+abbrev pub kth_smallest {𝓁} : kth_smallest-given {𝓁, _}
+kth_smallest = record {
+  loop-low = λ now. (now.low ≤ now.high) × (below now.low now.items.now ≤ now.k)
+    × (now.k < at_most now.high now.items.now);
+  loop-low-measure = λ now. now.high - now.low;
+}
+
+abbrev pub count_at_most {𝓁} : count_at_most-given {𝓁, _}
+count_at_most = record {
+  loop-x = λ now. (now.count + at_most now.value now.x-iterator ≡ at_most now.value now.items.now)
+    × (now.count + length now.x-iterator ≤ length now.items.now);
+}

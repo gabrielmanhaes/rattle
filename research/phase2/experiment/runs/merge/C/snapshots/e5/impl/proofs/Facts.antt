@@ -1,0 +1,308 @@
+-- What the loops keep, and the facts about lists, the merged list and the common list that keeping it takes.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.merge.specs use Common, FromBoth, FromEither, In, Merged, Sorted
+from native.List use
+    drop, drop-drop, drop-eq-get_or-cons, drop-nil, get_elem?, get_or, get_or-drop, get_or-set-ne,
+    get_or-set_same, get_or-take, length, length-drop, length-take, lengths, set, take, take-set_of_le,
+    take-suc, take_left
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- What the loops keep
+
+-- Each of the first `n` items of `xs`, as far as it has them, is at most every later one of them.
+abbrev pub SortedTo : List ℕ → ℕ → Type 0
+SortedTo xs n = (p q : ℕ) → p ≤ q → q < n → q < length xs → get_or xs p 0 ≤ get_or xs q 0
+
+-- The last of the first `k` items of `out`, if there is one, is at most `xs[i]`, if `xs` has that.
+abbrev pub UpTo : List ℕ → ℕ → List ℕ → ℕ → Type 0
+UpTo out k xs i = 0 < k → i < length xs → get_or out (k - 1) 0 ≤ get_or xs i 0
+
+-- `merge` has written the first `k` items of the merged list to `out`, from `a[..i]` and `b[..j]`.
+abbrev pub MergeInv : List ℕ → List ℕ → List ℕ → ℕ → ℕ → ℕ → Type 0
+MergeInv a b out i j k =
+    (i ≤ length a) × (j ≤ length b) × (k ≡ i + j) × (k ≤ length out)
+    × (Merged a b ≡ take k out ++ Merged (drop i a) (drop j b))
+    × SortedTo out k × UpTo out k a i × UpTo out k b j × FromEither out k a b
+
+-- `intersect` has written the first `k` items of the common list to `out`, and what is left of it is that of
+-- `a[i..]` and `b[j..]`.
+abbrev pub CommonInv : List ℕ → List ℕ → List ℕ → ℕ → ℕ → ℕ → Type 0
+CommonInv a b out i j k =
+    (i ≤ length a) × (j ≤ length b) × (k ≤ length out)
+    × (Common a b ≡ take k out ++ Common (drop i a) (drop j b))
+    × SortedTo out k × UpTo out k a i × FromBoth out k a b
+
+-- ---- Lists
+
+-- What `get_elem?` read, as `get_or` reads it.
+pub at_is : (l : List ℕ) (n v : ℕ) → get_elem? l n ≡ some v → (n < length l) × (get_or l n 0 ≡ v)
+at_is [] n v h = absurd (cc)
+at_is (x ∷ l) zero v h = (omega, some-injective x v h)
+at_is (x ∷ l) (suc n) v h = let r = at_is l n v h in (omega, r.1)
+
+-- `xs[i]` is the first item of `xs[i..]`.
+pub drop_at : (xs : List ℕ) (i v : ℕ) → i < length xs → get_or xs i 0 ≡ v → drop i xs ≡ v ∷ drop (i + 1) xs
+drop_at xs i v h is =
+    let next : suc i ≡ i + 1 = omega in
+    drop-eq-get_or-cons xs i 0 h ∙ λ t. is t ∷ drop (next t) xs
+
+-- The first item of `xs[i..]`.
+pub first_of_drop : (xs : List ℕ) (i : ℕ) → get_or (drop i xs) 0 0 ≡ get_or xs i 0
+first_of_drop xs i = let same : i + 0 ≡ i = omega in get_or-drop i xs 0 0 ∙ ap (λ n. get_or xs n 0) same
+
+-- One more item, written at `k`.
+pub written : (out rest : List ℕ) (k v : ℕ) → k < length out
+    → take k out ++ (v ∷ rest) ≡ take (k + 1) (set out k v) ++ rest
+written out rest k v h =
+    let next : k + 1 ≡ suc k = omega in
+    let grown : take (k + 1) (set out k v) ≡ take k out ++ [ v ] =
+      ap (λ n. take n (set out k v)) next
+      ∙ take-suc (set out k v) k 0 (omega lengths)
+      ∙ (λ t. take-set_of_le k out k v (omega) t ++ [ get_or-set_same out k v 0 h t ]) in
+    sym (ap (λ l. l ++ rest) grown ∙ append_assoc (take k out) [ v ] rest)
+
+-- What `out` holds up to `k`, once the rest of the list is known to follow it.
+pub front : (out m rest : List ℕ) (k : ℕ) → k ≤ length out → m ≡ take k out ++ rest → take k out ≡ take k m
+front out m rest k h is =
+    let long : length (take k out) ≡ k = omega lengths in
+    sym (ap (take k) is ∙ ap (λ n. take n (take k out ++ rest)) (sym long) ∙ take_left (take k out) rest)
+
+-- ---- Order
+
+pub sorted_more : (xs : List ℕ) (i : ℕ) → 1 ≤ i → SortedTo xs i → (i < length xs → get_or xs (i - 1) 0 ≤ get_or xs i 0)
+    → SortedTo xs (i + 1)
+sorted_more xs i one s last p q pq qi ql =
+    let split : (q < i) ⊎ (q ≡ i) = omega in
+    elim split [
+    | inl below ↦ s p q pq below ql
+    | inr at ↦
+        let at_q : get_or xs q 0 ≡ get_or xs i 0 = ap (λ n. get_or xs n 0) at in
+        let split_p : (p < i) ⊎ (p ≡ i) = omega in
+        elim split_p [
+        | inl before ↦ omega only (at_q, s p (i - 1) omega omega omega, last omega)
+        | inr same ↦ omega only (at_q, ap (λ n. get_or xs n 0) same)
+        ]
+    ]
+
+pub sorted_on : (out : List ℕ) (k v : ℕ) → k < length out → SortedTo out k → (0 < k → get_or out (k - 1) 0 ≤ v)
+    → SortedTo (set out k v) (k + 1)
+sorted_on out k v h s last p q pq qk ql =
+    let split : (q < k) ⊎ (q ≡ k) = omega in
+    elim split [
+    | inl below ↦
+        omega only (get_or-set-ne out k p v 0 omega, get_or-set-ne out k q v 0 omega, s p q pq below omega)
+    | inr at ↦
+        let at_q : get_or (set out k v) q 0 ≡ v = ap (λ n. get_or (set out k v) n 0) at ∙ get_or-set_same out k v 0 h in
+        let split_p : (p < k) ⊎ (p ≡ k) = omega in
+        elim split_p [
+        | inl before ↦
+            omega only (at_q, get_or-set-ne out k p v 0 omega, s p (k - 1) omega omega omega, last omega)
+        | inr same ↦
+            omega only (at_q, ap (λ n. get_or (set out k v) n 0) same ∙ get_or-set_same out k v 0 h)
+        ]
+    ]
+
+pub up_to_on : (out xs : List ℕ) (k v i : ℕ) → k < length out → (i < length xs → v ≤ get_or xs i 0)
+    → UpTo (set out k v) (k + 1) xs i
+up_to_on out xs k v i h le _ il =
+    let back : k + 1 - 1 ≡ k = omega in
+    let last : get_or (set out k v) (k + 1 - 1) 0 ≡ v =
+      ap (λ n. get_or (set out k v) n 0) back ∙ get_or-set_same out k v 0 h in
+    omega only (last, le il)
+
+pub either_on : (out a b : List ℕ) (k v : ℕ) → k < length out → FromEither out k a b → In v a ⊎ In v b
+    → FromEither (set out k v) (k + 1) a b
+either_on out a b k v h f is p pk =
+    let split : (p < k) ⊎ (p ≡ k) = omega in
+    elim split [
+    | inl below ↦ subst (λ x. In x a ⊎ In x b) (sym (get_or-set-ne out k p v 0 omega)) (f p below)
+    | inr at ↦
+        subst (λ x. In x a ⊎ In x b)
+          (sym (ap (λ n. get_or (set out k v) n 0) at ∙ get_or-set_same out k v 0 h)) is
+    ]
+
+pub both_on : (out a b : List ℕ) (k v : ℕ) → k < length out → FromBoth out k a b → In v a → In v b
+    → FromBoth (set out k v) (k + 1) a b
+both_on out a b k v h f in_a in_b p pk =
+    let split : (p < k) ⊎ (p ≡ k) = omega in
+    elim split [
+    | inl below ↦ subst (λ x. In x a × In x b) (sym (get_or-set-ne out k p v 0 omega)) (f p below)
+    | inr at ↦
+        subst (λ x. In x a × In x b)
+          (sym (ap (λ n. get_or (set out k v) n 0) at ∙ get_or-set_same out k v 0 h)) (in_a, in_b)
+    ]
+
+-- ---- The merged list
+
+pub merged_left : (x : ℕ) (us bs : List ℕ) → (0 < length bs → x ≤ get_or bs 0 0) → Merged (x ∷ us) bs ≡ x ∷ Merged us bs
+merged_left x us [] h = refl
+merged_left x us (y ∷ bs) h = grind_qf (h omega)
+
+pub merged_right : (us bs : List ℕ) (y : ℕ) → (0 < length us → y < get_or us 0 0) → Merged us (y ∷ bs) ≡ y ∷ Merged us bs
+merged_right [] bs y h = refl
+merged_right (x ∷ us) bs y h = grind_qf (h omega)
+
+-- ---- The common list
+
+pub common_none : (us : List ℕ) → Common us [] ≡ []
+common_none [] = refl
+common_none (x ∷ us) = refl
+
+pub common_same : (x : ℕ) (us bs : List ℕ) → Common (x ∷ us) (x ∷ bs) ≡ x ∷ Common us bs
+common_same x us bs = grind_qf
+
+-- Items of `as` below the first of the other list are in no common list.
+pub common_skip_left : (us bs : List ℕ) (y n : ℕ) → ((q : ℕ) → q < n → q < length us → get_or us q 0 < y)
+    → Common us (y ∷ bs) ≡ Common (drop n us) (y ∷ bs)
+common_skip_left [] bs y n h = ap (λ l. Common l (y ∷ bs)) (sym (drop-nil n))
+common_skip_left (x ∷ us) bs y zero h = refl
+common_skip_left (x ∷ us) bs y (suc n) h =
+    let first : Common (x ∷ us) (y ∷ bs) ≡ Common us (y ∷ bs) = grind_qf (h 0 omega omega) in
+    first ∙ common_skip_left us bs y n (λ q qn ql. h (suc q) omega omega)
+
+-- Items of `bs` below `x` are in no common list.
+pub common_skip_right : (x : ℕ) (us bs : List ℕ) (n : ℕ) → ((q : ℕ) → q < n → q < length bs → get_or bs q 0 < x)
+    → Common (x ∷ us) bs ≡ Common (x ∷ us) (drop n bs)
+common_skip_right x us [] n h = ap (λ l. Common (x ∷ us) l) (sym (drop-nil n))
+common_skip_right x us (y ∷ bs) zero h = refl
+common_skip_right x us (y ∷ bs) (suc n) h =
+    let first : Common (x ∷ us) (y ∷ bs) ≡ Common (x ∷ us) bs = grind_qf (h 0 omega omega) in
+    first ∙ common_skip_right x us bs n (λ q qn ql. h (suc q) omega omega)
+
+-- ---- Runs below a bound, as `skip_below` finds them
+
+-- A run that ends at `hi ≤ base + 1` of a sorted list, all at most `xs[base]`.
+pub run_above : (xs : List ℕ) (lo base hi t : ℕ) → Sorted xs → lo ≤ base → hi ≤ base + 1 → base < length xs
+    → get_or xs base 0 < t → (x : ℕ) → In x (take (hi - lo) (drop lo xs)) → x < t
+run_above xs lo base hi t s lb hb bl bt x found =
+    let (q, ql, qx) = found in
+    let at : get_or (take (hi - lo) (drop lo xs)) q 0 ≡ get_or xs (lo + q) 0 =
+      get_or-take (hi - lo) (drop lo xs) q 0 (omega lengths) ∙ get_or-drop lo xs q 0 in
+    omega only (qx, at, s (lo + q) base (omega lengths) bl, bt)
+
+-- What `skip_below` ensures, item by item.
+pub run_below : (xs : List ℕ) (lo hi t : ℕ) → hi ≤ length xs
+    → ((x : ℕ) → In x (take (hi - lo) (drop lo xs)) → x < t)
+    → (m : ℕ) → lo ≤ m → m < hi → get_or xs m 0 < t
+run_below xs lo hi t h below m lm mh =
+    let back : lo + (m - lo) ≡ m = omega in
+    let at : get_or (take (hi - lo) (drop lo xs)) (m - lo) 0 ≡ get_or xs m 0 =
+      get_or-take (hi - lo) (drop lo xs) (m - lo) 0 omega ∙ get_or-drop lo xs (m - lo) 0
+      ∙ ap (λ n. get_or xs n 0) back in
+    below (get_or xs m 0) (m - lo, omega lengths, at)
+
+-- ---- The ends of the loops
+
+pub sorted_front : (out : List ℕ) (k : ℕ) → k ≤ length out → SortedTo out k → Sorted (take k out)
+sorted_front out k h s p q pq ql =
+    let lk : q < k = omega only (ql, length-take k out, h) in
+    omega only (get_or-take k out p 0 omega, get_or-take k out q 0 lk, s p q pq lk omega)
+
+pub merge_done : (a b out new : List ℕ) (i j k : ℕ) → MergeInv a b out i j k → new ≡ out
+    → (take k new ≡ take k (Merged a b)) × Sorted (take k new)
+merge_done a b out new i j k inv is =
+    let (il, jl, kij, kle, eq, s, ua, ub, fe) = inv in
+    subst (λ l. (take k l ≡ take k (Merged a b)) × Sorted (take k l)) (sym is)
+      (front out (Merged a b) _ k kle eq, sorted_front out k kle s)
+
+pub common_done : (a b out new : List ℕ) (i j k : ℕ) → CommonInv a b out i j k → new ≡ out
+    → (take k new ≡ take k (Common a b)) × Sorted (take k new)
+common_done a b out new i j k inv is =
+    let (il, jl, kle, eq, s, ua, fb) = inv in
+    subst (λ l. (take k l ≡ take k (Common a b)) × Sorted (take k l)) (sym is)
+      (front out (Common a b) _ k kle eq, sorted_front out k kle s)
+
+-- ---- A turn of `merge`
+
+pub merge_takes_b : (a b out : List ℕ) (i j k v : ℕ) → Sorted b → MergeInv a b out i j k
+    → k < length out → j < length b → get_or b j 0 ≡ v → (i < length a → v < get_or a i 0)
+    → MergeInv a b (set out k v) i (j + 1) (k + 1)
+merge_takes_b a b out i j k v sb inv h jl jv before =
+    let (il, jle, kij, kle, eq, s, ua, ub, fe) = inv in
+    let next : Merged (drop i a) (drop j b) ≡ v ∷ Merged (drop i a) (drop (j + 1) b) =
+      ap (Merged (drop i a)) (drop_at b j v jl jv)
+      ∙ merged_right (drop i a) (drop (j + 1) b) v
+          (λ pos. omega only (first_of_drop a i, before (omega only (pos, length-drop i a)))) in
+    let moved : Merged a b ≡ take (k + 1) (set out k v) ++ Merged (drop i a) (drop (j + 1) b) =
+      eq ∙ ap (λ l. take k out ++ l) next ∙ written out (Merged (drop i a) (drop (j + 1) b)) k v h in
+    (il, omega, omega, omega lengths, moved,
+      sorted_on out k v h s (λ pos. omega only (jv, ub pos jl)),
+      up_to_on out a k v i h (λ il2. omega only (before il2)),
+      up_to_on out b k v (j + 1) h (λ jl2. omega only (jv, sb j (j + 1) omega jl2)),
+      either_on out a b k v h fe (inr (j, jl, jv)))
+
+pub merge_takes_a : (a b out : List ℕ) (i j k v : ℕ) → Sorted a → MergeInv a b out i j k
+    → k < length out → i < length a → get_or a i 0 ≡ v → (j < length b → v ≤ get_or b j 0)
+    → MergeInv a b (set out k v) (i + 1) j (k + 1)
+merge_takes_a a b out i j k v sa inv h il iv before =
+    let (ile, jle, kij, kle, eq, s, ua, ub, fe) = inv in
+    let next : Merged (drop i a) (drop j b) ≡ v ∷ Merged (drop (i + 1) a) (drop j b) =
+      ap (λ l. Merged l (drop j b)) (drop_at a i v il iv)
+      ∙ merged_left v (drop (i + 1) a) (drop j b)
+          (λ pos. omega only (first_of_drop b j, before (omega only (pos, length-drop j b)))) in
+    let moved : Merged a b ≡ take (k + 1) (set out k v) ++ Merged (drop (i + 1) a) (drop j b) =
+      eq ∙ ap (λ l. take k out ++ l) next ∙ written out (Merged (drop (i + 1) a) (drop j b)) k v h in
+    (omega, jle, omega, omega lengths, moved,
+      sorted_on out k v h s (λ pos. omega only (iv, ua pos il)),
+      up_to_on out a k v (i + 1) h (λ il2. omega only (iv, sa i (i + 1) omega il2)),
+      up_to_on out b k v j h before,
+      either_on out a b k v h fe (inl (i, il, iv)))
+
+-- ---- A turn of `intersect`
+
+pub common_takes : (a b out : List ℕ) (i j k v : ℕ) → Sorted a → CommonInv a b out i j k
+    → k < length out → i < length a → j < length b → get_or a i 0 ≡ v → get_or b j 0 ≡ v
+    → CommonInv a b (set out k v) (i + 1) (j + 1) (k + 1)
+common_takes a b out i j k v sa inv h il jl iv jv =
+    let (ile, jle, kle, eq, s, ua, fb) = inv in
+    let next : Common (drop i a) (drop j b) ≡ v ∷ Common (drop (i + 1) a) (drop (j + 1) b) =
+      (λ t. Common (drop_at a i v il iv t) (drop_at b j v jl jv t))
+      ∙ common_same v (drop (i + 1) a) (drop (j + 1) b) in
+    let moved : Common a b ≡ take (k + 1) (set out k v) ++ Common (drop (i + 1) a) (drop (j + 1) b) =
+      eq ∙ ap (λ l. take k out ++ l) next ∙ written out (Common (drop (i + 1) a) (drop (j + 1) b)) k v h in
+    (omega, omega, omega lengths, moved,
+      sorted_on out k v h s (λ pos. omega only (iv, ua pos il)),
+      up_to_on out a k v (i + 1) h (λ il2. omega only (iv, sa i (i + 1) omega il2)),
+      both_on out a b k v h fb (i, il, iv) (j, jl, jv))
+
+pub common_skips_a : (a b out : List ℕ) (i j k i2 : ℕ) → Sorted a → CommonInv a b out i j k
+    → j < length b → i < i2 → i2 ≤ length a
+    → ((m : ℕ) → i ≤ m → m < i2 → get_or a m 0 < get_or b j 0)
+    → CommonInv a b out i2 j k
+common_skips_a a b out i j k i2 sa inv jl ii il2 below =
+    let (ile, jle, kle, eq, s, ua, fb) = inv in
+    let y = get_or b j 0 in
+    let rest = drop (j + 1) b in
+    let at_j : drop j b ≡ y ∷ rest = drop_at b j y jl refl in
+    let ends : i + (i2 - i) ≡ i2 = omega in
+    let skipped : Common (drop i a) (y ∷ rest) ≡ Common (drop i2 a) (y ∷ rest) =
+      common_skip_left (drop i a) rest y (i2 - i)
+          (λ q qn ql. omega only (get_or-drop i a q 0, below (i + q) omega omega))
+      ∙ ap (λ l. Common l (y ∷ rest)) (drop-drop (i2 - i) i a ∙ ap (λ n. drop n a) ends) in
+    let moved : Common a b ≡ take k out ++ Common (drop i2 a) (drop j b) =
+      eq ∙ ap (λ l. take k out ++ Common (drop i a) l) at_j ∙ ap (λ l. take k out ++ l) skipped
+      ∙ ap (λ l. take k out ++ Common (drop i2 a) l) (sym at_j) in
+    (omega, jle, kle, moved, s, (λ pos il3. omega only (ua pos omega, sa i i2 omega il3)), fb)
+
+pub common_skips_b : (a b out : List ℕ) (i j k j2 : ℕ) → CommonInv a b out i j k
+    → i < length a → j < j2 → j2 ≤ length b
+    → ((m : ℕ) → j ≤ m → m < j2 → get_or b m 0 < get_or a i 0)
+    → CommonInv a b out i j2 k
+common_skips_b a b out i j k j2 inv il jj jl2 below =
+    let (ile, jle, kle, eq, s, ua, fb) = inv in
+    let x = get_or a i 0 in
+    let rest = drop (i + 1) a in
+    let at_i : drop i a ≡ x ∷ rest = drop_at a i x il refl in
+    let ends : j + (j2 - j) ≡ j2 = omega in
+    let skipped : Common (x ∷ rest) (drop j b) ≡ Common (x ∷ rest) (drop j2 b) =
+      common_skip_right x rest (drop j b) (j2 - j)
+          (λ q qn ql. omega only (get_or-drop j b q 0, below (j + q) omega omega))
+      ∙ ap (λ l. Common (x ∷ rest) l) (drop-drop (j2 - j) j b ∙ ap (λ n. drop n b) ends) in
+    let moved : Common a b ≡ take k out ++ Common (drop i a) (drop j2 b) =
+      eq ∙ ap (λ l. take k out ++ Common l (drop j b)) at_i ∙ ap (λ l. take k out ++ l) skipped
+      ∙ ap (λ l. take k out ++ Common l (drop j2 b)) (sym at_i) in
+    (ile, omega, kle, moved, s, ua, fb)

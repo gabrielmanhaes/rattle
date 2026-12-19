@@ -1,0 +1,21 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use ℕ
+from Rattle.format.specs.Bits use bits, from_lsb
+pub from Rattle.format.specs.Bytes use little_endian
+from Rattle.lemmas.specs.BitLaws use Bytes
+from native.List use get_or, take
+from std.List use List
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌
+
+-- v is the first n bytes of xs
+pub record Loaded (n v : ℕ) (xs : List ℕ) : Type 0 where
+  pub value : little_endian n v ≡ take n xs
+  pub number : v ≡ from_lsb (bits (take n xs))
+  pub bytes : Bytes (take n xs)
+
+-- the items of xs and ys at i differ: a match that has its first i items ends there
+abbrev pub Differ : (i : ℕ) (xs ys : List ℕ) → Type 0
+Differ i xs ys = get_or xs i 0 ≢ get_or ys i 0

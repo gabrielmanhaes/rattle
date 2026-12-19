@@ -1,0 +1,38 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use min, ℕ, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.search.crate.needs use find-returns-clause-miss-goal, find_in-returns-clause-miss-goal
+from Rattle.search.specs use AbsentIn, HasIn
+from native.List use get_elem?, get_elem?-eq-none, length
+from std.List use List
+from std.Option use some
+from std.Path use ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- A position that holds an item is within the list.
+within : (items : List ℕ) (j : ℕ) {x : ℕ} → get_elem? items j ≡ some x → j < length items
+within items j holds = grind (get_elem?-eq-none items)
+
+-- Once a scan has passed the end of the window or of the items, finding nothing from `start` on means that the
+-- window has no `key`.
+absent_window : (items : List ℕ) (key start end before : ℕ)
+    → min end (length items) ≤ before
+    → AbsentIn items key start before
+    → ¬ HasIn items key start end
+absent_window items key start end before passed absent found =
+    absent found.0 found.1 (omega (within items found.0 found.3)) found.3
+
+-- `find` asks `find_in` about the window of all the items.
+pub find-returns-clause-miss {𝓁} : find-returns-clause-miss-goal {𝓁}
+find-returns-clause-miss known = λ none found.
+    known.find_in.ensures.miss none
+      (found.0, omega, omega (within known.args.items.now found.0 found.1, known.len.ensures.value), found.1)
+
+-- The scan stops at the end of the window, clamped to the items.
+pub find_in-returns-clause-miss {𝓁} : find_in-returns-clause-miss-goal {𝓁}
+find_in-returns-clause-miss known = λ _.
+    absent_window known.args.items.now known.args.key known.args.start known.args.end known.scan.i
+      (omega (known.scan.invariant.1, known.scan-test.is)) known.scan.invariant.2

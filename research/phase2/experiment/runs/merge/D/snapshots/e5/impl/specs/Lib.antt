@@ -1,0 +1,37 @@
+-- What the contracts of `merge` mean.
+
+pub mod Order
+pub from Order use *
+
+from Prim.Native.Nat use min, ℕ, ◌+◌
+from RattleGenerated.Prelude use List, [], ◌++◌, ◌∷◌
+from native.Bool use eqb
+from native.List use drop, length, take
+from std.Bool use cond
+from std.List use Perm
+from std.Path use ◌≡◌
+
+-- `m` is `a` and `b` merged: every item of `a` and of `b`, each as often as it occurs in `a` and `b` together
+-- (so an item of both appears twice), in sorted order. Exactly one list `m` is such for given `a` and `b`.
+abbrev pub Merged : List ℕ → List ℕ → List ℕ → Type 0
+Merged a b m = Sorted m × Perm m (a ++ b)
+
+-- The first `n` items of `out` are the first `n` items of `a` and `b` merged.
+abbrev pub BeginsMerge : List ℕ → ℕ → List ℕ → List ℕ → Type 0
+BeginsMerge out n a b = (m : List ℕ) × Merged a b m × (take n out ≡ take n m)
+
+-- How many times `x` occurs in `xs`.
+abbrev pub count : ℕ → List ℕ → ℕ
+count _ [] = 0
+count x (y ∷ ys) = cond (eqb x y) 1 0 + count x ys
+
+-- `c` is what `a` and `b` have in common: every item that occurs `m` times in `a` and `n` times in `b` occurs
+-- `min m n` times in `c`, and `c` is sorted. Exactly one list `c` is such for given `a` and `b`.
+abbrev pub Intersected : List ℕ → List ℕ → List ℕ → Type 0
+Intersected a b c = Sorted c × ((x : ℕ) → count x c ≡ min (count x a) (count x b))
+
+-- `out` was `old` before the call, and is `new` after it, which wrote the front of `full` into it: as much of
+-- `full` as fits, `n` items, and left the rest of `out` as it was.
+abbrev pub WritesFront : List ℕ → List ℕ → ℕ → List ℕ → Type 0
+WritesFront old new n full =
+    (n ≡ min (length full) (length old)) × (take n new ≡ take n full) × (drop n new ≡ drop n old)

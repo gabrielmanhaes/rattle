@@ -1,0 +1,46 @@
+-- What the stock table's contracts mean.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use List, ◌≡◌, ◌≢◌
+from native.List use get_or, length
+
+-- The units of `item` on hand, or 0 for an item that the table doesn't have.
+abbrev pub count : List ℕ → ℕ → ℕ
+count stock item = get_or stock item 0
+
+-- The most units that an item's bin holds. (It is well below `u32::MAX`, so a count within it fits a slot.)
+abbrev pub CAPACITY : ℕ
+CAPACITY = 1000000
+
+-- A request for at least one unit: a request for zero units is a client's bug, and never succeeds.
+abbrev pub NonZero : ℕ → Type 0
+NonZero amount = 0 < amount
+
+-- `amount` is not zero, and `item` is in the table and has at least `amount` units on hand.
+abbrev pub CanTake : List ℕ → ℕ → ℕ → Type 0
+CanTake stock item amount = NonZero amount × (item < length stock) × (amount ≤ count stock item)
+
+-- `amount` is not zero, and `item` is in the table and its bin has room for `amount` more units: the count after
+-- the release is at most `CAPACITY`.
+abbrev pub CanPut : List ℕ → ℕ → ℕ → Type 0
+CanPut stock item amount = NonZero amount × (item < length stock) × (count stock item + amount ≤ CAPACITY)
+
+-- Every count in `after` other than `item`'s is what it was in `before`. (A `&mut [u32]` keeps its length, so
+-- this covers every other slot.)
+abbrev pub OnlyChanges : List ℕ → ℕ → List ℕ → Type 0
+OnlyChanges before item after = (other : ℕ) → other < length before → other ≢ item → count after other ≡ count before other
+
+-- The units of `item` that an order needs: `amounts[item]`, or 0 past the end of `amounts`.
+abbrev pub need : List ℕ → ℕ → ℕ
+need amounts item = get_or amounts item 0
+
+-- Every item that the order needs can be taken: each item numbered in `amounts` has at least the units that the
+-- order needs of it on hand. An item that the table doesn't have counts 0, so the order can't need any of it.
+-- A zero entry needs nothing and never makes the order fail: an order that needs nothing at all can be taken.
+abbrev pub CanTakeOrder : List ℕ → List ℕ → Type 0
+CanTakeOrder stock amounts = (item : ℕ) → item < length amounts → need amounts item ≤ count stock item
+
+-- `after` is `before` with what the order needs of every item taken out. (A `&mut [u32]` keeps its length, so this
+-- fixes every slot of `after`.)
+abbrev pub TakesOrder : List ℕ → List ℕ → List ℕ → Type 0
+TakesOrder before amounts after = (item : ℕ) → item < length before → count after item + need amounts item ≡ count before item

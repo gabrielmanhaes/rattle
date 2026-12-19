@@ -1,0 +1,19 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Counting
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, drop_next
+from Rattle.select.crate.needs use kth_smallest-values-preserved-goal
+from Rattle.select.crate.proofs.Counting use below_at_most, below_zero
+from native.List use drop-length
+
+pub ruleset default_tactic = (auto, at_bound, drop_next, drop-length, below_zero)
+
+-- The next value has no more items below it than the last one had at most it, since no item lies between them.
+pub kth_smallest-values-preserved {𝓁} : kth_smallest-values-preserved-goal {𝓁}
+kth_smallest-values-preserved known =
+    let gap = below_at_most known.args.items.now known.loop-j.next known.values.value
+        (λ i y at less. grind (auto, at_bound)) in
+    grind (auto, at_bound, drop-length, gap)

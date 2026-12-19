@@ -1,0 +1,71 @@
+//! What the stakeholder requires of `stock`, as callers whose contracts state it.
+//! Each public function here calls the API and states a required property in its `ensures`.
+//! A function in module `accepted` names an API function whose every allowed result is accepted.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use get_or, length, set };
+
+/// Requirement 1: `reserve` succeeds exactly when `amount` is not 0, `item < stock.len()` and
+/// `amount <= stock[item]` (change request 1: a request for 0 units fails, for any item).
+pub fn reserve_decides(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures { (result ≡ true) ↔ ((0 < amount) × (item < length stock.old) × (amount ≤ get_or stock.old item 0)) }
+{
+    stock::reserve(stock, item, amount)
+}
+
+/// Change request 1: `reserve` of 0 units returns `false`, for any item, and leaves the table as it was.
+pub fn reserve_zero_fails(stock: &mut [u32], item: usize) -> bool
+    ensures { result ≡ false }
+    ensures { stock.new ≡ stock.old }
+{
+    stock::reserve(stock, item, 0)
+}
+
+/// Requirement 1: when `reserve` succeeds, `stock[item]` goes down by `amount`, and no other count changes.
+pub fn reserve_takes(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures { result ≡ true → stock.new ≡ set stock.old item (get_or stock.old item 0 - amount) }
+{
+    stock::reserve(stock, item, amount)
+}
+
+/// Requirement 1: when `reserve` fails, the table is unchanged.
+pub fn reserve_fails_cleanly(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures { result ≡ false → stock.new ≡ stock.old }
+{
+    stock::reserve(stock, item, amount)
+}
+
+/// Requirement 2: `release` succeeds exactly when `amount` is not 0, `item < stock.len()` and
+/// `stock[item] + amount <= u32::MAX` (change request 1: a request for 0 units fails, for any item).
+pub fn release_decides(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures { (result ≡ true) ↔ ((0 < amount) × (item < length stock.old) × (get_or stock.old item 0 + amount ≤ 4294967295)) }
+{
+    stock::release(stock, item, amount)
+}
+
+/// Change request 1: `release` of 0 units returns `false`, for any item, and leaves the table as it was.
+pub fn release_zero_fails(stock: &mut [u32], item: usize) -> bool
+    ensures { result ≡ false }
+    ensures { stock.new ≡ stock.old }
+{
+    stock::release(stock, item, 0)
+}
+
+/// Requirement 2: when `release` succeeds, `stock[item]` goes up by `amount`, and no other count changes.
+pub fn release_puts(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures { result ≡ true → stock.new ≡ set stock.old item (get_or stock.old item 0 + amount) }
+{
+    stock::release(stock, item, amount)
+}
+
+/// Requirement 2: when `release` fails, the table is unchanged.
+pub fn release_fails_cleanly(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures { result ≡ false → stock.new ≡ stock.old }
+{
+    stock::release(stock, item, amount)
+}
+
+/// Freedoms that the stakeholder accepts: none. The contracts fix every result and the whole table after each call.
+pub mod accepted {}

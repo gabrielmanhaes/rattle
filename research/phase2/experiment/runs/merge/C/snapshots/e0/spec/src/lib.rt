@@ -1,0 +1,31 @@
+//! Merging sorted lists of numbers.
+//!
+//! Every list that these functions take or give is in the order that `specs/Order.antt` defines, which the
+//! whole team shares.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+ghost { from native.List use take };
+
+/// Whether `xs` is in the crate's order, so that it may be passed to `merge`.
+pub fn is_sorted(xs: &[u32]) -> bool
+    ensures { (result ≡ true) ↔ specs.Sorted xs.now }
+{
+    unimplemented!()
+}
+
+/// Merges the sorted lists `a` and `b` into the front of `out`, and returns how many items it wrote.
+/// Every item of `a` and of `b` appears in the result, as often as it appears in `a` and `b` together,
+/// and the result is sorted.
+pub fn merge(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { specs.Sorted a.now }
+    requires sorted_b { specs.Sorted b.now }
+    requires room { length a.now + length b.now ≤ length out.old }
+    ensures count { result ≡ length a.now + length b.now }
+    ensures sorted { specs.Sorted (take result out.new) }
+    ensures from_inputs { specs.FromEither out.new result a.now b.now }
+{
+    unimplemented!()
+}

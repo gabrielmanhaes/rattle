@@ -1,0 +1,150 @@
+-- One step of each loop, as facts about lists.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.dedup.specs use ends_with, firsts_after, has, runs_after
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_take, drop_next, take_next, written_next
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff
+from native.List use drop, drop-set_of_lt, get_elem?, length, set, take
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- The last item of `xs ++ [ y ]` is `y`.
+pub ends_with_last : (x y : ℕ) (xs : List ℕ) → ends_with x (xs ++ [ y ]) ≡ eqb x y
+ends_with_last _ _ [] = refl
+ends_with_last _ _ (_ ∷ []) = refl
+ends_with_last x y (_ ∷ z ∷ rest) = ends_with_last x y (z ∷ rest)
+
+-- What `dedup_sorted` compares `x` with is the last item that it kept.
+pub after_last : (items : List ℕ) (kept x y : ℕ)
+    → 0 < kept → get_elem? items (kept - 1) ≡ some y → ends_with x (take kept items) ≡ eqb x y
+after_last items kept x y pos found =
+    let back : kept ≡ kept - 1 + 1 = omega in
+    ap (λ n. ends_with x (take n items)) back
+      ∙ ap (ends_with x) (take_next items (kept - 1) found)
+      ∙ ends_with_last x y (take (kept - 1) items)
+
+-- `x` isn't in `xs ++ [ y ]` if it isn't in `xs` and isn't `y`.
+pub has_not_after : (x y : ℕ) (xs : List ℕ) → has x xs ≡ false → y ≢ x → has x (xs ++ [ y ]) ≡ false
+has_not_after x y [] _ differs = grind_qf
+has_not_after x y (z ∷ rest) absent differs = grind_qf (has_not_after x y rest grind_qf differs)
+
+-- An item before position `n` is among the first `n` items.
+pub has_at : (x j n : ℕ) (xs : List ℕ) → get_elem? xs j ≡ some x → j < n → has x (take n xs) ≡ true
+has_at _ _ zero _ _ below = absurd (omega only below)
+has_at _ _ (suc _) [] found _ = absurd (grind only found)
+has_at x zero (suc n) (y ∷ rest) found _ = grind_qf found
+has_at x (suc j) (suc n) (y ∷ rest) found below = grind_qf (has_at x j n rest found (omega only below))
+
+-- No item of `xs` is above `t`.
+abbrev pub AtMost : ℕ → List ℕ → Type 0
+AtMost t xs = (k v : ℕ) → get_elem? xs k ≡ some v → v ≤ t
+
+-- Nothing above `t` is among items that are at most `t`.
+pub at_most_none : (t x : ℕ) (xs : List ℕ) → AtMost t xs → t < x → has x xs ≡ false
+at_most_none _ _ [] _ _ = refl
+at_most_none t x (y ∷ rest) all above =
+    ap (λ b. cond b true (has x rest)) ((eqb-eq-false_iff x y).1 (λ e. omega only (all 0 y refl, above, e)))
+      ∙ at_most_none t x rest (λ k v found. all (suc k) v found) above
+
+-- Adding an item that is at most `t`.
+pub at_most_last : (t x : ℕ) (xs : List ℕ) → AtMost t xs → x ≤ t → AtMost t (xs ++ [ x ])
+at_most_last _ x [] _ below zero v found = let same : x ≡ v = grind only found in omega only (below, same)
+at_most_last _ _ [] _ _ (suc _) _ found = absurd (grind only found)
+at_most_last _ _ (_ ∷ _) all _ zero v found = all 0 v found
+at_most_last t x (_ ∷ rest) all below (suc k) v found =
+    at_most_last t x rest (λ k' v' found'. all (suc k') v' found') below k v found
+
+-- The last item of `xs ++ [ x ]` is among them.
+pub has_last : (x : ℕ) (xs : List ℕ) → has x (xs ++ [ x ]) ≡ true
+has_last x [] = ap (λ b. cond b true false) ((eqb-eq-true_iff x x).1 refl)
+has_last x (y ∷ rest) = ap (λ b. cond (eqb x y) true b) (has_last x rest) ∙ grind_qf
+
+-- Whether `p` holds or `x` is `y`, given what `p` implies.
+pub more_cond : (b p q : Bool) → (p ≡ true → q ≡ true) → cond b true p ≡ true → cond b true q ≡ true
+more_cond true _ _ _ _ = refl
+more_cond false _ _ more seen = more seen
+
+-- An item stays among the items when another is added.
+pub has_more : (y x : ℕ) (xs : List ℕ) → has y xs ≡ true → has y (xs ++ [ x ]) ≡ true
+has_more _ _ [] seen = absurd (grind only seen)
+has_more y x (z ∷ rest) seen = more_cond (eqb y z) (has y rest) (has y (rest ++ [ x ])) (has_more y x rest) seen
+
+-- Searching backwards past an item `y` that isn't `x`.
+pub absent_before : (x y j kept : ℕ) (items : List ℕ)
+    → 0 < j → j ≤ kept → get_elem? items (j - 1) ≡ some y → y ≢ x
+    → has x (drop j (take kept items)) ≡ false → has x (drop (j - 1) (take kept items)) ≡ false
+absent_before x y j kept items pos below found differs absent =
+    let back : j - 1 + 1 ≡ j = omega only pos in
+    let rest = drop (j - 1 + 1) (take kept items) in
+    ap (has x) (drop_next (take kept items) (j - 1) (at_take items kept (j - 1) (omega only (pos, below)) ∙ found))
+      ∙ ap (λ b. cond b true (has x rest)) ((eqb-eq-false_iff x y).1 (λ e. differs (sym e)))
+      ∙ subst (λ n. has x (drop n (take kept items)) ≡ false) (sym back) absent
+
+-- 0 is always among `0 ∷ xs`.
+pub has_zero : (xs : List ℕ) → has 0 (0 ∷ xs) ≡ true
+has_zero xs = ap (λ b. cond b true (has 0 xs)) ((eqb-eq-true_iff 0 0).1 refl)
+
+-- Putting 0 in front doesn't change whether a nonzero `x` is there.
+pub has_nonzero : (x : ℕ) (xs : List ℕ) → x ≢ 0 → has x (0 ∷ xs) ≡ has x xs
+has_nonzero x xs nonzero = ap (λ b. cond b true (has x xs)) ((eqb-eq-false_iff x 0).1 nonzero)
+
+-- Either choice of a step keeps 0 out, if both do.
+pub no_zero_pick : (b : Bool) (kept : List ℕ) (x : ℕ) → has 0 kept ≡ false → has 0 (kept ++ [ x ]) ≡ false
+    → has 0 (cond b kept (kept ++ [ x ])) ≡ false
+no_zero_pick true _ _ absent _ = absent
+no_zero_pick false _ _ _ absent = absent
+
+-- One step of `firsts_after` never brings in a 0.
+pub no_zero_next : (x : ℕ) (kept : List ℕ) → has 0 kept ≡ false
+    → has 0 (cond (has x (0 ∷ kept)) kept (kept ++ [ x ])) ≡ false
+no_zero_next zero kept absent =
+    subst (λ b. has 0 (cond b kept (kept ++ [ 0 ])) ≡ false) (sym (has_zero kept)) absent
+no_zero_next (suc y) kept absent =
+    no_zero_pick (has (suc y) (0 ∷ kept)) kept (suc y) absent
+      (has_not_after 0 (suc y) kept absent (λ e. absurd (omega only e)))
+
+-- `firsts_after` never brings in a 0.
+pub no_zero_after : (rest kept : List ℕ) → has 0 kept ≡ false → has 0 (firsts_after kept rest) ≡ false
+no_zero_after [] _ absent = absent
+no_zero_after (x ∷ rest) kept absent = no_zero_after rest (cond (has x (0 ∷ kept)) kept (kept ++ [ x ]))
+    (no_zero_next x kept absent)
+
+-- Keeping a new item `x` from position `i` at position `kept`.
+pub firsts_keep : (items : List ℕ) (kept i x : ℕ)
+    → kept ≤ i → get_elem? items i ≡ some x → i < length items → has x (0 ∷ take kept items) ≡ false
+    → firsts_after (take (kept + 1) (set items kept x)) (drop (i + 1) (set items kept x))
+      ≡ firsts_after (take kept items) (drop i items)
+firsts_keep items kept i x before found below fresh =
+    ap (λ front. firsts_after front (drop (i + 1) (set items kept x))) (written_next items kept x (omega only (before, below)))
+      ∙ ap (firsts_after (take kept items ++ [ x ])) (drop-set_of_lt (i + 1) items kept x (omega only before))
+      ∙ ap (λ b. firsts_after (cond b (take kept items) (take kept items ++ [ x ])) (drop (i + 1) items)) (sym fresh)
+      ∙ ap (firsts_after (take kept items)) (sym (drop_next items i found))
+
+-- Passing over an item `x` that is 0 or already kept.
+pub firsts_skip : (items : List ℕ) (kept i x : ℕ)
+    → get_elem? items i ≡ some x → has x (0 ∷ take kept items) ≡ true
+    → firsts_after (take kept items) (drop (i + 1) items) ≡ firsts_after (take kept items) (drop i items)
+firsts_skip items kept i x found seen =
+    ap (λ b. firsts_after (cond b (take kept items) (take kept items ++ [ x ])) (drop (i + 1) items)) (sym seen)
+      ∙ ap (firsts_after (take kept items)) (sym (drop_next items i found))
+
+-- The same two steps for runs.
+pub runs_keep : (items : List ℕ) (kept i x : ℕ)
+    → kept ≤ i → get_elem? items i ≡ some x → i < length items → ends_with x (take kept items) ≡ false
+    → runs_after (take (kept + 1) (set items kept x)) (drop (i + 1) (set items kept x))
+      ≡ runs_after (take kept items) (drop i items)
+runs_keep items kept i x before found below fresh =
+    ap (λ front. runs_after front (drop (i + 1) (set items kept x))) (written_next items kept x (omega only (before, below)))
+      ∙ ap (runs_after (take kept items ++ [ x ])) (drop-set_of_lt (i + 1) items kept x (omega only before))
+      ∙ ap (λ b. runs_after (cond b (take kept items) (take kept items ++ [ x ])) (drop (i + 1) items)) (sym fresh)
+      ∙ ap (runs_after (take kept items)) (sym (drop_next items i found))
+
+pub runs_skip : (items : List ℕ) (kept i x : ℕ)
+    → get_elem? items i ≡ some x → ends_with x (take kept items) ≡ true
+    → runs_after (take kept items) (drop (i + 1) items) ≡ runs_after (take kept items) (drop i items)
+runs_skip items kept i x found seen =
+    ap (λ b. runs_after (cond b (take kept items) (take kept items ++ [ x ])) (drop (i + 1) items)) (sym seen)
+      ∙ ap (runs_after (take kept items)) (sym (drop_next items i found))

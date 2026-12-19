@@ -1,0 +1,34 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.stock.crate.given use reserve_order-given
+from Rattle.stock.specs use count
+from native.List use length
+from std.Path use ◌≡◌
+
+abbrev pub reserve_order {𝓁} : reserve_order-given {𝓁, _}
+reserve_order = record {
+  -- The lines before `taken` are taken, and the table is as it was from there on.
+  loop-taken = λ now.
+      (now.stock.new ≡ now.args.stock.new)
+      × (now.taken ≤ length now.amounts.now)
+      × ((item : ℕ) → item < now.taken
+          → count now.stock.old item + count now.amounts.now item ≡ count now.args.stock.old item)
+      × ((item : ℕ) → now.taken ≤ item → count now.stock.old item ≡ count now.args.stock.old item);
+  loop-taken-measure = λ now. length now.amounts - now.taken;
+  -- The lines before `undone` are put back, those from there to `taken` are still taken, and the table is as it was
+  -- from `taken` on. The table doesn't have the items from `stop` to `taken`.
+  loop-undone = λ now.
+      (now.stock.new ≡ now.args.stock.new)
+      × (now.undone ≤ now.stop)
+      × (now.stop ≤ now.taken)
+      × (now.stop ≤ length now.args.stock.old)
+      × (now.taken < length now.amounts.now)
+      × ((item : ℕ) → now.stop ≤ item → item < now.taken → length now.args.stock.old ≤ item)
+      × ((item : ℕ) → item < now.undone → count now.stock.old item ≡ count now.args.stock.old item)
+      × ((item : ℕ) → now.undone ≤ item → item < now.taken
+          → count now.stock.old item + count now.amounts.now item ≡ count now.args.stock.old item)
+      × ((item : ℕ) → now.taken ≤ item → count now.stock.old item ≡ count now.args.stock.old item);
+  loop-undone-measure = λ now. now.stop - now.undone;
+}

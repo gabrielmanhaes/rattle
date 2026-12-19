@@ -1,0 +1,76 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- A word's little-endian bytes, and what the lowest set bit of two words' xor says about them.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.bytes.specs use Loaded
+from Rattle.format.specs.Bits use bits, from_lsb, lsb
+from Rattle.format.specs.Bytes use little_endian
+from Rattle.lemmas.specs.Base use mod-eq_of_lt, mod-mod-pow, pow_pos
+from Rattle.lemmas.specs.BitLaws use Bytes, bytes_of-bits, from_lsb-lsb, lsb-mod
+from Rattle.lemmas.specs.Chained.Bits use bytes_of
+from Rattle.lemmas.specs.LittleEndian use bits-little_endian, little_endian-Bytes
+from native.Bits use
+    bit_xor-eq-zero_iff, bit_xor-mod-two-pow, test_bit, test_bit-bit_xor, test_bit-mod-two-pow,
+    test_bit_def
+from native.Bool use eqb
+from native.List use length, take
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌, ◌↔◌
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+length-little_endian : (n v : ℕ) → length (little_endian n v) ≡ n
+length-little_endian zero v = refl
+length-little_endian (suc n) v = ap suc (length-little_endian n (v / 256))
+
+-- Two numbers with the same n * 8 low bits have the same n low bytes.
+pub same_bytes : (n a b : ℕ) → a % 2 ^ (n * 8) ≡ b % 2 ^ (n * 8) → little_endian n a ≡ little_endian n b
+same_bytes n a b e =
+    let p : bits (little_endian n a) ≡ bits (little_endian n b) =
+      bits-little_endian n a
+      ∙ sym (lsb-mod (n * 8) a)
+      ∙ ap (lsb (n * 8)) e
+      ∙ lsb-mod (n * 8) b
+      ∙ sym (bits-little_endian n b) in
+    sym (bytes_of-bits (little_endian n a) [] (little_endian-Bytes n a))
+    ∙ ap₂ (λ (k : ℕ) (l : List ℕ). bytes_of k (l ++ []))
+        (length-little_endian n a ∙ sym (length-little_endian n b)) p
+    ∙ bytes_of-bits (little_endian n b) [] (little_endian-Bytes n b)
+
+-- And the other way round.
+pub bytes_same : (n a b : ℕ) → little_endian n a ≡ little_endian n b → a % 2 ^ (n * 8) ≡ b % 2 ^ (n * 8)
+bytes_same n a b e =
+    sym (from_lsb-lsb (n * 8) a)
+    ∙ ap from_lsb (sym (bits-little_endian n a))
+    ∙ ap (λ (l : List ℕ). from_lsb (bits l)) e
+    ∙ ap from_lsb (bits-little_endian n b)
+    ∙ from_lsb-lsb (n * 8) b
+
+-- The number that n bytes load.
+pub loaded : (n v : ℕ) (xs : List ℕ) → v < 2 ^ (n * 8) → little_endian n v ≡ take n xs → Loaded n v xs
+loaded n v xs small e = record {
+  value = e;
+  number =
+    sym (mod-eq_of_lt small)
+    ∙ sym (from_lsb-lsb (n * 8) v)
+    ∙ ap from_lsb (sym (bits-little_endian n v))
+    ∙ ap (λ (l : List ℕ). from_lsb (bits l)) e;
+  bytes = subst (λ (l : List ℕ). Bytes l) e (little_endian-Bytes n v);
+}
+
+-- The low bits below the lowest set bit of a xor are the same in both numbers.
+pub low_same : (a b c k : ℕ) → bit_xor a b % 2 ^ c ≡ 0 → k ≤ c → a % 2 ^ k ≡ b % 2 ^ k
+low_same a b c k z h =
+    let none : bit_xor a b % 2 ^ k ≡ 0 =
+      sym (mod-mod-pow (bit_xor a b) k c h)
+      ∙ ap (λ (x : ℕ). x % 2 ^ k) z
+      ∙ mod-eq_of_lt (pow_pos k) in
+    (bit_xor-eq-zero_iff (a % 2 ^ k) (b % 2 ^ k)).0 (sym (bit_xor-mod-two-pow k a b) ∙ none)
+
+-- A set bit of the xor below k tells the numbers' k low bits apart.
+pub bit_differs : (a b c k : ℕ) → bit_xor a b / 2 ^ c % 2 ≡ 1 → c < k → a % 2 ^ k ≢ b % 2 ^ k
+bit_differs a b c k one h e =
+    let set : test_bit (bit_xor a b) c ≡ eqb 1 1 = test_bit_def (bit_xor a b) c ∙ ap (λ (x : ℕ). eqb x 1) one in
+    let same : test_bit (a % 2 ^ k) c ≡ test_bit (b % 2 ^ k) c = ap (λ (x : ℕ). test_bit x c) e in
+    grind_qf (test_bit-bit_xor a b c, test_bit-mod-two-pow k a c, test_bit-mod-two-pow k b c, set, same)

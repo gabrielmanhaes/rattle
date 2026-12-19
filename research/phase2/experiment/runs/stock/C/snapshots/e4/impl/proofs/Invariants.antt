@@ -1,0 +1,29 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.stock.crate.given use put_back-given, reserve_order-given
+from Rattle.stock.specs use count, need
+from native.List use length
+from std.Path use ◌≡◌
+
+-- Before `index`, each line is taken; from `index` on, the table is as it was. A line that needs a unit is of an
+-- item that the table has.
+abbrev pub reserve_order {𝓁} : reserve_order-given {𝓁, _}
+reserve_order = record {
+  loop-index = λ now.
+      (now.index ≤ now.len)
+      × ((j : ℕ) → j < now.index → count now.stock.old j + need now.amounts.now j ≡ count now.args.stock.old j)
+      × ((j : ℕ) → j < now.index → 0 < need now.amounts.now j → j < length now.args.stock.old)
+      × ((j : ℕ) → now.index ≤ j → count now.stock.old j ≡ count now.args.stock.old j);
+  loop-index-measure = λ now. now.len - now.index;
+}
+
+-- Before `back`, each line is put back; from `back` on, the table is as it was.
+abbrev pub put_back {𝓁} : put_back-given {𝓁, _}
+put_back = record {
+  loop-back = λ now.
+      (now.back ≤ now.end)
+      × ((j : ℕ) → j < now.back → count now.stock.old j ≡ count now.args.stock.old j + need now.amounts.now j)
+      × ((j : ℕ) → now.back ≤ j → count now.stock.old j ≡ count now.args.stock.old j);
+  loop-back-measure = λ now. now.end - now.back;
+}

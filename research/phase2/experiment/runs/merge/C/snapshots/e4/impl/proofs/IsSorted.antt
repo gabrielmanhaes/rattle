@@ -1,0 +1,28 @@
+from RattleGenerated.Prelude use ThisTarget
+mod IsSorted ⦃this_target : ThisTarget⦄ where
+
+use Rattle.merge.crate.needs as needs
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.merge.crate.proofs.Lists use elem
+from Rattle.merge.crate.proofs.Steps use sorted_below_next
+
+-- An item at most the one before it: not sorted.
+pub is_sorted-returns-then-xs-xs {𝓁} : needs.is_sorted-returns-then-xs-xs-goal {𝓁}
+is_sorted-returns-then-xs-xs known =
+    let xs = known.args.xs.now in
+    let i = known.scan.i in
+    let here = elem xs i known.element-xs.value known.element-xs.is in
+    let before = elem xs (i - 1) known.element-xs-2.value known.element-xs-2.is in
+    (λ h. absurd grind_qf,
+     λ s. absurd (omega (s (i - 1) i omega omega, here, before, known.if-xs-xs.is, known.scan.invariant.0)))
+
+pub is_sorted-scan-preserved {𝓁} : needs.is_sorted-scan-preserved-goal {𝓁}
+is_sorted-scan-preserved known =
+    let xs = known.args.xs.now in
+    let i = known.scan.i in
+    let here = elem xs i known.element-xs.value known.element-xs.is in
+    let before = elem xs (i - 1) known.element-xs-2.value known.element-xs-2.is in
+    rw known.i.is
+      (omega,
+       sorted_below_next xs i known.scan.invariant.0 omega (omega (here, before, known.if-xs-xs.is))
+         known.scan.invariant.1)

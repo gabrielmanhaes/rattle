@@ -1,0 +1,8 @@
+drop-requires-0 fails None
+drop-ensures-1 proves ['lower_bound']
+drop-ensures-2 fails None
+drop-ensures-3 fails None
+drop-requires-4 fails None
+drop-ensures-5 proves ['contains']
+drop-ensures-6 proves ['find']
+drop-ensures-7 proves ['find']

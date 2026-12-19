@@ -1,0 +1,19 @@
+-- What the contracts of `merge` mean.
+
+pub mod Order
+pub from Order use *
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use List, ◌++◌
+from native.List use take
+from std.List use Perm
+from std.Path use ◌≡◌
+
+-- `m` is `a` and `b` merged: every item of `a` and of `b`, each as often as it occurs in `a` and `b` together,
+-- in sorted order. Exactly one list `m` is such for given `a` and `b`.
+abbrev pub Merged : List ℕ → List ℕ → List ℕ → Type 0
+Merged a b m = Sorted m × Perm m (a ++ b)
+
+-- The first `n` items of `out` are the first `n` items of `a` and `b` merged.
+abbrev pub BeginsMerge : List ℕ → ℕ → List ℕ → List ℕ → Type 0
+BeginsMerge out n a b = (m : List ℕ) × Merged a b m × (take n out ≡ take n m)

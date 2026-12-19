@@ -1,0 +1,60 @@
+-- `merge`.
+from RattleGenerated.Prelude use ThisTarget
+mod Merging ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌<◌
+from Rattle.merge.crate.needs use
+    merge-fill-preserved-goal, merge-returns-clause-merged-goal, merge-returns-clause-sorted-goal,
+    merge-returns-else-j-len-clause-merged-goal, merge-returns-else-j-len-clause-sorted-goal
+from Rattle.merge.crate.proofs.Facts use at_is, merge_done, merge_takes_a, merge_takes_b
+from native.List use length
+from std.Logic use inl, inr
+
+pub merge-fill-preserved {𝓁} : merge-fill-preserved-goal {𝓁}
+merge-fill-preserved known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let f = known.fill in
+    let kl : f.k < length f.out = omega only (known.fill-test.is, known.len.ensures.value) in
+    rw known.k.is (elim known.if-i-len.branch [
+    | inl way ↦ rw (way.out-is, way.i-is, way.j-is) (elim way.after-if-j-len.branch [
+        | inl w ↦ rw (w.out-is, w.i-is, w.j-is, w.j.is) (
+            let jb = at_is b f.j w.element-b.value w.element-b.is in
+            let ia = at_is a f.i w.element-a.value w.element-a.is in
+            merge_takes_b a b f.out f.i f.j f.k w.element-b.value known.requires.sorted_b f.invariant kl jb.0 jb.1
+              (λ _. omega only (ia.1, w.if-b-a.is)))
+        | inr w ↦ rw (w.out-is, w.i-is, w.j-is, w.i.is) (
+            let ia = at_is a f.i w.element-a.value w.element-a.is in
+            merge_takes_a a b f.out f.i f.j f.k w.element-a.value known.requires.sorted_a f.invariant kl ia.0 ia.1
+              (λ jl. elim w.not-then-j-len.branch [
+                | inl v ↦ absurd (omega only (jl, v.if-j-len.is, way.len-then-i-len.ensures.value))
+                | inr v ↦
+                    omega only (ia.1, (at_is b f.j v.element-b.value v.element-b.is).1, v.if-b-a.is,
+                      (at_is a f.i v.element-a.value v.element-a.is).1)
+                ]))
+        ])
+    | inr way ↦ rw (way.out-is, way.i-is, way.j-is, way.j.is) (
+        let jb = at_is b f.j way.element-b.value way.element-b.is in
+        merge_takes_b a b f.out f.i f.j f.k way.element-b.value known.requires.sorted_b f.invariant kl jb.0 jb.1
+          (λ il. absurd (omega only (il, way.if-i-len.is, known.len-2.ensures.value))))
+    ])
+
+pub merge-returns-clause-merged {𝓁} : merge-returns-clause-merged-goal {𝓁}
+merge-returns-clause-merged known =
+    let f = known.fill in
+    (merge_done known.args.a.now known.args.b.now f.out known.args.out.new f.i f.j f.k f.invariant known.end-out).0
+
+pub merge-returns-clause-sorted {𝓁} : merge-returns-clause-sorted-goal {𝓁}
+merge-returns-clause-sorted known =
+    let f = known.fill in
+    (merge_done known.args.a.now known.args.b.now f.out known.args.out.new f.i f.j f.k f.invariant known.end-out).1
+
+pub merge-returns-else-j-len-clause-merged {𝓁} : merge-returns-else-j-len-clause-merged-goal {𝓁}
+merge-returns-else-j-len-clause-merged known =
+    let f = known.fill in
+    (merge_done known.args.a.now known.args.b.now f.out known.args.out.new f.i f.j f.k f.invariant known.end-out).0
+
+pub merge-returns-else-j-len-clause-sorted {𝓁} : merge-returns-else-j-len-clause-sorted-goal {𝓁}
+merge-returns-else-j-len-clause-sorted known =
+    let f = known.fill in
+    (merge_done known.args.a.now known.args.b.now f.out known.args.out.new f.i f.j f.k f.invariant known.end-out).1

@@ -1,0 +1,206 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+mod Lemmas
+from Prim.Native.Nat use bit_xor, ℕ, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+use Rattle.bytes.crate.needs as needs
+from Rattle.bytes.crate.proofs.Lemmas use
+    extend, first_lanes, inside, loaded, low_bytes, no_lanes, one_byte, same_little_endian
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.lemmas.specs.Base use split
+from native.Bits use bit_xor-eq-zero_iff
+from native.List use drop, take
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- loads
+
+pub load16-returns {𝓁} : needs.load16-returns-goal {𝓁}
+load16-returns known =
+    loaded 2 known.from_le_bytes.result (drop known.args.at known.args.s.now) known.from_le_bytes.range
+      (same_little_endian 2 known.from_le_bytes.result
+        ∙ known.from_le_bytes.ensures.value.1
+        ∙ known.copy_chunk_at.ensures.value)
+
+pub load32-returns {𝓁} : needs.load32-returns-goal {𝓁}
+load32-returns known =
+    loaded 4 known.from_le_bytes.result (drop known.args.at known.args.s.now) known.from_le_bytes.range
+      (same_little_endian 4 known.from_le_bytes.result
+        ∙ known.from_le_bytes.ensures.value.1
+        ∙ known.copy_chunk_at.ensures.value)
+
+pub load64-returns {𝓁} : needs.load64-returns-goal {𝓁}
+load64-returns known =
+    loaded 8 known.from_le_bytes.result (drop known.args.at known.args.s.now) known.from_le_bytes.range
+      (same_little_endian 8 known.from_le_bytes.result
+        ∙ known.from_le_bytes.ensures.value.1
+        ∙ known.copy_chunk_at.ensures.value)
+
+-- ---- equal_bytes
+
+pub equal_bytes-returns-clause-few {𝓁} : needs.equal_bytes-returns-clause-few-goal {𝓁}
+equal_bytes-returns-clause-few known = λ differ.
+    let zeros = known.trailing_zeros.ensures.value in
+    let positive : 0 < bit_xor known.args.a known.args.b =
+      split (bit_xor known.args.a known.args.b) 0
+        (λ low. absurd (differ ((bit_xor-eq-zero_iff known.args.a known.args.b).0 (omega only low))))
+        (λ high. high) in
+    omega only ((zeros.below_one positive).0)
+
+pub equal_bytes-returns-clause-all {𝓁} : needs.equal_bytes-returns-clause-all-goal {𝓁}
+equal_bytes-returns-clause-all known = λ same.
+    omega only
+      (known.trailing_zeros.ensures.value.of_zero
+        ((bit_xor-eq-zero_iff known.args.a known.args.b).1 same))
+
+pub equal_bytes-returns-clause-equal {𝓁} : needs.equal_bytes-returns-clause-equal-goal {𝓁}
+equal_bytes-returns-clause-equal known =
+    let zeros = known.trailing_zeros.ensures.value in
+    let most : known.trailing_zeros.result ≤ 64 =
+      split (bit_xor known.args.a known.args.b) 0
+        (λ low. omega only (zeros.of_zero (omega only low)))
+        (λ high. omega only ((zeros.below_one high).0)) in
+    low_bytes known.args.a known.args.b known.trailing_zeros.result (known.trailing_zeros.result / 8)
+      zeros.zeros omega (omega only most)
+
+-- ---- matches
+
+pub match16-returns-clause-equal {𝓁} : needs.match16-returns-clause-equal-goal {𝓁}
+match16-returns-clause-equal known =
+    extend known.args.s.now known.args.a known.args.b known.match8-first.result known.match8.result
+      known.match8-first.ensures.equal known.match8.ensures.equal
+
+pub match32-returns-clause-equal {𝓁} : needs.match32-returns-clause-equal-goal {𝓁}
+match32-returns-clause-equal known =
+    let ex = known.from_array-x.ensures.value ∙ known.copy_chunk_at.ensures.value in
+    let ey = known.from_array-y.ensures.value ∙ known.copy_chunk_at-2.ensures.value in
+    elim known.match-first_set.branch [
+      | inl way ↦
+          let lane = way.in-Some.field-0 in
+          let below : lane ≤ 32 = omega only (known.first_set.ensures.fits lane way.in-Some.is) in
+          rw way.value-is (
+            sym (inside lane 32 (drop known.args.a known.args.s.now) below)
+            ∙ ap (take lane) (sym ex)
+            ∙ first_lanes known.from_array-x.result known.from_array-y.result _ known.first_set.result lane
+                known.simd_ne.ensures.value known.first_set.ensures.first way.in-Some.is
+            ∙ ap (take lane) ey
+            ∙ inside lane 32 (drop known.args.b known.args.s.now) below)
+      | inr way ↦
+          rw way.value-is (
+            sym ex
+            ∙ no_lanes known.from_array-x.result known.from_array-y.result _ known.first_set.result
+                (known.from_array-x.range-length ∙ sym known.from_array-y.range-length)
+                known.simd_ne.ensures.value known.first_set.ensures.first way.in-None.is
+            ∙ ey)
+    ]
+
+pub match64-returns-clause-equal {𝓁} : needs.match64-returns-clause-equal-goal {𝓁}
+match64-returns-clause-equal known =
+    extend known.args.s.now known.args.a known.args.b known.match32-first.result known.match32.result
+      known.match32-first.ensures.equal known.match32.ensures.equal
+
+-- ---- match_about
+
+pub match_about-loop-len-init {𝓁} : needs.match_about-loop-len-init-goal {𝓁}
+match_about-loop-len-init known = (omega, refl)
+
+pub match_about-returns-then-more-lt32-clause-equal {𝓁} :
+    needs.match_about-returns-then-more-lt32-clause-equal-goal {𝓁}
+match_about-returns-then-more-lt32-clause-equal known =
+    rw known.len.is
+      (extend known.args.s.now known.args.a known.args.b known.loop-len.len known.match32-more.result
+        known.loop-len.invariant.1 known.match32-more.ensures.equal)
+
+pub match_about-loop-len-preserved {𝓁} : needs.match_about-loop-len-preserved-goal {𝓁}
+match_about-loop-len-preserved known =
+    ( omega only (known.len.is, known.loop-len-test.is, known.match32-more.ensures.few)
+    , rw known.len.is
+        (extend known.args.s.now known.args.a known.args.b known.loop-len.len known.match32-more.result
+          known.loop-len.invariant.1 known.match32-more.ensures.equal))
+
+pub match_about-returns-clause-few {𝓁} : needs.match_about-returns-clause-few-goal {𝓁}
+match_about-returns-clause-few known = known.loop-len.invariant.0
+
+pub match_about-returns-clause-equal {𝓁} : needs.match_about-returns-clause-equal-goal {𝓁}
+match_about-returns-clause-equal known = known.loop-len.invariant.1
+
+-- ---- extend_match
+
+pub extend_match-loop-most-init {𝓁} : needs.extend_match-loop-most-init-goal {𝓁}
+extend_match-loop-most-init known = (omega, known.requires.len, known.requires.equal)
+
+pub extend_match-returns-then-more-lt32-clause-within {𝓁} :
+    needs.extend_match-returns-then-more-lt32-clause-within-goal {𝓁}
+extend_match-returns-then-more-lt32-clause-within known =
+    let run = known.loop-most.invariant in
+    ( omega only (run.0, known.len.is)
+    , omega only (run.1, known.len.is, known.loop-most-test.is, known.match32-more.ensures.few))
+
+pub extend_match-returns-then-more-lt32-clause-equal {𝓁} :
+    needs.extend_match-returns-then-more-lt32-clause-equal-goal {𝓁}
+extend_match-returns-then-more-lt32-clause-equal known =
+    rw known.len.is
+      (extend known.args.s.now known.args.a known.args.b known.loop-most.len known.match32-more.result
+        known.loop-most.invariant.2 known.match32-more.ensures.equal)
+
+pub extend_match-loop-most-preserved {𝓁} : needs.extend_match-loop-most-preserved-goal {𝓁}
+extend_match-loop-most-preserved known =
+    let run = known.loop-most.invariant in
+    ( omega only (run.0, known.len.is)
+    , omega only (run.1, known.len.is, known.loop-most-test.is, known.match32-more.ensures.few)
+    , rw known.len.is
+        (extend known.args.s.now known.args.a known.args.b known.loop-most.len known.match32-more.result
+          run.2 known.match32-more.ensures.equal))
+
+pub extend_match-loop-most-2-init {𝓁} : needs.extend_match-loop-most-2-init-goal {𝓁}
+extend_match-loop-most-2-init known = known.loop-most.invariant
+
+pub extend_match-returns-then-more-lt8-clause-within {𝓁} :
+    needs.extend_match-returns-then-more-lt8-clause-within-goal {𝓁}
+extend_match-returns-then-more-lt8-clause-within known =
+    let run = known.loop-most-2.invariant in
+    ( omega only (run.0, known.len.is)
+    , omega only (run.1, known.len.is, known.loop-most-2-test.is, known.match8-more.ensures.few))
+
+pub extend_match-returns-then-more-lt8-clause-equal {𝓁} :
+    needs.extend_match-returns-then-more-lt8-clause-equal-goal {𝓁}
+extend_match-returns-then-more-lt8-clause-equal known =
+    rw known.len.is
+      (extend known.args.s.now known.args.a known.args.b known.loop-most-2.len known.match8-more.result
+        known.loop-most-2.invariant.2 known.match8-more.ensures.equal)
+
+pub extend_match-loop-most-2-preserved {𝓁} : needs.extend_match-loop-most-2-preserved-goal {𝓁}
+extend_match-loop-most-2-preserved known =
+    let run = known.loop-most-2.invariant in
+    ( omega only (run.0, known.len.is)
+    , omega only (run.1, known.len.is, known.loop-most-2-test.is, known.match8-more.ensures.few)
+    , rw known.len.is
+        (extend known.args.s.now known.args.a known.args.b known.loop-most-2.len known.match8-more.result
+          run.2 known.match8-more.ensures.equal))
+
+pub extend_match-loop-len-init {𝓁} : needs.extend_match-loop-len-init-goal {𝓁}
+extend_match-loop-len-init known = known.loop-most-2.invariant
+
+pub extend_match-loop-len-preserved {𝓁} : needs.extend_match-loop-len-preserved-goal {𝓁}
+extend_match-loop-len-preserved known =
+    let run = known.loop-len.invariant in
+    let s = known.args.s.now in
+    let at_a = known.args.a + known.loop-len.len in
+    let at_b = known.args.b + known.loop-len.len in
+    let byte : take 1 (drop at_a s) ≡ take 1 (drop at_b s) =
+      one_byte s at_a known.element-s.value known.element-s.is
+      ∙ ap (λ (z : ℕ). z ∷ []) known.if-s-s.is
+      ∙ sym (one_byte s at_b known.element-s-2.value known.element-s-2.is) in
+    ( omega only (run.0, known.len.is)
+    , omega only (known.len.is, known.if-len-most.is)
+    , rw known.len.is
+        (extend s known.args.a known.args.b known.loop-len.len 1 run.2 byte))
+
+pub extend_match-returns-clause-within {𝓁} : needs.extend_match-returns-clause-within-goal {𝓁}
+extend_match-returns-clause-within known = (known.loop-len.invariant.0, known.loop-len.invariant.1)
+
+pub extend_match-returns-clause-equal {𝓁} : needs.extend_match-returns-clause-equal-goal {𝓁}
+extend_match-returns-clause-equal known = known.loop-len.invariant.2

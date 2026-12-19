@@ -1,0 +1,33 @@
+pub mod Grows
+pub mod Stops
+pub mod Tens
+
+from RattleGenerated.Prelude use ThisTarget, inl, inr
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, drop_at
+from native.List use drop_of_length-le
+from Rattle.parse.crate.proofs.Grows use lead_grows
+from Rattle.parse.crate.needs use parse_u32-prove-2-goal, parse_u32-prove-3-goal, parse_u32-prove-4-goal
+from Rattle.parse.crate.proofs.Stops use above_digits, below_digits
+from Rattle.parse.crate.proofs.Tens use ten_digits, tens_up
+
+pub ruleset default_tactic = (auto, at_bound, drop_at, lead_grows, below_digits, above_digits, tens_up, ten_digits)
+
+-- Where the digits end, a byte that is not one follows them, or the text does.
+pub parse_u32-prove-2 {𝓁} : parse_u32-prove-2-goal {𝓁}
+parse_u32-prove-2 known = elim known.not-then-end-limit.branch [
+    inl way ↦ grind (drop_of_length-le)
+  | inr (inl way) ↦ grind (drop_at known.args.text.now known.loop-end.end way.element-text.is, below_digits _ way.if-text-ge48.is)
+  | inr (inr way) ↦ grind (drop_at known.args.text.now known.loop-end.end way.element-text.is, above_digits _ way.if-text-le57.is) ]
+
+pub parse_u32-prove-3 {𝓁} : parse_u32-prove-3-goal {𝓁}
+parse_u32-prove-3 known = elim known.not-then-end-limit.branch [
+    inl way ↦ grind (drop_of_length-le)
+  | inr (inl way) ↦ grind (drop_at known.args.text.now known.loop-end.end way.element-text.is, below_digits _ way.if-text-ge48.is)
+  | inr (inr way) ↦ grind (drop_at known.args.text.now known.loop-end.end way.element-text.is, above_digits _ way.if-text-le57.is) ]
+
+-- Nothing follows the digits: the text is over.
+pub parse_u32-prove-4 {𝓁} : parse_u32-prove-4-goal {𝓁}
+parse_u32-prove-4 known = grind (drop_of_length-le)

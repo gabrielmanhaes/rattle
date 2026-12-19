@@ -1,0 +1,22 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.search.crate.given use count-given, find_in-given
+from Rattle.search.specs use HasIn, occurrences
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
+from native.List use length
+from std.Path use ◌≡◌
+
+abbrev pub find_in {𝓁} : find_in-given {𝓁, _}
+find_in = record {
+  loop-index = λ now.
+      (now.start ≤ now.index) × (now.index ≤ now.end) × ¬ HasIn now.items.now now.key now.start now.index;
+  loop-index-measure = λ now. now.end - now.index;
+}
+
+abbrev pub count {𝓁} : count-given {𝓁, _}
+count = record {
+  loop-x = λ now.
+      (now.count + occurrences now.key now.x-iterator ≡ occurrences now.key now.items.now)
+      × (now.count + length now.x-iterator ≤ length now.items.now);
+}

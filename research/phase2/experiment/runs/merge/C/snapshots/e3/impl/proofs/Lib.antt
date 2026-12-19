@@ -1,0 +1,13 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Goals
+pub mod Laws
+
+pub from Rattle.merge.crate.proofs.Goals use
+    intersect-items-preserved, intersect-returns-clause-common, intersect-returns-clause-count,
+    intersect-returns-clause-sorted, is_sorted-pairs-preserved, is_sorted-returns-then-xs-xs,
+    merge-items-preserved, merge-returns-clause-merged, merge-returns-clause-sorted
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub ruleset default_tactic = (auto)

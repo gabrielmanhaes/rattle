@@ -1,0 +1,26 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use min, ◌+◌, ◌-◌, ◌≤◌
+from Rattle.search.crate.given use count-given, find_in-given
+from Rattle.search.specs use AbsentIn, occurrences
+from native.List use length
+from std.Path use ◌≡◌
+
+-- `i` has passed only items that aren't `key`, and `stop` is where the window ends within the items.
+abbrev pub find_in {𝓁} : find_in-given {𝓁, _}
+find_in = record {
+  scan = λ now.
+      (now.start ≤ now.i)
+      × (now.stop ≡ min now.args.end (length now.items.now))
+      × AbsentIn now.items.now now.key now.start now.i;
+  scan-measure = λ now. now.stop - now.i;
+}
+
+-- `found` counts the matches before what the loop has left.
+abbrev pub count {𝓁} : count-given {𝓁, _}
+count = record {
+  loop-x = λ now.
+      (now.found + occurrences now.key now.x-iterator ≡ occurrences now.key now.items.now)
+      × (now.found + length now.x-iterator ≤ length now.items.now);
+}

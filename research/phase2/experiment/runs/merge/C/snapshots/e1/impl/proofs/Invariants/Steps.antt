@@ -1,0 +1,25 @@
+-- What the loops of `is_sorted` and `merge` keep true.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.merge.specs use FromEither, Merged
+from native.List use drop, get_or, length, take
+from std.List use List, ◌++◌
+from std.Path use ◌≡◌
+
+-- The first `n` items of `xs` are in order.
+abbrev pub SortedBelow : List ℕ → ℕ → Type 0
+SortedBelow xs n = (p q : ℕ) → p ≤ q → q < n → q < length xs → get_or xs p 0 ≤ get_or xs q 0
+
+-- `x` is at most the item of `xs` at `i`, if there is one.
+abbrev pub AtMostAt : ℕ → List ℕ → ℕ → Type 0
+AtMostAt x xs i = i < length xs → x ≤ get_or xs i 0
+
+-- `merge` has written the first `k` items of `out`, which are the merged list's first `k`, from the first `i`
+-- items of `a` and the first `j` of `b`. The last of them is at most what is left of `a` and of `b`.
+abbrev pub Progress : List ℕ → List ℕ → List ℕ → ℕ → ℕ → ℕ → Type 0
+Progress a b out i j k =
+    (i ≤ length a) × (j ≤ length b) × (k ≡ i + j) × (k ≤ length out)
+    × (Merged a b ≡ take k out ++ Merged (drop i a) (drop j b))
+    × SortedBelow out k
+    × (0 < k → AtMostAt (get_or out (k - 1) 0) a i × AtMostAt (get_or out (k - 1) 0) b j)
+    × FromEither out k a b

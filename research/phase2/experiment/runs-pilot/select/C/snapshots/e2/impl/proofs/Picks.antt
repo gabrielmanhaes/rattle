@@ -1,0 +1,64 @@
+-- The goals that the default tactic leaves.
+from RattleGenerated.Prelude use ThisTarget
+mod Picks ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌<◌
+from Rattle.select.crate.needs use
+    best_fit-returns-clause-best-goal, best_fit-returns-clause-none_fit-goal, kth_smallest-loop-low-init-goal,
+    kth_smallest-loop-low-preserved-goal, max_index-returns-clause-largest-goal
+from Rattle.select.crate.proofs.Lists use at_most_greatest, below_least, below_suc, within
+from std.Logic use inl, inr
+
+pub max_index-returns-clause-largest {𝓁} : max_index-returns-clause-largest-goal {𝓁}
+max_index-returns-clause-largest known at is =
+    let (upto, before, holds, largest) = known.loop-index.invariant in
+    let len_is = known.len-len.ensures.value in
+    let stop = known.loop-index-test.is in
+    (grind_qf, λ x e i y e2.
+        let inside = within known.args.items.now i y e2 in
+        let le = largest i y (omega only (inside, len_is, stop)) e2 in
+        grind_qf)
+
+pub best_fit-returns-clause-none_fit {𝓁} : best_fit-returns-clause-none_fit-goal {𝓁}
+best_fit-returns-clause-none_fit known is i x e fits =
+    let (_, missing, _) = known.loop-index.invariant in
+    let inside = within known.args.items.now i x e in
+    let before : i < known.loop-index.index =
+        omega only (inside, known.len-len.ensures.value, known.loop-index-test.is) in
+    elim known.if-found-2.branch [
+      inl way ↦ grind_qf
+    | inr way ↦ missing way.if-found-2.is i x before e fits
+    ]
+
+pub best_fit-returns-clause-best {𝓁} : best_fit-returns-clause-best-goal {𝓁}
+best_fit-returns-clause-best known at is =
+    let (_, _, found) = known.loop-index.invariant in
+    let len_is = known.len-len.ensures.value in
+    let stop = known.loop-index-test.is in
+    elim known.if-found-2.branch [
+      inl way ↦
+        let (before, holds, fits, largest) = found way.if-found-2.is in
+        let same = way.value-is in
+        (grind_qf, λ x e. (grind_qf, λ i y e2 fits2.
+            let inside = within known.args.items.now i y e2 in
+            let le = largest i y (omega only (inside, len_is, stop)) e2 fits2 in
+            grind_qf))
+    | inr way ↦ grind_qf
+    ]
+
+pub kth_smallest-loop-low-init {𝓁} : kth_smallest-loop-low-init-goal {𝓁}
+kth_smallest-loop-low-init known =
+    let (_, _, bounds) = known.loop-index.invariant in
+    let len_is = known.len-len.ensures.value in
+    let stop = known.loop-index-test.is in
+    let items = known.args.items.now in
+    let none_below = below_least known.loop-index.low items
+        (λ i x inside e. (bounds i x (omega only (inside, len_is, stop)) e).0) in
+    let all_at_most = at_most_greatest known.loop-index.high items
+        (λ i x inside e. (bounds i x (omega only (inside, len_is, stop)) e).1) in
+    elim known.if-k-len.branch [ inl way ↦ grind_qf | inr way ↦ grind_qf ]
+
+pub kth_smallest-loop-low-preserved {𝓁} : kth_smallest-loop-low-preserved-goal {𝓁}
+kth_smallest-loop-low-preserved known =
+    let step = below_suc known.middle.result known.args.items.now in
+    elim known.if-rank-count_at_most.branch [ inl way ↦ grind_qf | inr way ↦ grind_qf ]

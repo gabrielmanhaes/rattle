@@ -1,0 +1,40 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.parse.crate.given use parse_prefix-given, parse_u32-given
+from Rattle.parse.specs use AreDigits, field, lead_count, lead_value, lead_value_after, trim_end, trim_start, value_after
+from native.List use drop, length, take
+from std.Logic use ◌↔◌
+from std.Path use ◌≡◌
+
+-- `trim_start` of the text is `trim_start` from `start` on; `trim_end` of that ends at `end`; and the digits from
+-- `index` to `end` spell the rest of the field's number after `value`.
+abbrev pub parse_u32 {𝓁} : parse_u32-given {𝓁, _}
+parse_u32 = record {
+  loop-start = λ now.
+      now.start ≤ now.len × (trim_start (drop now.start now.text.now) ≡ trim_start now.text.now);
+  loop-start-measure = λ now. now.len - now.start;
+  loop-end = λ now.
+      now.start ≤ now.end × now.end ≤ now.len
+      × (trim_end (drop now.start now.text.now) ≡ trim_end (drop now.start (take now.end now.text.now)));
+  loop-end-measure = λ now. now.end;
+  loop-index = λ now.
+      let rest = drop now.index (take now.end now.text.now) in
+      now.start ≤ now.index × now.index ≤ now.end
+      × now.value < 10 ^ (now.index - now.start)
+      × (AreDigits rest ↔ AreDigits (field now.text.now))
+      × (value_after now.value rest ≡ value_after 0 (field now.text.now));
+  loop-index-measure = λ now. now.end - now.index;
+}
+
+-- The digits from `index` on spell the rest of the leading number after `value`, and count the rest of its digits.
+abbrev pub parse_prefix {𝓁} : parse_prefix-given {𝓁, _}
+parse_prefix = record {
+  loop-index = λ now.
+      let rest = drop now.index now.text.now in
+      now.index ≤ now.len × now.value ≤ 4294967295
+      × (lead_value_after now.value rest ≡ lead_value now.text.now)
+      × (now.index + lead_count rest ≡ lead_count now.text.now);
+  loop-index-measure = λ now. now.len - now.index;
+}

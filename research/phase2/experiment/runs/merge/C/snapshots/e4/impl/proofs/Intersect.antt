@@ -1,0 +1,74 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Intersect ⦃this_target : ThisTarget⦄ where
+
+use Rattle.merge.crate.needs as needs
+from Prim.Native.Nat use ◌+◌, ◌<◌, ◌≤◌
+from Rattle.merge.crate.proofs.Lists use below_upto, elem, sorted_prefix
+from Rattle.merge.crate.proofs.Steps use common_prefix, meet_count, meet_skip_a, meet_skip_b, meet_take, meeting_eq
+from native.List use length
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌∙◌
+
+pub intersect-gallop-i-requires-clause-below {𝓁} : needs.intersect-gallop-i-requires-clause-below-goal {𝓁}
+intersect-gallop-i-requires-clause-below known =
+    let a = known.args.a.now in
+    let x = elem a known.walk.i known.element-a.value known.element-a.is in
+    below_upto a known.walk.i (known.walk.i + 1) known.element-b.value known.requires.sorted_a omega omega omega
+      (omega (x, known.if-x-y.is))
+
+pub intersect-gallop-j-requires-clause-below {𝓁} : needs.intersect-gallop-j-requires-clause-below-goal {𝓁}
+intersect-gallop-j-requires-clause-below known =
+    let b = known.args.b.now in
+    let y = elem b known.walk.j known.element-b.value known.element-b.is in
+    below_upto b known.walk.j (known.walk.j + 1) known.element-a.value known.requires.sorted_b omega omega omega
+      (omega (y, known.if-y-x.is))
+
+pub intersect-walk-preserved {𝓁} : needs.intersect-walk-preserved-goal {𝓁}
+intersect-walk-preserved known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let s = known.walk.invariant in
+    let x = elem a known.walk.i known.element-a.value known.element-a.is in
+    let y = elem b known.walk.j known.element-b.value known.element-b.is in
+    elim known.if-x-y.branch [
+        inl way ↦
+          let found = way.gallop-i.ensures in
+          meeting_eq way.out-is way.i-is way.j-is way.k-is
+            (meet_skip_a a b known.walk.out known.walk.i known.walk.j known.walk.k way.gallop-i.result s omega
+              found.past.0 found.past.1 (rw (← y) at found.below) (rw (← y) at found.above))
+      | inr way ↦ elim way.if-y-x.branch [
+            inl way2 ↦
+              let found = way2.gallop-j.ensures in
+              meeting_eq (way.out-is ∙ way2.out-is) (way.i-is ∙ way2.i-is) (way.j-is ∙ way2.j-is)
+                (way.k-is ∙ way2.k-is)
+                (meet_skip_b a b known.walk.out known.walk.i known.walk.j known.walk.k way2.gallop-j.result s
+                  omega found.past.0 found.past.1 (rw (← x) at found.below) (rw (← x) at found.above))
+          | inr way2 ↦
+              meeting_eq (way.out-is ∙ way2.out-is) (way.i-is ∙ way2.i-is ∙ way2.i.is)
+                (way.j-is ∙ way2.j-is ∙ way2.j.is) (way.k-is ∙ way2.k-is ∙ way2.k.is)
+                (meet_take a b known.walk.out known.walk.i known.walk.j known.walk.k known.element-a.value
+                  known.requires.sorted_a known.requires.sorted_b s omega omega omega x
+                  (omega (y, way.if-x-y.is, way2.if-y-x.is))) ] ]
+
+pub intersect-returns-clause-count {𝓁} : needs.intersect-returns-clause-count-goal {𝓁}
+intersect-returns-clause-count known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let ends : (length known.walk.out ≤ known.walk.k) ⊎ ((length a ≤ known.walk.i) ⊎ (length b ≤ known.walk.j)) =
+      elim known.not-then-k-n.branch [
+        inl way ↦ inl (omega way.if-k-n.is)
+      | inr (inl way) ↦ inr (inl (omega way.if-i-na.is))
+      | inr (inr way) ↦ inr (inr (omega way.if-j-nb.is)) ] in
+    omega
+      (meet_count a b known.walk.out known.walk.i known.walk.j known.walk.k known.walk.invariant ends,
+       known.walk.out-keeps_length)
+
+pub intersect-returns-clause-common {𝓁} : needs.intersect-returns-clause-common-goal {𝓁}
+intersect-returns-clause-common known =
+    rw known.end-out
+      (common_prefix known.args.a.now known.args.b.now known.walk.out known.walk.i known.walk.j known.walk.k
+        known.walk.invariant)
+
+pub intersect-returns-clause-sorted {𝓁} : needs.intersect-returns-clause-sorted-goal {𝓁}
+intersect-returns-clause-sorted known =
+    rw known.end-out (sorted_prefix known.walk.out known.walk.k known.walk.invariant.ordered)

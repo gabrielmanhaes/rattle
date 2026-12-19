@@ -1,0 +1,35 @@
+//! Picking items out of a list of numbers: a largest one, the best fit within a limit, and the k-th smallest.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// The position of a largest item, or `None` if there are no items.
+pub fn max_index(items: &[u32]) -> Option<usize>
+    ensures empty { result ≡ None → length items.now ≡ 0 }
+    ensures largest { (at : ℕ) → result ≡ Some at → specs.IsMaxAt items.now at }
+{
+    unimplemented!()
+}
+
+/// The position of the largest item that fits within `limit`, or `None` if no item fits.
+pub fn best_fit(items: &[u32], limit: u32) -> Option<usize>
+    ensures none_fit { result ≡ None → specs.NoneFits items.now limit }
+    ensures best { (at : ℕ) → result ≡ Some at → specs.IsBestFitAt items.now limit at }
+{
+    unimplemented!()
+}
+
+/// The k-th smallest item, counting from 0 and counting repeated values: the item that sorting would put at
+/// position `k`. If `k` is past the end (`k` is the number of items or more), the largest item, as for the last
+/// position. `None` exactly when there are no items.
+pub fn kth_smallest(items: &[u32], k: usize) -> Option<u32>
+    ensures past_end { result ≡ None → length items.now ≡ 0 }
+    ensures empty { length items.now ≡ 0 → result ≡ None }
+    ensures kth { (value : ℕ) → result ≡ Some value → specs.IsKthClamped items.now k value }
+{
+    unimplemented!()
+}
+
+/// How many items are at most `value`.
+

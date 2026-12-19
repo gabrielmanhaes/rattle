@@ -1,0 +1,62 @@
+//! A stock table: `stock[item]` is the number of units of `item` on hand.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod tests;
+
+/// Takes `amount` units of `item` out of stock, if `amount` is not zero, the table has the item and that many units
+/// are on hand.
+/// Returns whether it did.
+pub fn reserve(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures decides { (result ≡ true) ↔ specs.CanTake stock.old item amount }
+    ensures takes { result ≡ true → specs.count stock.new item + amount ≡ specs.count stock.old item }
+{
+    if amount == 0 || item >= stock.len() || stock[item] < amount {
+        return false;
+    }
+    stock[item] -= amount;
+    true
+}
+
+/// Puts `amount` units of `item` back into stock, if `amount` is not zero, the table has the item and its count stays
+/// within a `u32`.
+/// Returns whether it did.
+pub fn release(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures decides { (result ≡ true) ↔ specs.CanPut stock.old item amount }
+    ensures puts { result ≡ true → specs.count stock.new item ≡ specs.count stock.old item + amount }
+{
+    if amount == 0 || item >= stock.len() || stock[item] > u32::MAX - amount {
+        return false;
+    }
+    stock[item] += amount;
+    true
+}
+
+/// Takes out of stock, for every item, the `amounts[item]` units of it that an order needs, if the order has no more
+/// entries than the table has items and every one of those units is on hand. A zero, or an item past the end of
+/// `amounts`, means that the order doesn't need that item, so an order that needs nothing succeeds. Either it takes
+/// all of them and returns `true`, or it takes none, leaves the table exactly as it was and returns `false`.
+pub fn reserve_order(stock: &mut [u32], amounts: &[u32]) -> bool
+    ensures decides { (result ≡ true) ↔ specs.CanFill stock.old amounts.now }
+    ensures takes { result ≡ true → specs.Took stock.old amounts.now stock.new }
+    ensures keeps { result ≡ false → stock.new ≡ stock.old }
+{
+    if amounts.len() > stock.len() {
+        return false;
+    }
+    let mut checked = 0;
+    while checked < amounts.len() {
+        if stock[checked] < amounts[checked] {
+            return false;
+        }
+        checked += 1;
+    }
+    let mut taken = 0;
+    while taken < amounts.len() {
+        stock[taken] -= amounts[taken];
+        taken += 1;
+    }
+    true
+}

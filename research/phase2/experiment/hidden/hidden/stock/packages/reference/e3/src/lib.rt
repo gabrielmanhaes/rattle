@@ -1,0 +1,62 @@
+//! A stock table: `stock[item]` is the number of units of `item` on hand.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use set };
+
+/// Takes `amount` units of `item` out of stock, if `amount` isn't zero, the table has the item and that many units
+/// are on hand.
+/// Returns whether it did. It changes no other item's count, and if it returns false, it changes nothing.
+pub fn reserve(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures decides { (result ≡ true) ↔ specs.CanTake stock.old item amount }
+    ensures takes { result ≡ true → stock.new ≡ set stock.old item (specs.count stock.old item - amount) }
+    ensures refuses { result ≡ false → stock.new ≡ stock.old }
+{
+    if amount == 0 || item >= stock.len() || stock[item] < amount {
+        return false;
+    }
+    stock[item] -= amount;
+    true
+}
+
+/// Puts `amount` units of `item` back into stock, if `amount` isn't zero, the table has the item and its count stays
+/// within a `u32`.
+/// Returns whether it did. It changes no other item's count, and if it returns false, it changes nothing.
+pub fn release(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures decides { (result ≡ true) ↔ specs.CanPut stock.old item amount }
+    ensures puts { result ≡ true → stock.new ≡ set stock.old item (specs.count stock.old item + amount) }
+    ensures refuses { result ≡ false → stock.new ≡ stock.old }
+{
+    if amount == 0 || item >= stock.len() || stock[item] > u32::MAX - amount {
+        return false;
+    }
+    stock[item] += amount;
+    true
+}
+
+/// Takes a whole order out of stock: `amounts[item]` units of each `item`, where a zero means none of that item.
+/// Either the whole order is taken, or nothing is, and the table is left as it was.
+/// Returns whether it was taken.
+pub fn reserve_order(stock: &mut [u32], amounts: &[u32]) -> bool
+    ensures decides { (result ≡ true) ↔ specs.CanFill stock.old amounts.now }
+    ensures fills { result ≡ true → specs.Filled stock.old amounts.now stock.new }
+    ensures all_or_nothing { result ≡ false → stock.new ≡ stock.old }
+{
+    if amounts.len() > stock.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < amounts.len() {
+        if amounts[i] > stock[i] {
+            return false;
+        }
+        i += 1;
+    }
+    let mut j = 0;
+    while j < amounts.len() {
+        stock[j] -= amounts[j];
+        j += 1;
+    }
+    true
+}

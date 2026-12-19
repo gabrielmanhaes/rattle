@@ -1,0 +1,215 @@
+-- Laws of run-length encodings, and of the writes that the loops make.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.rle.specs use Encode, EncodeRun, Expand, IsValid
+from native.Bool use eqb, ltb
+from native.List use
+    drop, drop_of_length-le, get_elem?, length, length-append, length-replicate, length-take_of_le,
+    replicate, set, take
+from native.Nat use add_assoc, suc-add
+from native.Numerals use add-one
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Option use none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- what an encoding stands for
+
+-- One more copy at the front of what is left.
+replicate-suc : (count byte : ℕ) (rest : List ℕ)
+    → replicate (count + 1) byte ++ rest ≡ replicate count byte ++ (byte ∷ rest)
+unfolding replicate
+replicate-suc zero byte rest = refl
+replicate-suc (suc count) byte rest =
+    ap (λ k. replicate k byte ++ rest) (suc-add count 1) ∙ ap (λ r. byte ∷ r) (replicate-suc count byte rest)
+
+replicate-one : (byte : ℕ) (rest : List ℕ) → replicate 1 byte ++ rest ≡ byte ∷ rest
+unfolding replicate
+replicate-one byte rest = refl
+
+pub expand-run : (byte count : ℕ) (rest : List ℕ)
+    → Expand (EncodeRun byte count rest) ≡ replicate count byte ++ rest
+expand-run byte count [] = refl
+expand-run byte count (next ∷ rest) =
+    grind_qf (expand-run byte (count + 1) rest, expand-run next 1 rest, replicate-suc count byte rest,
+      replicate-one next rest)
+
+pub expand-encode : (input : List ℕ) → Expand (Encode input) ≡ input
+expand-encode [] = refl
+expand-encode (first ∷ rest) = expand-run first 1 rest ∙ replicate-one first rest
+
+pub valid-run : (byte count : ℕ) (rest : List ℕ) → 0 < count → IsValid (EncodeRun byte count rest) ≡ true
+valid-run byte count [] above = grind_qf
+valid-run byte count (next ∷ rest) above =
+    grind_qf (valid-run byte (count + 1) rest (omega only above), valid-run next 1 rest (omega))
+
+pub valid-encode : (input : List ℕ) → IsValid (Encode input) ≡ true
+valid-encode [] = refl
+valid-encode (first ∷ rest) = valid-run first 1 rest (omega)
+
+-- ---- a run, one byte at a time
+
+pub run-grows : (byte count : ℕ) (rest : List ℕ)
+    → count < 255 → EncodeRun byte count (byte ∷ rest) ≡ EncodeRun byte (count + 1) rest
+run-grows byte count rest few = grind_qf
+
+pub run-ends-other : (byte count next : ℕ) (rest : List ℕ)
+    → ¬ (next ≡ byte) → EncodeRun byte count (next ∷ rest) ≡ count ∷ byte ∷ EncodeRun next 1 rest
+run-ends-other byte count next rest other = grind_qf
+
+pub run-ends-full : (byte count next : ℕ) (rest : List ℕ)
+    → next ≡ byte → 255 ≤ count → EncodeRun byte count (next ∷ rest) ≡ count ∷ byte ∷ EncodeRun next 1 rest
+run-ends-full byte count next rest same full = grind_qf
+
+-- ---- the input, a byte at a time
+
+pub drop-at : (l : List ℕ) (i v : ℕ) → get_elem? l i ≡ some v → drop i l ≡ v ∷ drop (i + 1) l
+drop-at [] i v found = absurd (grind only found)
+drop-at (x ∷ xs) zero v found = ap (λ y. y ∷ xs) (grind only found)
+drop-at (x ∷ xs) (suc i) v found =
+    drop-at xs i v found ∙ ap (λ k. v ∷ drop k (x ∷ xs)) (sym (suc-add i 1))
+
+pub valid-last : (l : List ℕ) (i : ℕ) → i + 1 ≡ length l → IsValid (drop i l) ≡ false
+valid-last [] i long = absurd (omega only long)
+valid-last (x ∷ []) zero long = refl
+valid-last (x ∷ y ∷ rest) zero long = absurd (omega only long)
+valid-last (x ∷ []) (suc i) long = absurd (omega only long)
+valid-last (x ∷ y ∷ rest) (suc i) long = valid-last (y ∷ rest) i (omega only long)
+
+-- ---- writes to the output
+
+pub take-one : (out : List ℕ) (n b : ℕ) → n < length out → take (n + 1) (set out n b) ≡ take n out ++ b ∷ []
+take-one [] n b inside = absurd (omega only inside)
+take-one (x ∷ xs) zero b inside = refl
+take-one (x ∷ xs) (suc n) b inside =
+    ap (λ k. take k (set (x ∷ xs) (suc n) b)) (suc-add n 1)
+    ∙ ap (λ r. x ∷ r) (take-one xs n b (omega only inside))
+
+pub take-two : (out : List ℕ) (n a b : ℕ)
+    → n + 2 ≤ length out → take (n + 2) (set (set out n a) (n + 1) b) ≡ take n out ++ a ∷ b ∷ []
+take-two [] n a b inside = absurd (omega only inside)
+take-two (x ∷ []) n a b inside = absurd (omega only inside)
+take-two (x ∷ y ∷ rest) zero a b inside = refl
+take-two (x ∷ y ∷ rest) (suc n) a b inside =
+    ap (λ k. take k (set (set (x ∷ y ∷ rest) (suc n) a) (suc n + 1) b)) (suc-add n 2)
+    ∙ ap (λ j. take (suc (n + 2)) (set (set (x ∷ y ∷ rest) (suc n) a) j b)) (suc-add n 1)
+    ∙ ap (λ r. x ∷ r) (take-two (y ∷ rest) n a b (omega only inside))
+
+-- ---- encoding, a byte at a time
+
+pub encode-grow : (input out : List ℕ) (i n count byte : ℕ)
+    → take n out ++ EncodeRun byte count (drop i input) ≡ Encode input
+    → drop i input ≡ byte ∷ drop (i + 1) input
+    → count < 255
+    → take n out ++ EncodeRun byte (count + 1) (drop (i + 1) input) ≡ Encode input
+encode-grow input out i n count byte was at few =
+    ap (λ r. take n out ++ r) (sym (run-grows byte count (drop (i + 1) input) few))
+    ∙ ap (λ r. take n out ++ EncodeRun byte count r) (sym at)
+    ∙ was
+
+pub encode-flush : (input out : List ℕ) (i n count byte next : ℕ)
+    → take n out ++ EncodeRun byte count (drop i input) ≡ Encode input
+    → drop i input ≡ next ∷ drop (i + 1) input
+    → EncodeRun byte count (next ∷ drop (i + 1) input) ≡ count ∷ byte ∷ EncodeRun next 1 (drop (i + 1) input)
+    → n + 2 ≤ length out
+    → take (n + 2) (set (set out n count) (n + 1) byte) ++ EncodeRun next 1 (drop (i + 1) input) ≡ Encode input
+encode-flush input out i n count byte next was at ends room =
+    ap (λ r. r ++ EncodeRun next 1 (drop (i + 1) input)) (take-two out n count byte room)
+    ∙ append_assoc (take n out) (count ∷ byte ∷ []) (EncodeRun next 1 (drop (i + 1) input))
+    ∙ ap (λ r. take n out ++ r) (sym ends)
+    ∙ ap (λ r. take n out ++ EncodeRun byte count r) (sym at)
+    ∙ was
+
+pub encode-finish : (input out new : List ℕ) (i n count byte m : ℕ)
+    → length input ≤ i
+    → n + 2 ≤ length out
+    → take n out ++ EncodeRun byte count (drop i input) ≡ Encode input
+    → new ≡ set (set out n count) (n + 1) byte
+    → n + 2 ≡ m
+    → take m new ≡ Encode input
+encode-finish input out new i n count byte m past room was written same =
+    ap (λ k. take k new) (sym same)
+    ∙ ap (take (n + 2)) written
+    ∙ take-two out n count byte room
+    ∙ ap (λ r. take n out ++ EncodeRun byte count r) (sym (drop_of_length-le input past))
+    ∙ was
+
+-- ---- decoding, a pair at a time
+
+pub pair-at : (l : List ℕ) (i c b : ℕ)
+    → get_elem? l i ≡ some c → get_elem? l (i + 1) ≡ some b → drop i l ≡ c ∷ b ∷ drop (i + 2) l
+pair-at l i c b first second =
+    drop-at l i c first
+    ∙ ap (λ r. c ∷ r) (drop-at l (i + 1) b second)
+    ∙ ap (λ k. c ∷ b ∷ drop k l) (add_assoc i 1 1)
+
+pub valid-zero : (c b : ℕ) (rest : List ℕ) → c ≡ 0 → IsValid (c ∷ b ∷ rest) ≡ false
+valid-zero c b rest is_zero = grind_qf
+
+pub valid-pair : (c b : ℕ) (rest : List ℕ) → ¬ (c ≡ 0) → IsValid (c ∷ b ∷ rest) ≡ IsValid rest
+valid-pair c b rest nonzero = grind_qf
+
+pub valid-past : (input : List ℕ) (i : ℕ) → length input ≤ i → IsValid (drop i input) ≡ true
+valid-past input i past = ap IsValid (drop_of_length-le input past)
+
+expand-pair-length : (c b : ℕ) (rest : List ℕ) → c ≤ length (Expand (c ∷ b ∷ rest))
+expand-pair-length c b rest =
+    let long : length (Expand (c ∷ b ∷ rest)) ≡ c + length (Expand rest) =
+      length-append (replicate c b) (Expand rest) ∙ ap (λ k. k + length (Expand rest)) (length-replicate c b) in
+    omega only long
+
+pub decode-room : (input out : List ℕ) (i n c b : ℕ)
+    → n ≤ length out
+    → take n out ++ Expand (drop i input) ≡ Expand input
+    → drop i input ≡ c ∷ b ∷ drop (i + 2) input
+    → n + c ≤ length (Expand input)
+decode-room input out i n c b room was at =
+    let whole : n + length (Expand (drop i input)) ≡ length (Expand input) =
+      ap (λ k. k + length (Expand (drop i input))) (sym (length-take_of_le n out room))
+      ∙ sym (length-append (take n out) (Expand (drop i input)))
+      ∙ ap length was in
+    let pair : c ≤ length (Expand (drop i input)) =
+      subst (λ r. c ≤ length (Expand r)) (sym at) (expand-pair-length c b (drop (i + 2) input)) in
+    omega only (whole, pair)
+
+replicate-front : (k b : ℕ) → replicate (k + 1) b ≡ b ∷ replicate k b
+unfolding replicate
+replicate-front k b = ap (λ j. replicate j b) (add-one k)
+
+pub fill-step : (out : List ℕ) (n end b : ℕ)
+    → n < end
+    → n < length out
+    → take (n + 1) (set out n b) ++ replicate (end - (n + 1)) b ≡ take n out ++ replicate (end - n) b
+fill-step out n end b below inside =
+    ap (λ r. r ++ replicate (end - (n + 1)) b) (take-one out n b inside)
+    ∙ append_assoc (take n out) (b ∷ []) (replicate (end - (n + 1)) b)
+    ∙ ap (λ r. take n out ++ r)
+        (sym (replicate-front (end - (n + 1)) b) ∙ ap (λ k. replicate k b) (omega only below))
+
+pub fill-done : (out out0 : List ℕ) (n n0 end c b : ℕ)
+    → end ≤ n
+    → n ≤ end
+    → take n out ++ replicate (end - n) b ≡ take n0 out0 ++ replicate c b
+    → take n out ≡ take n0 out0 ++ replicate c b
+unfolding replicate
+fill-done out out0 n n0 end c b above below was =
+    let none_left : 0 ≡ end - n = omega only (above, below) in
+    sym (append-nil (take n out)) ∙ ap (λ k. take n out ++ replicate k b) none_left ∙ was
+
+pub decode-next : (input out0 out : List ℕ) (i n0 n c b : ℕ)
+    → take n0 out0 ++ Expand (drop i input) ≡ Expand input
+    → drop i input ≡ c ∷ b ∷ drop (i + 2) input
+    → take n out ≡ take n0 out0 ++ replicate c b
+    → take n out ++ Expand (drop (i + 2) input) ≡ Expand input
+decode-next input out0 out i n0 n c b was at filled =
+    ap (λ r. r ++ Expand (drop (i + 2) input)) filled
+    ∙ append_assoc (take n0 out0) (replicate c b) (Expand (drop (i + 2) input))
+    ∙ ap (λ r. take n0 out0 ++ Expand r) (sym at)
+    ∙ was
+
+pub decode-last : (input out : List ℕ) (i n : ℕ)
+    → length input ≤ i
+    → take n out ++ Expand (drop i input) ≡ Expand input
+    → take n out ≡ Expand input
+decode-last input out i n past was =
+    sym (append-nil (take n out)) ∙ ap (λ r. take n out ++ Expand r) (sym (drop_of_length-le input past)) ∙ was

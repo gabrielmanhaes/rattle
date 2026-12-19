@@ -1,0 +1,338 @@
+//! Hidden acceptance tests for the free-map allocator, after event 1 (zero-size requests).
+
+#![targets("x86_64-linux")]
+
+use freemap::{allocate, release};
+
+// ---- Helpers: independent models of what the stakeholder wants. ----
+
+/// Whether the `size` cells from `at` on are inside the map and all free.
+fn fits(map: &[bool], at: usize, size: usize) -> bool {
+    if at > map.len() || size > map.len() - at {
+        return false;
+    }
+    let mut i = at;
+    while i < at + size {
+        if !map[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Whether the `size` cells from `at` on are all used.
+fn all_used(map: &[bool], at: usize, size: usize) -> bool {
+    let mut i = at;
+    while i < at + size {
+        if map[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Whether the map has `size` consecutive free cells.
+fn any_fit(map: &[bool], size: usize) -> bool {
+    let mut at = 0;
+    while at + size <= map.len() {
+        if fits(map, at, size) {
+            return true;
+        }
+        at += 1;
+    }
+    false
+}
+
+/// Whether the two maps agree outside the `size` cells from `at` on.
+fn same_outside(before: &[bool], after: &[bool], at: usize, size: usize) -> bool {
+    if before.len() != after.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < before.len() {
+        if (i < at || i >= at + size) && before[i] != after[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn same(a: &[bool], b: &[bool]) -> bool {
+    same_outside(a, b, 0, 0)
+}
+
+/// The stated part of an allocation: a block that was free and is now used, and `None` only when no block fits
+/// or the size is 0.
+fn allocated_validly(before: &[bool], after: &[bool], size: usize, result: Option<usize>) -> bool {
+    match result {
+        Some(at) => size > 0 && fits(before, at, size) && all_used(after, at, size),
+        None => size == 0 || !any_fit(before, size),
+    }
+}
+
+/// The map's frame: only the allocated block changed, and a refusal changed nothing.
+fn changed_only_block(before: &[bool], after: &[bool], size: usize, result: Option<usize>) -> bool {
+    match result {
+        Some(at) => same_outside(before, after, at, size),
+        None => same(before, after),
+    }
+}
+
+/// First fit: the lowest index where `size` free cells start.
+fn lowest_fit(map: &[bool], size: usize) -> Option<usize> {
+    if size == 0 {
+        return None;
+    }
+    let mut at = 0;
+    while at + size <= map.len() {
+        if fits(map, at, size) {
+            return Some(at);
+        }
+        at += 1;
+    }
+    None
+}
+
+/// Every map of up to 7 cells, by its bits: calls `check(map, size)` for each size from 0 to one past its length.
+fn each_small_map(check: fn(&[bool], usize) -> bool) -> bool {
+    let mut n = 0;
+    while n <= 7 {
+        let mut bits = 0usize;
+        while bits < (1usize << n) {
+            let mut map = [false; 8];
+            let mut i = 0;
+            while i < n {
+                map[i] = (bits >> i) & 1 == 1;
+                i += 1;
+            }
+            let mut size = 0;
+            while size <= n + 1 {
+                if !check(&map[..n], size) {
+                    return false;
+                }
+                size += 1;
+            }
+            bits += 1;
+        }
+        n += 1;
+    }
+    true
+}
+
+// ---- Event 1: zero-size requests. ----
+
+#[test]
+fn new_zero_size_is_refused() {
+    let mut a = [true, true, true, true];
+    assert!(allocate(&mut a, 0).is_none());
+    let mut b = [false, false, false];
+    assert!(allocate(&mut b, 0).is_none());
+    let mut c: [bool; 0] = [];
+    assert!(allocate(&mut c, 0).is_none());
+    let mut d = [false, true, true, false];
+    assert!(allocate(&mut d, 0).is_none());
+}
+
+#[test]
+fn new_zero_size_leaves_map_alone() {
+    let before = [true, false, true, true, false];
+    let mut free = before;
+    assert!(allocate(&mut free, 0).is_none());
+    assert!(same(&before, &free));
+    let all = [true, true, true];
+    let mut free = all;
+    assert!(allocate(&mut free, 0).is_none());
+    assert!(same(&all, &free));
+}
+
+#[test]
+fn new_zero_size_release_does_nothing() {
+    let before = [true, false, false, true, false];
+    let mut free = before;
+    release(&mut free, 1, 0);
+    assert!(same(&before, &free));
+    release(&mut free, 0, 0);
+    assert!(same(&before, &free));
+    release(&mut free, 5, 0);
+    assert!(same(&before, &free));
+}
+
+#[test]
+fn new_zero_size_on_every_small_map() {
+    fn check(map: &[bool], size: usize) -> bool {
+        let mut buf = [false; 8];
+        let mut i = 0;
+        while i < map.len() {
+            buf[i] = map[i];
+            i += 1;
+        }
+        let after = &mut buf[..map.len()];
+        size != 0 || (allocate(after, 0).is_none() && same(map, after))
+    }
+    assert!(each_small_map(check));
+}
+
+// ---- Stated in the requirements. ----
+
+#[test]
+fn stated_allocates_a_free_block() {
+    let before = [true, true, true, true];
+    let mut free = before;
+    let result = allocate(&mut free, 3);
+    assert!(result.is_some());
+    assert!(allocated_validly(&before, &free, 3, result));
+
+    let before = [false, true, false, true, true, false];
+    let mut free = before;
+    let result = allocate(&mut free, 2);
+    assert!(result == Some(3));
+    assert!(!free[3] && !free[4]);
+}
+
+#[test]
+fn stated_refuses_when_no_block_fits() {
+    let before = [true, false, true, true, false, true];
+    let mut free = before;
+    assert!(allocate(&mut free, 3).is_none());
+    let mut full = [false, false, false];
+    assert!(allocate(&mut full, 1).is_none());
+    let mut empty: [bool; 0] = [];
+    assert!(allocate(&mut empty, 1).is_none());
+    let mut short = [true, true];
+    assert!(allocate(&mut short, 3).is_none());
+}
+
+#[test]
+fn stated_whole_map_is_one_block() {
+    let mut free = [true, true, true, true, true];
+    assert!(allocate(&mut free, 5) == Some(0));
+    assert!(all_used(&free, 0, 5));
+    assert!(allocate(&mut free, 1).is_none());
+}
+
+#[test]
+fn stated_release_frees_the_block() {
+    let mut free = [false, false, false, true];
+    release(&mut free, 1, 2);
+    assert!(free[1] && free[2]);
+    let mut all = [false, false, false, false];
+    release(&mut all, 0, 4);
+    assert!(all[0] && all[1] && all[2] && all[3]);
+}
+
+#[test]
+fn stated_released_block_can_be_allocated_again() {
+    let mut free = [true, true, true, true, true, true];
+    let a = allocate(&mut free, 2);
+    let b = allocate(&mut free, 2);
+    let c = allocate(&mut free, 2);
+    assert!(a.is_some() && b.is_some() && c.is_some());
+    assert!(allocate(&mut free, 1).is_none());
+    let at = b.unwrap();
+    release(&mut free, at, 2);
+    let again = allocate(&mut free, 2);
+    assert!(again == Some(at));
+}
+
+#[test]
+fn stated_valid_on_every_small_map() {
+    fn check(map: &[bool], size: usize) -> bool {
+        let mut buf = [false; 8];
+        let mut i = 0;
+        while i < map.len() {
+            buf[i] = map[i];
+            i += 1;
+        }
+        let after = &mut buf[..map.len()];
+        let result = allocate(after, size);
+        size == 0 || allocated_validly(map, after, size, result)
+    }
+    assert!(each_small_map(check));
+}
+
+// ---- Gaps a careful developer would ask about (see the FAQ). ----
+
+#[test]
+fn ambiguity_lowest_address_first() {
+    let mut a = [false, true, true, false, true, true, true];
+    assert!(allocate(&mut a, 2) == Some(1));
+    let mut b = [true, true, true, true, false, true, true];
+    assert!(allocate(&mut b, 2) == Some(0));
+    let mut c = [false, false, true, true, true, false, true, true, true];
+    assert!(allocate(&mut c, 3) == Some(2));
+    let mut d = [true, true, true, true, true, true];
+    assert!(allocate(&mut d, 2) == Some(0));
+    assert!(allocate(&mut d, 2) == Some(2));
+    assert!(allocate(&mut d, 2) == Some(4));
+}
+
+#[test]
+fn ambiguity_lowest_address_on_every_small_map() {
+    fn check(map: &[bool], size: usize) -> bool {
+        let mut buf = [false; 8];
+        let mut i = 0;
+        while i < map.len() {
+            buf[i] = map[i];
+            i += 1;
+        }
+        let after = &mut buf[..map.len()];
+        size == 0 || allocate(after, size) == lowest_fit(map, size)
+    }
+    assert!(each_small_map(check));
+}
+
+#[test]
+fn ambiguity_allocate_changes_only_its_block() {
+    fn check(map: &[bool], size: usize) -> bool {
+        let mut buf = [false; 8];
+        let mut i = 0;
+        while i < map.len() {
+            buf[i] = map[i];
+            i += 1;
+        }
+        let after = &mut buf[..map.len()];
+        let result = allocate(after, size);
+        changed_only_block(map, after, size, result)
+    }
+    assert!(each_small_map(check));
+}
+
+#[test]
+fn ambiguity_failed_allocate_changes_nothing() {
+    let before = [true, false, true, true, false, true, true, false];
+    let mut free = before;
+    assert!(allocate(&mut free, 3).is_none());
+    assert!(same(&before, &free));
+}
+
+#[test]
+fn ambiguity_release_changes_only_its_block() {
+    let before = [false, true, false, false, true, false, false];
+    let mut free = before;
+    release(&mut free, 2, 2);
+    assert!(free[2] && free[3]);
+    assert!(same_outside(&before, &free, 2, 2));
+    let before = [false, false, false, false];
+    let mut free = before;
+    release(&mut free, 3, 1);
+    assert!(same_outside(&before, &free, 3, 1));
+    release(&mut free, 0, 1);
+    assert!(same_outside(&before, &free, 0, 4));
+    assert!(!free[1] && !free[2]);
+}
+
+// ---- What the stakeholder wants but never wrote down. ----
+
+#[test]
+fn undisclosed_releasing_free_cells_is_harmless() {
+    let before = [true, true, false, true, false];
+    let mut free = before;
+    release(&mut free, 0, 4);
+    assert!(free[0] && free[1] && free[2] && free[3]);
+    assert!(!free[4]);
+    release(&mut free, 0, 4);
+    assert!(free[0] && free[1] && free[2] && free[3] && !free[4]);
+}

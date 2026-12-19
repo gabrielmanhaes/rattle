@@ -1,0 +1,39 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.freemap.crate.given use fill-given, first_fit-given, fits-given
+from Rattle.freemap.specs use NoFitBetween
+from native.List use get_or
+from std.Bool use false, true
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- The cells from `at` up to `i` are free.
+abbrev pub fits {𝓁} : fits-given {𝓁, _}
+fits = record {
+  loop-i = λ now.
+      (now.args.at ≤ now.i)
+      × ((j : ℕ) → now.args.at ≤ j → j < now.i → get_or now.args.free.now j false ≡ true);
+  loop-i-measure = λ now. now.end - now.i;
+}
+
+-- No block starts at or after `from` and before `at`.
+abbrev pub first_fit {𝓁} : first_fit-given {𝓁, _}
+first_fit = record {
+  loop-at = λ now.
+      (now.args.from ≤ now.at) × NoFitBetween now.args.free.now now.args.from now.at now.args.size;
+  loop-at-measure = λ now. now.to - now.at;
+}
+
+-- The cells from `at` up to `i` hold `value`, and every other cell is as it was.
+abbrev pub fill {𝓁} : fill-given {𝓁, _}
+fill = record {
+  loop-i = λ now.
+      (now.args.at ≤ now.i)
+      × (now.i ≤ now.end)
+      × ((j : ℕ) → now.args.at ≤ j → j < now.i → get_or now.free.old j false ≡ now.args.value)
+      × ((j : ℕ) → (j < now.args.at) ⊎ (now.i ≤ j)
+          → get_or now.free.old j false ≡ get_or now.args.free.old j false);
+  loop-i-measure = λ now. now.end - now.i;
+}

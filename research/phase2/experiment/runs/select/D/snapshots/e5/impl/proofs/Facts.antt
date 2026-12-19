@@ -1,0 +1,79 @@
+-- What the loops know of the items that they have passed, and how counting them goes.
+
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, same_or_not
+from Rattle.select.specs use at_most, below
+from native.Bool use leb
+from native.List use drop, drop_of_length-le, get_elem?, length
+from std.Bool use Bool, cond, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, refl, ◌≡◌
+
+-- Each item before position `at` is at most `top`.
+abbrev pub AllBeforeAtMost : List ℕ → ℕ → ℕ → Type 0
+AllBeforeAtMost items at top = (i x : ℕ) → i < at → get_elem? items i ≡ some x → x ≤ top
+
+-- Each item from position `at` on is above `top`.
+abbrev pub AllFromAbove : List ℕ → ℕ → ℕ → Type 0
+AllFromAbove items at top = (i x : ℕ) → at ≤ i → get_elem? items i ≡ some x → top < x
+
+-- Each item from position `at` on is at least `bottom`.
+abbrev pub AllFromAtLeast : List ℕ → ℕ → ℕ → Type 0
+AllFromAtLeast items at bottom = (i x : ℕ) → at ≤ i → get_elem? items i ≡ some x → bottom ≤ x
+
+-- Of the items before position `at`, each above `value` was found, and `next` is at most it.
+abbrev pub SeenAbove : List ℕ → ℕ → ℕ → Bool → ℕ → Type 0
+SeenAbove items at value found next =
+    (i x : ℕ) → i < at → get_elem? items i ≡ some x → value < x → (found ≡ true) × (next ≤ x)
+
+-- No item is below 0.
+pub below_zero : (items : List ℕ) → below 0 items ≡ 0
+below_zero [] = refl
+below_zero (_ ∷ rest) = grind only (below_zero rest)
+
+-- One step of counting the items that are at most `value`.
+pub at_most_next : (value : ℕ) (items : List ℕ) (j : ℕ) {x : ℕ}
+    → get_elem? items j ≡ some x
+    → at_most value (drop j items) ≡ cond (leb x value) 1 0 + at_most value (drop (j + 1) items)
+at_most_next value items j found = ap (at_most value) (drop_next items j found)
+
+-- Past the end, there is nothing left to count.
+pub at_most_end : (value : ℕ) (items : List ℕ) (j : ℕ) → length items ≤ j → at_most value (drop j items) ≡ 0
+at_most_end value items _ past = ap (at_most value) (drop_of_length-le items past)
+
+-- When every item is at most `value`, all of them count.
+pub all_at_most : (value : ℕ) (items : List ℕ)
+    → ((i x : ℕ) → get_elem? items i ≡ some x → x ≤ value) → at_most value items ≡ length items
+all_at_most _ [] _ = refl
+all_at_most value (x ∷ rest) each = grind only (each 0 x refl, all_at_most value rest λ i. each (suc i))
+
+-- When `next` is above `value` and at most each item above `value`, the items below `next` are those at most `value`.
+pub below_next : (value next : ℕ) (items : List ℕ)
+    → value < next
+    → ((i x : ℕ) → get_elem? items i ≡ some x → value < x → next ≤ x)
+    → below next items ≡ at_most value items
+below_next _ _ [] _ _ = refl
+below_next value next (x ∷ rest) above least =
+    grind only (above, least 0 x refl, below_next value next rest above λ i. least (suc i))
+
+-- One step of looking for the smallest item above `value`, at position `j`, which holds `x`.
+pub seen_next : (items : List ℕ) (j j' value x : ℕ) {found found' : Bool} {next next' : ℕ}
+    → j' ≡ j + 1
+    → SeenAbove items j value found next
+    → get_elem? items j ≡ some x
+    → (value < x → (found' ≡ true) × (next' ≤ x))
+    → (found ≡ true → (found' ≡ true) × (next' ≤ next))
+    → SeenAbove items j' value found' next'
+seen_next items j j' value x is_next seen at here before i y below found_y above =
+    elim (same_or_not i j) [
+      | inl same ↦
+          let is_x : y ≡ x = grind only (at, found_y, same) in
+          let (now_found, least) = here (omega (above, is_x)) in
+          (now_found, omega (least, is_x))
+      | inr other ↦
+          let (was_found, was_least) = seen i y (omega (below, is_next, other)) found_y above in
+          let (now_found, less) = before was_found in
+          (now_found, omega (less, was_least))
+    ]

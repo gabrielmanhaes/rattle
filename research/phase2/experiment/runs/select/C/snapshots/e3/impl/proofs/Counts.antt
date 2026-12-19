@@ -1,0 +1,46 @@
+-- Counting the items below or at most a value, and reading an item of a list.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.select.specs use IsSorted, at_most, below
+from RattleGenerated.Prelude use Some
+from native.List use get_elem?, get_elem?-eq-get_or, get_or, length
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- An item that a list has is at a position within it.
+pub index_in : (xs : List ℕ) (i x : ℕ) → get_elem? xs i ≡ Some x → i < length xs
+index_in [] i x e = absurd (grind_qf)
+index_in (y ∷ ys) zero x e = omega
+index_in (y ∷ ys) (suc i) x e = omega (index_in ys i x e)
+
+-- The items below `m + 1` are those at most `m`.
+pub below_succ : (m : ℕ) (xs : List ℕ) → below (m + 1) xs ≡ at_most m xs
+below_succ m [] = refl
+below_succ m (x ∷ rest) = let ih = below_succ m rest in grind_qf
+
+-- No item is below 0.
+pub below_zero : (xs : List ℕ) → below 0 xs ≡ 0
+below_zero [] = refl
+below_zero (x ∷ rest) = let ih = below_zero rest in grind_qf
+
+-- Every item is at most a value that no item is above.
+pub at_most_all : (top : ℕ) (xs : List ℕ)
+    → ((i x : ℕ) → get_elem? xs i ≡ Some x → x ≤ top) → at_most top xs ≡ length xs
+at_most_all top [] _ = refl
+at_most_all top (x ∷ rest) each =
+    let first = each 0 x refl in
+    let ih = at_most_all top rest (λ i y e. each (suc i) y e) in
+    grind_qf
+
+-- In a sorted list, an item at or after `hi` is no smaller than the one at `hi`, so if that one is above `limit`,
+-- so is every such item.
+pub above_after : (xs : List ℕ) (limit hi : ℕ)
+    → IsSorted xs
+    → ((x : ℕ) → get_elem? xs hi ≡ Some x → limit < x)
+    → (i y : ℕ) → hi ≤ i → get_elem? xs i ≡ Some y → limit < y
+above_after xs limit hi sorted above i y later at =
+    let inside = index_in xs i y at in
+    let at_hi = get_elem?-eq-get_or xs 0 {n = hi} (omega) in
+    let ordered = sorted hi i (get_or xs hi 0) y later at_hi at in
+    let past = above (get_or xs hi 0) at_hi in
+    omega

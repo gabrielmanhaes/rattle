@@ -1,0 +1,117 @@
+//! Run-length encoding of bytes.
+//!
+//! An encoding is a sequence of pairs `count, byte`, each standing for `count` copies of `byte`. `decode` accepts
+//! any input of whole pairs (`specs.IsPairs`, an even length), where a pair whose count is 0 stands for nothing, and
+//! rejects an odd length as corrupt. `encode` writes only encodings with no count of 0 (`specs.IsValid`).
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// Encodes `input` into the front of `out`, and returns how many bytes it wrote, or `None` if `out` is too short.
+/// What it writes is a well-formed encoding (even length, every count at least 1), so `decode` accepts it.
+/// It is always exactly `specs.Encode input`, the one shortest encoding: each maximal run of equal bytes becomes pairs
+/// of 255 followed by one pair for the rest (1 to 255), so equal inputs always give equal bytes.
+pub fn encode(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures decodes { (n : ℕ) → result ≡ Some n → (n ≤ length out.new) × (specs.Expand (take n out.new) ≡ input.now) }
+    ensures canonical { (n : ℕ) → result ≡ Some n → take n out.new ≡ specs.Encode input.now }
+    ensures valid { (n : ℕ) → result ≡ Some n → specs.IsValid (take n out.new) ≡ true }
+    ensures fits { 2 * length input.now ≤ length out.old → ¬ (result ≡ None) }
+{
+    let len = input.len();
+    if len == 0 {
+        return Some(0);
+    }
+    let room = out.len();
+    let mut at: usize = 0;
+    let mut byte = input[0];
+    let mut count: u8 = 1;
+    let mut i: usize = 1;
+    while i < len {
+        let next = input[i];
+        if next == byte && count < 255 {
+            count += 1;
+        } else {
+            if room - at < 2 {
+                return None;
+            }
+            out[at] = count;
+            out[at + 1] = byte;
+            at += 2;
+            byte = next;
+            count = 1;
+        }
+        i += 1;
+    }
+    if room - at < 2 {
+        return None;
+    }
+    out[at] = count;
+    out[at + 1] = byte;
+    Some(at + 2)
+}
+
+/// Decodes `input` into the front of `out`, and returns how many bytes it wrote, or `None` if `out` is too short.
+/// Returns `None` for corrupt input, an odd length. A pair whose count is 0 is accepted and stands for nothing.
+/// A call that returns `None` leaves `out` untouched: it checks the whole input and the room it needs before it
+/// writes anything (see README.md for what that check may cost).
+pub fn decode(input: &[u8], out: &mut [u8]) -> Option<usize>
+    ensures decodes { (n : ℕ) → result ≡ Some n → (n ≤ length out.new) × (take n out.new ≡ specs.Expand input.now) }
+    ensures rejects { specs.IsPairs input.now ≡ false → result ≡ None }
+    ensures fits { specs.IsPairs input.now ≡ true → length (specs.Expand input.now) ≤ length out.old → ¬ (result ≡ None) }
+    ensures untouched { result ≡ None → out.new ≡ out.old }
+{
+    if input.len() % 2 != 0 {
+        return None;
+    }
+    // Check first: this pass reads only the counts, and writes nothing.
+    let total = total_within(input, out.len())?;
+    // Then write: each pair's run as one block. The check shows that it fits.
+    let len = input.len();
+    let mut at: usize = 0;
+    let mut i: usize = 0;
+    while i < len {
+        let count = input[i] as usize;
+        if count != 0 {
+            out[at..at + count].fill(input[i + 1]);
+            at += count;
+        }
+        i += 2;
+    }
+    Some(total)
+}
+
+/// Returns how many bytes `decode` writes for `input` when `out` is large enough, so that a caller can size `out`
+/// exactly: `Some(n)` where `n` is the length of what `input` stands for. Returns `None` exactly when `decode` rejects
+/// `input` as malformed (an odd length), or when that length doesn't fit in a `usize`. No buffer is that large, so
+/// `decode` fails for every `out` in that case too. With a buffer of at least `n` bytes, `decode` returns `Some(n)`.
+pub fn decoded_len(input: &[u8]) -> Option<usize>
+    ensures exact { (n : ℕ) → result ≡ Some n → (specs.IsPairs input.now ≡ true) × (n ≡ length (specs.Expand input.now)) }
+    ensures known { specs.IsPairs input.now ≡ true → length (specs.Expand input.now) < 2 ^ usize_bits → ¬ (result ≡ None) }
+{
+    if input.len() % 2 != 0 {
+        return None;
+    }
+    total_within(input, usize::MAX)
+}
+
+/// Adds up the counts of `input`'s pairs, reading only those, and returns the total if it is at most `limit`. It stops
+/// at the first pair that takes the total past `limit`, so the total never overflows.
+fn total_within(input: &[u8], limit: usize) -> Option<usize>
+    requires { length input.now % 2 ≡ 0 }
+    ensures sums { (n : ℕ) → result ≡ Some n → (n ≡ length (specs.Expand input.now)) × (n ≤ limit) }
+    ensures over { result ≡ None → limit < length (specs.Expand input.now) }
+{
+    let len = input.len();
+    let mut total: usize = 0;
+    let mut i: usize = 0;
+    while i < len {
+        let count = input[i] as usize;
+        if count > limit - total {
+            return None;
+        }
+        total += count;
+        i += 2;
+    }
+    Some(total)
+}

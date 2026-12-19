@@ -1,0 +1,62 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.search.crate.needs use
+    find-returns-clause-miss-goal, find_in-returns-clause-miss-goal, find_sorted-halve-init-goal,
+    find_sorted-returns-clause-miss-goal
+from native.List use get_elem?, length
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- A position that holds an item is inside the list.
+within : (items : List ℕ) (j y : ℕ) → get_elem? items j ≡ some y → j < length items
+within [] _ _ at = absurd (grind only at)
+within (_ ∷ _) zero _ _ = omega
+within (_ ∷ rest) (suc j) y at = omega (within rest j y at)
+
+split : (j i : ℕ) → (j < i) ⊎ (i ≤ j)
+split _ _ = omega
+
+pub find-returns-clause-miss {𝓁} : find-returns-clause-miss-goal {𝓁}
+find-returns-clause-miss known = λ is_none other found.
+    let (j, at) = found in
+    known.find_in.ensures.miss is_none other
+      (j, omega, omega (within _ j _ at, known.len.ensures.value), at)
+
+pub find_in-returns-clause-miss {𝓁} : find_in-returns-clause-miss-goal {𝓁}
+find_in-returns-clause-miss known = λ _ _ found.
+    let (j, from_start, before_end, at) = found in
+    elim (split j known.scan.i) [
+      inl earlier ↦ known.scan.invariant.1 (j, from_start, earlier, at)
+    | inr later ↦ absurd (omega (within _ j _ at))
+    ]
+
+pub find_sorted-halve-init {𝓁} : find_sorted-halve-init-goal {𝓁}
+find_sorted-halve-init known =
+    (omega, omega, λ _ _ below _. absurd (omega only below),
+      λ j _ above at. absurd (omega (within _ j _ at)))
+
+pub find_sorted-returns-clause-miss {𝓁} : find_sorted-returns-clause-miss-goal {𝓁}
+find_sorted-returns-clause-miss known = λ is_none _ found.
+    let (j, at) = found in
+    let low = known.halve.low in
+    let held = known.halve.invariant in
+    elim (split j low) [
+      inl earlier ↦ absurd (omega (held.2 j _ earlier at))
+    | inr later ↦ elim known.after-if-low-len.branch [
+        inl way ↦ absurd (grind_qf)
+      | inr way ↦ elim way.not-then-low-len.branch [
+          inl past ↦ absurd (omega (within _ j _ at))
+        | inr here ↦
+            let at_low = here.element-items.is in
+            absurd (omega (held.3 low _ known.halve-test.is at_low,
+              known.requires low j _ _ later at_low at))
+        ]
+      ]
+    ]

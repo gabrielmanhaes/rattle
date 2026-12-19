@@ -1,0 +1,17 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: //build/adequacy_corpus/b/04_find_first/crate:subject
+
+find_first(items: &[u32], key: u32) -> Option<usize>  (src/lib.rt:9)
+    ensures (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key
+    ensures (i j : ℕ) → result ≡ Some i → j < i → item_at items.now j ≢ Some key
+    ensures result ≡ None → ¬ specs.Has items.now key
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 40 of 40 inputs tried: those that the requires was proved to admit
+  Other verified implementations: none of the 166 tried proved
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 14

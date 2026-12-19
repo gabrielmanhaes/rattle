@@ -1,0 +1,184 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Words as bytes, and runs of equal bytes.
+
+from Prim.Native.Nat use bit_xor, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∣◌, ◌≤◌
+from Rattle.bytes.specs use Loaded
+from Rattle.core.specs.Numbers.Bits use little_endian as core_little_endian
+from Rattle.core.specs.Numbers.Simd use any, leading_unset
+from Rattle.format.specs.Bits use bits, from_lsb, lsb
+from Rattle.format.specs.Bytes use little_endian
+from Rattle.lemmas.specs.BitLaws use Bytes, bytes_of-bits, from_lsb-lsb, lsb-mod
+from Rattle.lemmas.specs.Chained.Bits use bytes_of
+from Rattle.lemmas.specs.LittleEndian use bits-little_endian, little_endian-Bytes, take-little_endian
+from native.Bits use bit_xor-eq-zero_iff, bit_xor-mod-two-pow
+from native.Bool use eqb, eqb-eq-true_iff
+from native.List use drop, drop-drop, get_elem?, length, take, take-add, take-take
+from native.Nat use dvd-mul_right, min-eq_left, mod-eq_of_lt, mod-mod_of_dvd, pow-add
+from std.Bool use Bool, cond, false, not, true
+from std.List use List, [], map, zip_with, ◌++◌, ◌∷◌
+from std.Option use Option, none, some, some-injective
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- words
+
+pub same_little_endian : (n v : ℕ) → little_endian n v ≡ core_little_endian n v
+same_little_endian zero v = refl
+same_little_endian (suc n) v = ap (λ (l : List ℕ). v % 256 ∷ l) (same_little_endian n (v / 256))
+
+-- A word that fits in n bytes, and that has these bytes, is loaded.
+pub loaded : (n v : ℕ) (xs : List ℕ) → v < 2 ^ (n * 8) → little_endian n v ≡ take n xs → Loaded n v xs
+loaded n v xs small e = record {
+  value = e;
+  number =
+      sym (
+        ap (λ (l : List ℕ). from_lsb (bits l)) (sym e)
+        ∙ ap from_lsb (bits-little_endian n v)
+        ∙ from_lsb-lsb (n * 8) v
+        ∙ mod-eq_of_lt small);
+  bytes = subst Bytes e (little_endian-Bytes n v);
+}
+
+length-little_endian : (n v : ℕ) → length (little_endian n v) ≡ n
+length-little_endian zero v = refl
+length-little_endian (suc n) v = ap suc (length-little_endian n (v / 256))
+
+read_back : (n v : ℕ) → bytes_of n (bits (little_endian n v) ++ []) ≡ little_endian n v
+read_back n v =
+    ap (λ (k : ℕ). bytes_of k (bits (little_endian n v) ++ [])) (sym (length-little_endian n v))
+    ∙ bytes_of-bits (little_endian n v) [] (little_endian-Bytes n v)
+
+-- Two numbers with the same low n bytes
+same_low : (n a b : ℕ) → a % 2 ^ (n * 8) ≡ b % 2 ^ (n * 8) → little_endian n a ≡ little_endian n b
+same_low n a b e =
+    let same_bits : bits (little_endian n a) ≡ bits (little_endian n b) =
+      bits-little_endian n a
+      ∙ sym (lsb-mod (n * 8) a)
+      ∙ ap (lsb (n * 8)) e
+      ∙ lsb-mod (n * 8) b
+      ∙ sym (bits-little_endian n b) in
+    sym (read_back n a) ∙ ap (λ (l : List ℕ). bytes_of n (l ++ [])) same_bits ∙ read_back n b
+
+-- The low c bits of a ^ b are 0, so a and b agree in their low r bytes.
+pub low_bytes : (a b c r : ℕ)
+    → bit_xor a b % 2 ^ c ≡ 0
+    → r * 8 ≤ c
+    → r ≤ 8
+    → take r (little_endian 8 a) ≡ take r (little_endian 8 b)
+low_bytes a b c r zeros fits small =
+    let mods : a % 2 ^ c ≡ b % 2 ^ c =
+      (bit_xor-eq-zero_iff (a % 2 ^ c) (b % 2 ^ c)).0 (sym (bit_xor-mod-two-pow c a b) ∙ zeros) in
+    let whole : r * 8 + (c - r * 8) ≡ c = omega in
+    let parts : 2 ^ (r * 8) * 2 ^ (c - r * 8) ≡ 2 ^ c =
+      sym (pow-add 2 (r * 8) (c - r * 8)) ∙ ap (λ (k : ℕ). 2 ^ k) whole in
+    let divides : 2 ^ (r * 8) ∣ 2 ^ c =
+      subst (λ (m : ℕ). 2 ^ (r * 8) ∣ m) parts (dvd-mul_right (2 ^ (r * 8)) (2 ^ (c - r * 8))) in
+    let low : a % 2 ^ (r * 8) ≡ b % 2 ^ (r * 8) =
+      sym (mod-mod_of_dvd (2 ^ (r * 8)) a divides)
+      ∙ ap (λ (v : ℕ). v % 2 ^ (r * 8)) mods
+      ∙ mod-mod_of_dvd (2 ^ (r * 8)) b divides in
+    take-little_endian r 8 a small ∙ same_low r a b low ∙ sym (take-little_endian r 8 b small)
+
+-- ---- runs
+
+pub inside : (k n : ℕ) (l : List ℕ) → k ≤ n → take k (take n l) ≡ take k l
+inside k n l h = take-take k n l ∙ ap (λ (j : ℕ). take j l) (min-eq_left h)
+
+-- Two loaded words whose first r bytes agree
+pub words_match : (xs ys : List ℕ) (x y r : ℕ)
+    → Loaded 8 x xs
+    → Loaded 8 y ys
+    → r ≤ 8
+    → take r (little_endian 8 x) ≡ take r (little_endian 8 y)
+    → take r xs ≡ take r ys
+words_match xs ys x y r lx ly h e =
+    sym (inside r 8 xs h)
+    ∙ ap (take r) (sym lx.value)
+    ∙ e
+    ∙ ap (take r) ly.value
+    ∙ inside r 8 ys h
+
+-- A match of n bytes, and then one of m more
+pub extend : (s : List ℕ) (a b n m : ℕ)
+    → take n (drop a s) ≡ take n (drop b s)
+    → take m (drop (a + n) s) ≡ take m (drop (b + n) s)
+    → take (n + m) (drop a s) ≡ take (n + m) (drop b s)
+extend s a b n m p q =
+    take-add n m (drop a s)
+    ∙ ap₂ (λ (u v : List ℕ). u ++ v) p
+        (ap (take m) (drop-drop n a s) ∙ q ∙ sym (ap (take m) (drop-drop n b s)))
+    ∙ sym (take-add n m (drop b s))
+
+pub one_byte : (s : List ℕ) (i x : ℕ) → get_elem? s i ≡ some x → take 1 (drop i s) ≡ x ∷ []
+one_byte [] i x e = absurd (grind only e)
+one_byte (y ∷ s) zero x e = ap (λ (z : ℕ). z ∷ []) (some-injective y x e)
+one_byte (y ∷ s) (suc i) x e = one_byte s i x e
+
+-- ---- lanes
+
+-- The lanes before the first that differs are equal.
+first_differs : (u v : ℕ) (x y : List ℕ) (c : Bool)
+    → eqb u v ≡ c
+    → take (leading_unset (map not (zip_with eqb x y))) x
+      ≡ take (leading_unset (map not (zip_with eqb x y))) y
+    → take (leading_unset (not c ∷ map not (zip_with eqb x y))) (u ∷ x)
+      ≡ take (leading_unset (not c ∷ map not (zip_with eqb x y))) (v ∷ y)
+first_differs u v x y true e rest =
+    ap₂ (λ (z : ℕ) (l : List ℕ). z ∷ l) ((eqb-eq-true_iff u v).0 e) rest
+first_differs u v x y false e rest = refl
+
+same_lanes : (x y : List ℕ)
+    → take (leading_unset (map not (zip_with eqb x y))) x
+      ≡ take (leading_unset (map not (zip_with eqb x y))) y
+unfolding zip_with
+same_lanes [] y = refl
+same_lanes (u ∷ x) [] = refl
+same_lanes (u ∷ x) (v ∷ y) = first_differs u v x y (eqb u v) refl (same_lanes x y)
+
+-- No lane differs.
+no_lane_differs : (u v : ℕ) (x y : List ℕ) (c : Bool)
+    → eqb u v ≡ c
+    → (any (map not (zip_with eqb x y)) ≡ false → x ≡ y)
+    → any (not c ∷ map not (zip_with eqb x y)) ≡ false
+    → u ∷ x ≡ v ∷ y
+no_lane_differs u v x y true e rest nothing =
+    ap₂ (λ (z : ℕ) (l : List ℕ). z ∷ l) ((eqb-eq-true_iff u v).0 e) (rest nothing)
+no_lane_differs u v x y false e rest clash = absurd (grind only clash)
+
+all_lanes : (x y : List ℕ) → length x ≡ length y → any (map not (zip_with eqb x y)) ≡ false → x ≡ y
+unfolding zip_with
+all_lanes [] [] _ _ = refl
+all_lanes [] (v ∷ y) long _ = absurd (omega only long)
+all_lanes (u ∷ x) [] long _ = absurd (omega only long)
+all_lanes (u ∷ x) (v ∷ y) long same =
+    no_lane_differs u v x y (eqb u v) refl (all_lanes x y (omega only long)) same
+
+picked : (c : Bool) (a k : ℕ) → some k ≡ cond c (some a) none → k ≡ a
+picked true a k e = some-injective k a e
+picked false a k e = absurd (grind only e)
+
+none_picked : (c : Bool) (a : ℕ) → none ≡ cond c (some a) none → c ≡ false
+none_picked true a e = absurd (grind only e)
+none_picked false a e = refl
+
+-- What a mask's `first_set` says of the two vectors that it compared, lane by lane
+pub first_lanes : (x y : List ℕ) (mask : List Bool) (r : Option ℕ) (k : ℕ)
+    → mask ≡ map not (zip_with eqb x y)
+    → r ≡ cond (any mask) (some (leading_unset mask)) none
+    → r ≡ some k
+    → take k x ≡ take k y
+first_lanes x y mask r k lanes first found =
+    let place : k ≡ leading_unset (map not (zip_with eqb x y)) =
+      picked (any mask) (leading_unset mask) k (sym found ∙ first) ∙ ap leading_unset lanes in
+    subst (λ (j : ℕ). take j x ≡ take j y) (sym place) (same_lanes x y)
+
+pub no_lanes : (x y : List ℕ) (mask : List Bool) (r : Option ℕ)
+    → length x ≡ length y
+    → mask ≡ map not (zip_with eqb x y)
+    → r ≡ cond (any mask) (some (leading_unset mask)) none
+    → r ≡ none
+    → x ≡ y
+no_lanes x y mask r long lanes first found =
+    all_lanes x y long
+      (ap any (sym lanes) ∙ none_picked (any mask) (leading_unset mask) (sym found ∙ first))

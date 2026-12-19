@@ -1,0 +1,133 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.freemap.crate.needs as needs
+from Rattle.freemap.specs use AllAre, Fits, NoFitBetween, SameOutside
+from native.Decide use dec_lt
+from native.List use get_elem?-eq-get_or, get_or, get_or-set-ne, get_or-set_same, length, length-set, set
+from std.Bool use Bool, false, false≢true, true
+from std.List use List
+from std.Logic use inl, inr
+from std.Option use some-injective
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- Runs of free cells
+
+-- A free cell makes the run before it one longer.
+run_on : (cells : List Bool) (start i : ℕ)
+    → start ≤ i
+    → AllAre cells start (i - start) true
+    → get_or cells i false ≡ true
+    → AllAre cells start (i + 1 - start) true
+run_on cells start i ordered run last j low high = elim (dec_lt j i) [
+  | yes early ↦ run j low (omega only (ordered, early))
+  | no late ↦ subst (λ k. get_or cells k false ≡ true) (omega only (ordered, high, late)) last
+]
+
+-- A used cell is in each block that starts from `start` on and up to it, since the run from `start` is shorter
+-- than `size`.
+run_ends : (cells : List Bool) (size from start i : ℕ)
+    → i < start + size
+    → NoFitBetween cells size from start
+    → get_or cells i false ≡ false
+    → NoFitBetween cells size from (i + 1)
+run_ends cells size from start i short none used at low high fits = elim (dec_lt at start) [
+  | yes early ↦ none at low early fits
+  | no late ↦ false≢true (sym used ∙ fits.1 i (omega only high) (omega only (late, short)))
+]
+
+-- ---- Setting a block
+
+-- Setting cell `i` makes the part of the block that is set one longer, and changes nothing outside the block.
+set_on : (old now : List Bool) (at size i : ℕ) (value : Bool)
+    → at ≤ i
+    → i < at + size
+    → AllAre now at (i - at) value
+    → SameOutside old now at size
+    → at + size ≤ length old
+    → AllAre (set now i value) at (i + 1 - at) value × SameOutside old (set now i value) at size
+set_on old now at size i value low high done same fits =
+    let inside : i < length now = omega only (high, fits, same.0) in
+    (λ j above below. elim (dec_lt j i) [
+       | yes early ↦
+           get_or-set-ne now i j value false (λ e. absurd (omega only (e, early)))
+           ∙ done j above (omega only (low, early))
+       | no late ↦
+           subst (λ k. get_or (set now i value) k false ≡ value) (omega only (low, below, late))
+             (get_or-set_same now i value false inside)
+     ],
+     (length-set now i value ∙ same.0,
+      λ j outside.
+        get_or-set-ne now i j value false (λ e. elim outside [
+          | inl early ↦ absurd (omega only (e, early, low))
+          | inr late ↦ absurd (omega only (e, late, high))
+        ])
+        ∙ same.1 j outside))
+
+-- ---- `first_fit_in`
+
+pub first_fit_in-returns-then-i-size-clause-found {𝓁} : needs.first_fit_in-returns-then-i-size-clause-found-goal {𝓁}
+first_fit_in-returns-then-i-size-clause-found known at is =
+    let cells = known.args.free.now in
+    let size = known.args.size in
+    let start = known.cells.start in
+    let i = known.cells.i in
+    let (low, ordered, _, run, none) = known.cells.invariant in
+    let inside : i < length cells = omega only (known.if-i-len.is, known.len-len.ensures.value) in
+    let last : get_or cells i false ≡ true =
+      some-injective _ _ (sym (get_elem?-eq-get_or cells false inside) ∙ known.element-free.is)
+      ∙ known.if-is_free.is in
+    let longer = run_on cells start i ordered run last in
+    subst
+      (λ a. Fits cells a size × (known.args.from ≤ a) × (a < known.args.until) × NoFitBetween cells size known.args.from a)
+      (some-injective _ _ is)
+      ((omega only (known.i.is, known.if-i-size.is, ordered, inside),
+         λ j above below. longer j above (omega only (below, known.i.is, known.if-i-size.is, ordered))),
+       low, known.if-start-until.is, none)
+
+pub first_fit_in-cells-preserved {𝓁} : needs.first_fit_in-cells-preserved-goal {𝓁}
+first_fit_in-cells-preserved known =
+    let cells = known.args.free.now in
+    let size = known.args.size in
+    let start = known.cells.start in
+    let i = known.cells.i in
+    let (low, ordered, short, run, none) = known.cells.invariant in
+    let inside : i < length cells = omega only (known.if-i-len.is, known.len-len.ensures.value) in
+    let at_i : get_or cells i false ≡ known.element-free.value =
+      some-injective _ _ (sym (get_elem?-eq-get_or cells false inside) ∙ known.element-free.is) in
+    elim known.if-is_free.branch [
+      | inl way ↦
+          let longer = run_on cells start i ordered run (at_i ∙ way.if-is_free.is) in
+          (omega only (low, way.start-is),
+           omega only (ordered, way.start-is, known.i.is),
+           omega only (short, ordered, way.if-i-size.is, way.start-is, known.i.is),
+           (λ j above below. longer j (omega only (above, way.start-is))
+              (omega only (below, ordered, way.start-is, known.i.is))),
+           λ a above below. none a above (omega only (below, way.start-is)))
+      | inr way ↦
+          (omega only (low, ordered, way.start-is, known.i.is),
+           omega only (way.start-is),
+           omega only (way.start-is, known.requires),
+           (λ j above below. absurd (omega only (above, below, way.start-is))),
+           λ a above below.
+             run_ends cells size known.args.from start i short none (at_i ∙ way.if-is_free.is) a above
+               (omega only (below, way.start-is, known.i.is)))
+    ]
+
+-- ---- `set_cells`
+
+pub set_cells-cells-preserved {𝓁} : needs.set_cells-cells-preserved-goal {𝓁}
+set_cells-cells-preserved known =
+    let (low, _, ends, done, same) = known.cells.invariant in
+    let next =
+      set_on known.args.free.old known.cells.free known.args.at known.args.size known.cells.i known.args.value
+        low (omega only (known.cells-test.is, ends)) done same known.requires in
+    (omega only (low, known.i.is),
+     omega only (known.cells-test.is, known.i.is),
+     ends,
+     (λ j above below. next.0 j above (omega only (below, known.i.is))),
+     next.1)

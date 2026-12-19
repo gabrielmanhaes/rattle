@@ -1,0 +1,48 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use List, Option, Some, None, inl, inr, ◌⊎◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.reqs.crate.needs use find_in_whole_log_is_find-returns-goal
+from native.List use get_elem?, get_elem?-eq-none, length
+from std.Path use ap, refl, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- A position holding an item is inside the list.
+inside : (items : List ℕ) (i key : ℕ) → get_elem? items i ≡ Some key → i < length items
+inside items i _ found =
+    let cases : (i < length items) ⊎ (length items < suc i) = omega in
+    elim cases [
+      | inl within ↦ within
+      | inr past ↦ absurd (cc only (found, get_elem?-eq-none items {n = i} (omega only past)))
+    ]
+
+-- Two searches that each report the first position of `key` among the first `n` items, where `n` is the length, agree.
+agree : (items : List ℕ) (key n : ℕ) (a b : Option ℕ) → n ≡ length items
+    → ((i : ℕ) → a ≡ Some i → (0 ≤ i) × (i < n) × (get_elem? items i ≡ Some key))
+    → ((i : ℕ) → a ≡ Some i → ¬ ((j : ℕ) × (0 ≤ j) × (j < i) × (get_elem? items j ≡ Some key)))
+    → (a ≡ None → ¬ ((j : ℕ) × (0 ≤ j) × (j < n) × (get_elem? items j ≡ Some key)))
+    → ((i : ℕ) → b ≡ Some i → get_elem? items i ≡ Some key)
+    → ((i : ℕ) → b ≡ Some i → ¬ ((j : ℕ) × (0 ≤ j) × (j < i) × (get_elem? items j ≡ Some key)))
+    → (b ≡ None → ¬ ((j : ℕ) × (get_elem? items j ≡ Some key)))
+    → a ≡ b
+agree _ _ _ None None _ _ _ _ _ _ _ = refl
+agree _ _ _ (Some i) None _ a_hit _ _ _ _ b_miss = absurd (b_miss refl (i, (a_hit i refl).2))
+agree items key n None (Some j) len _ _ a_miss b_hit _ _ =
+    absurd (a_miss refl (j, omega, omega only (len, inside items j key (b_hit j refl)), b_hit j refl))
+agree items key _ (Some i) (Some j) _ a_hit a_first _ b_hit b_first _ =
+    let cases : (i < j) ⊎ ((j < i) ⊎ (i ≡ j)) = omega in
+    elim cases [
+      | inl before ↦ absurd (b_first j refl (i, omega, before, (a_hit i refl).2))
+      | inr (inl after) ↦ absurd (a_first i refl (j, omega, after, b_hit j refl))
+      | inr (inr same) ↦ ap Some same
+    ]
+
+pub find_in_whole_log_is_find-returns {𝓁} : find_in_whole_log_is_find-returns-goal {𝓁}
+find_in_whole_log_is_find-returns known =
+    agree known.args.items.now known.args.key known.len.result known.find_in.result known.find.result
+      known.len.ensures.value
+      known.find_in.ensures.hit known.find_in.ensures.first known.find_in.ensures.miss
+      known.find.ensures.hit known.find.ensures.first known.find.ensures.miss

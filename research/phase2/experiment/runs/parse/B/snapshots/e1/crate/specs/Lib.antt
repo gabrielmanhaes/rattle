@@ -1,0 +1,41 @@
+-- What reading a decimal number from bytes means. A byte is its number, so '0' is 48 and '9' is 57.
+
+from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from RattleGenerated.Prelude use List
+from std.Bool use cond
+from std.List use [], ◌∷◌
+pub from Rattle.core.specs.Numbers.Decimal use AreDigits, value_after
+from Rattle.core.specs.Text.Char use is_ascii_digit
+
+-- The number that a list of digits spells, most significant first. Leading zeros add nothing.
+abbrev pub value : List ℕ → ℕ
+value text = value_after 0 text
+
+-- The text is a number: at least one byte, and every byte an ASCII digit. An empty text is not a number.
+abbrev pub IsNumber : List ℕ → Type 0
+IsNumber [] = ⊥
+IsNumber (byte ∷ rest) = AreDigits (byte ∷ rest)
+
+-- The byte is an ASCII digit.
+abbrev pub IsDigit : ℕ → Type 0
+IsDigit byte = (48 ≤ byte) × (byte ≤ 57)
+
+-- The text starts with an ASCII digit.
+abbrev pub StartsWithDigit : List ℕ → Type 0
+StartsWithDigit [] = ⊥
+StartsWithDigit (byte ∷ _) = IsDigit byte
+
+-- How many ASCII digits the text starts with.
+abbrev pub lead_count : List ℕ → ℕ
+lead_count [] = 0
+lead_count (byte ∷ rest) = cond (is_ascii_digit byte) (suc (lead_count rest)) 0
+
+-- The number that the digits at the start of the text spell, after the `earlier` ones.
+abbrev pub lead_value_after : ℕ → List ℕ → ℕ
+lead_value_after earlier [] = earlier
+lead_value_after earlier (byte ∷ rest) =
+    cond (is_ascii_digit byte) (lead_value_after (earlier * 10 + (byte - 48)) rest) earlier
+
+-- The number that the digits at the start of the text spell.
+abbrev pub lead_value : List ℕ → ℕ
+lead_value text = lead_value_after 0 text

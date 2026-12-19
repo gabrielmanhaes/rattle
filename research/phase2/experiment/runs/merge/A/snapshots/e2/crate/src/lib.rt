@@ -1,0 +1,87 @@
+//! Merging sorted lists of numbers.
+//!
+//! Every list that these functions take or give is in the order that `specs/Order.antt` defines, which the
+//! whole team shares.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[cfg(test)]
+mod tests;
+
+ghost { from native.List use take };
+
+/// Whether `xs` is in the crate's order, so that it may be passed to `merge`.
+pub fn is_sorted(xs: &[u32]) -> bool
+    ensures { (result ≡ true) ↔ specs.Sorted xs.now }
+{
+    let mut i = 1;
+    while i < xs.len() {
+        if xs[i - 1] > xs[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Merges the sorted lists `a` and `b` into the front of `out`, and returns how many items it wrote.
+/// Every item of `a` and of `b` appears in the result, as often as it appears in `a` and `b` together,
+/// and the result is sorted.
+///
+/// `out` may be of any length. If it is too short for every item, `merge` fills all of it with the
+/// front of the merged result (its smallest items, in order) and returns `out.len()`.
+pub fn merge(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { specs.Sorted a.now }
+    requires sorted_b { specs.Sorted b.now }
+    ensures count { length a.now + length b.now ≤ length out.old → result ≡ length a.now + length b.now }
+    ensures fills { length out.old ≤ length a.now + length b.now → result ≡ length out.old }
+    ensures sorted { specs.Sorted (take result out.new) }
+    ensures from_inputs { specs.FromEither out.new result a.now b.now }
+{
+    let mut i = 0;
+    let mut j = 0;
+    let mut k = 0;
+    while k < out.len() && (i < a.len() || j < b.len()) {
+        if j == b.len() || (i < a.len() && a[i] <= b[j]) {
+            out[k] = a[i];
+            i += 1;
+        } else {
+            out[k] = b[j];
+            j += 1;
+        }
+        k += 1;
+    }
+    k
+}
+
+/// Writes the items that the sorted lists `a` and `b` have in common into the front of `out`, in sorted order,
+/// and returns how many it wrote. An id that occurs several times in both lists is written as often as it
+/// occurs in the list where it occurs least.
+///
+/// `out` may be of any length. If it is too short for every common item, `intersect` fills all of it with
+/// the front of the result (its smallest items, in order) and returns `out.len()`.
+pub fn intersect(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { specs.Sorted a.now }
+    requires sorted_b { specs.Sorted b.now }
+    ensures fits { result ≤ length out.old }
+    ensures sorted { specs.Sorted (take result out.new) }
+    ensures from_inputs { specs.FromBoth out.new result a.now b.now }
+{
+    let mut i = 0;
+    let mut j = 0;
+    let mut k = 0;
+    while k < out.len() && i < a.len() && j < b.len() {
+        if a[i] < b[j] {
+            i += 1;
+        } else if b[j] < a[i] {
+            j += 1;
+        } else {
+            out[k] = a[i];
+            i += 1;
+            j += 1;
+            k += 1;
+        }
+    }
+    k
+}

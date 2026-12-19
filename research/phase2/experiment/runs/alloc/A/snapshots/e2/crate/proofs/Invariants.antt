@@ -1,0 +1,50 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.freemap.crate.given use allocate-given, allocate_next-given, fill-given, is_free-given
+from Rattle.freemap.specs use AllAre, Fits, NoFitBetween, NoFitFrom
+from native.List use get_or, length
+from std.Bool use false, true
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev pub is_free {𝓁} : is_free-given {𝓁, _}
+is_free = record {
+  loop-i = λ now. (now.i ≤ now.size) × AllAre now.free.now now.at now.i true;
+  loop-i-measure = λ now. now.size - now.i;
+}
+
+abbrev pub fill {𝓁} : fill-given {𝓁, _}
+fill = record {
+  loop-i = λ now.
+      (now.free.new ≡ now.args.free.new)
+      × (now.end ≡ now.at + now.size) × (now.at ≤ now.i) × (now.i ≤ now.end)
+      × (length now.free.old ≡ length now.args.free.old)
+      × AllAre now.free.old now.at (now.i - now.at) now.value
+      × ((j : ℕ) → (j < now.at) ⊎ (now.i ≤ j) → get_or now.free.old j false ≡ get_or now.args.free.old j false);
+  loop-i-measure = λ now. now.end - now.i;
+}
+
+abbrev pub allocate {𝓁} : allocate-given {𝓁, _}
+allocate = record {
+  loop-at = λ now.
+      (now.free.new ≡ now.args.free.new) × (now.free.old ≡ now.args.free.old)
+      × (now.size ≤ length now.free.old) × (now.last ≡ length now.free.old - now.size)
+      × ((a : ℕ) → a < now.at → Fits now.free.old a now.size → ⊥);
+  loop-at-measure = λ now. now.last + 1 - now.at;
+}
+
+abbrev pub allocate_next {𝓁} : allocate_next-given {𝓁, _}
+allocate_next = record {
+  loop-at = λ now.
+      (now.free.new ≡ now.args.free.new) × (now.free.old ≡ now.args.free.old)
+      × (now.size ≤ length now.free.old) × (now.last ≡ length now.free.old - now.size)
+      × (now.hint ≤ now.at) × NoFitBetween now.free.old now.size now.hint now.at;
+  loop-at-measure = λ now. now.last + 1 - now.at;
+  loop-wrap = λ now.
+      (now.free.new ≡ now.args.free.new) × (now.free.old ≡ now.args.free.old)
+      × (now.size ≤ length now.free.old) × (now.last ≡ length now.free.old - now.size)
+      × NoFitFrom now.free.old now.size now.hint × NoFitBetween now.free.old now.size 0 now.wrap;
+  loop-wrap-measure = λ now. now.last + 1 - now.wrap;
+}

@@ -1,0 +1,95 @@
+//! Picking items out of a list of numbers: a largest one, the best fit within a limit, and the k-th smallest.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// The position of the first (lowest-positioned) largest item, or `None` if there are no items.
+pub fn max_index(items: &[u32]) -> Option<usize>
+    ensures empty { result ≡ None → length items.now ≡ 0 }
+    ensures largest { (at : ℕ) → result ≡ Some at → specs.IsMaxAt items.now at }
+{
+    if items.len() == 0 {
+        return None;
+    }
+    let mut best: usize = 0;
+    let mut top: u32 = items[0];
+    let mut i: usize = 1;
+    while i < items.len() {
+        let x = items[i];
+        if x > top {
+            best = i;
+            top = x;
+        }
+        i += 1;
+    }
+    Some(best)
+}
+
+/// The position of the largest item that fits within `limit` (is at most `limit`), the first such position if
+/// several are equal, or `None` if no item fits.
+pub fn best_fit(items: &[u32], limit: u32) -> Option<usize>
+    ensures none_fit { result ≡ None → specs.NoneFits items.now limit }
+    ensures best { (at : ℕ) → result ≡ Some at → specs.IsBestFitAt items.now limit at }
+{
+    let mut first: usize = 0;
+    while first < items.len() && items[first] > limit {
+        first += 1;
+    }
+    if first == items.len() {
+        return None;
+    }
+    let mut best: usize = first;
+    let mut top: u32 = items[first];
+    let mut i: usize = first + 1;
+    while i < items.len() {
+        let x = items[i];
+        if x <= limit && x > top {
+            best = i;
+            top = x;
+        }
+        i += 1;
+    }
+    Some(best)
+}
+
+/// The k-th smallest item, counting from 0 and counting repeated values: the item that sorting would put at
+/// position `k`. `None` if there are `k` items or fewer.
+pub fn kth_smallest(items: &[u32], k: usize) -> Option<u32>
+    ensures past_end { result ≡ None → length items.now ≤ k }
+    ensures kth { (value : ℕ) → result ≡ Some value → specs.IsKth items.now k value }
+{
+    if items.len() <= k {
+        return None;
+    }
+    let top = match max_index(items) {
+        Some(at) => items[at],
+        None => return None,
+    };
+    // Search 0..=top for the least value with more than `k` items at most it. Throughout, at most `k` items are
+    // below `low`, and more than `k` are at most `high` (at first every item is, as none is above `top`).
+    let mut low: u32 = 0;
+    let mut high: u32 = top;
+    while low < high {
+        let mid = low + (high - low) / 2;
+        if count_at_most(items, mid) > k {
+            high = mid;
+        } else {
+            low = mid + 1;
+        }
+    }
+    Some(low)
+}
+
+/// How many items are at most `value`.
+fn count_at_most(items: &[u32], value: u32) -> usize
+    ensures { result ≡ specs.at_most value items.now }
+{
+    let mut count: usize = 0;
+    for &x in items {
+        if x <= value {
+            count += 1;
+        }
+    }
+    count
+}

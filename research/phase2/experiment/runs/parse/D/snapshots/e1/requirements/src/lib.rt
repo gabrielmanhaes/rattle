@@ -1,0 +1,15 @@
+//! What the stakeholder requires of `parse`, as callers whose contracts state it.
+//! Each public function here calls the API and states a required property in its `ensures`.
+//! A function in module `accepted` names an API function whose every allowed result is accepted.
+
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod accepted {}
+
+/// Change request 1: an empty field is not a number.
+pub fn empty_field_rejected() -> Option<u32>
+    ensures { result ≡ None }
+{
+    parse::parse_u32(b"")
+}

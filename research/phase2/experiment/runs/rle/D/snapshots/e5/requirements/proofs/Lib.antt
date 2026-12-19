@@ -1,0 +1,75 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌≤◌, zero, suc
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.reqs.specs use NoneMergeable
+from Rattle.rle.specs use Encode, EncodeFrom, IsEncoding
+from native.Bool use eqb, ltb
+from std.Bool use cond, false, true, ◌&&◌
+from native.List use get_elem?, length, take
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl, subst, sym, ◌≡◌
+from Rattle.reqs.crate.needs use encode_valid-returns-goal, encode_none_mergeable-returns-goal
+
+
+-- An option that is never `some` is `none`.
+none_if : {A : Type 0} (r : Option A) → ((it : A) → r ≡ some it → ⊥) → r ≡ none
+none_if none _ = refl
+none_if (some it) never = absurd (never it refl)
+
+-- A valid encoding has an even length.
+pub even_length : (l : List ℕ) → IsEncoding l → length l % 2 ≡ 0
+even_length [] _ = grind_qf
+even_length (_ ∷ []) h = absurd h
+even_length (_ ∷ _ ∷ rest) (_, valid) = let r = even_length rest valid in grind_qf only r
+
+-- No count of a valid encoding is 0.
+pub no_zero_count : (l : List ℕ) (k : ℕ) → IsEncoding l → k % 2 ≡ 0 → get_elem? l k ≡ some 0 → ⊥
+no_zero_count [] _ _ _ h = grind_qf only h
+no_zero_count (_ ∷ []) _ h _ _ = absurd h
+no_zero_count (count ∷ _ ∷ rest) zero (nonzero, _) _ h = nonzero (grind_qf only h)
+no_zero_count (count ∷ _ ∷ rest) (suc zero) _ even _ = absurd (omega only even)
+no_zero_count (count ∷ _ ∷ rest) (suc (suc k)) (_, valid) even h = no_zero_count rest k valid (omega only even) h
+
+pub encode_valid-returns {𝓁} : encode_valid-returns-goal {𝓁}
+encode_valid-returns known n is =
+    let valid = subst (λ o. IsEncoding (take n o)) (sym known.end-out) (known.encode.ensures.valid n is) in
+    (even_length _ valid, λ i is_zero. no_zero_count _ (2 * i) valid omega is_zero)
+
+-- What `EncodeFrom count byte rest` starts with: a pair of `byte`, with at least `count` copies.
+heads : (count byte : ℕ) (rest : List ℕ)
+    → (first : ℕ) × (tail : List ℕ) × (EncodeFrom count byte rest ≡ first ∷ byte ∷ tail) × (count ≤ first)
+heads count byte [] = (count, [], refl, omega)
+heads count byte (next ∷ rest) =
+    elim (eqb next byte && ltb count 255) as (λ s. (first : ℕ) × (tail : List ℕ)
+        × (cond s (EncodeFrom (count + 1) byte rest) (count ∷ byte ∷ EncodeFrom 1 next rest) ≡ first ∷ byte ∷ tail)
+        × (count ≤ first))
+      [ true ↦ let (first, tail, is, more) = heads (count + 1) byte rest in (first, tail, is, omega only more)
+      | false ↦ (count, EncodeFrom 1 next rest, refl, omega) ]
+
+merged : (count byte : ℕ) (rest : List ℕ) → 1 ≤ count → NoneMergeable (EncodeFrom count byte rest)
+merged count byte [] _ = tt
+merged count byte (next ∷ rest) some_copies =
+    elim (eqb next byte && ltb count 255) as (λ s. (eqb next byte && ltb count 255 ≡ s)
+        → NoneMergeable (cond s (EncodeFrom (count + 1) byte rest) (count ∷ byte ∷ EncodeFrom 1 next rest)))
+      [ true ↦ λ _. merged (count + 1) byte rest omega
+      | false ↦ λ stop.
+          let (first, tail, is, more) = heads 1 next rest in
+          let later : NoneMergeable (first ∷ next ∷ tail) = subst NoneMergeable is (merged 1 next rest omega) in
+          let here : NoneMergeable (count ∷ byte ∷ first ∷ next ∷ tail) =
+              (λ same. grind_qf only (stop, same, more, some_copies), later) in
+          subst (λ e. NoneMergeable (count ∷ byte ∷ e)) (sym is) here ]
+      refl
+
+merged_encode : (input : List ℕ) → NoneMergeable (Encode input)
+merged_encode [] = tt
+merged_encode (byte ∷ rest) = merged 1 byte rest omega
+
+pub encode_none_mergeable-returns {𝓁} : encode_none_mergeable-returns-goal {𝓁}
+encode_none_mergeable-returns known n is =
+    subst (λ o. NoneMergeable (take n o)) (sym known.end-out)
+        (subst NoneMergeable (sym (known.encode.ensures.shortest n is)) (merged_encode known.args.input.now))
+
+pub ruleset default_tactic = (auto, even_length)

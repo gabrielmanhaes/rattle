@@ -1,0 +1,26 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
+use Rattle.stock.crate.needs as needs
+from native.Bool use ltb
+from native.List use ext_get_or, get_or-set-ne, get_or-set_same
+from std.Path use ◌∙◌
+
+-- Contracts read the table by `get_or`, and the code writes it by `set`.
+pub ruleset default_tactic = (with_elements, get_or-set-ne, get_or-set_same)
+
+-- Every line taken has been put back: each count is as it was, so the table is.
+pub reserve_order-returns-then-need-have-clause-unchanged {𝓁} :
+    needs.reserve_order-returns-then-need-have-clause-unchanged-goal {𝓁}
+reserve_order-returns-then-need-have-clause-unchanged known _ =
+    let (_, restored, _, untouched) = known.loop-back.invariant in
+    known.end-stock
+      ∙ ext_get_or 0 _ _ (known.loop-back.stock-keeps_length ∙ known.loop-item.stock-keeps_length) λ k _.
+          by_bool (ltb k known.loop-back.back)
+            (λ test. restored k (grind_qf only test))
+            (λ test.
+              let past : known.loop-back.back ≤ k = grind_qf only test in
+              untouched k (omega only (past, known.loop-back-test.is)))

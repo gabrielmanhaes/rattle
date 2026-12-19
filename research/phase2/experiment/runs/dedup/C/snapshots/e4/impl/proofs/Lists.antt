@@ -1,0 +1,352 @@
+-- Facts about the lists that the loops keep.
+mod Lists where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_bound, drop_next, same_or_not, swap_permutes, take_next, written_next
+from Rattle.core.specs.Sequences.Slice use HasAt, Swaps
+from RattleGenerated.Prelude use ⊤
+from Rattle.core.specs.Traits.Cmp use Greater, nat_cmp
+from Rattle.dedup.specs use ends_with, firsts_after, has, nonzero, runs_after
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff, ltb, ltb-eq-false_iff, ltb-eq-true_iff
+from native.List use drop, drop-drop, drop-set_of_lt, length, length-set, set, take, take-set_of_le
+from std.Bool use Bool, Bool-set, cond, false, false≢true, true, true≢false, ◌||◌
+from std.List use
+    List, Memᴰ, Mem, Nodup, Nodup-append, Pairwise, Perm, [], mem-cons_of_mem, not-mem-nil,
+    perm_ext_iff_of_Nodup,
+    ◌++◌, ◌∷◌
+use std.List.Perm
+from std.Logic use inl, inr, ∥∥₁_elim
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- The last item of a list that ends with `y`.
+pub ends_snoc : (front : List ℕ) (x y : ℕ) → ends_with x (front ++ [ y ]) ≡ eqb x y
+ends_snoc [] _ _ = refl
+ends_snoc (_ ∷ []) _ _ = refl
+ends_snoc (_ ∷ b ∷ rest) x y = ends_snoc (b ∷ rest) x y
+
+-- Whether the first `k` items end with `x`, from the item at `k - 1`.
+pub ends_at : (list : List ℕ) (k x : ℕ) {y : ℕ}
+    → 0 < k → HasAt list (k - 1) y → ends_with x (take k list) ≡ eqb x y
+ends_at list k x {y} positive found =
+    ap (λ n. ends_with x (take n list)) {x = k} {y = k - 1 + 1} (omega only positive)
+      ∙ ap (ends_with x) (take_next list (k - 1) found)
+      ∙ ends_snoc (take (k - 1) list) x y
+
+-- A run's next item, when the kept items don't end with it.
+pub runs_new : (kept rest : List ℕ) (x : ℕ)
+    → ends_with x kept ≡ false → runs_after kept (x ∷ rest) ≡ runs_after (kept ++ [ x ]) rest
+runs_new kept rest x differs = ap (λ b. runs_after (cond b kept (kept ++ [ x ])) rest) differs
+
+-- A run's next item, when the kept items end with it.
+pub runs_same : (kept rest : List ℕ) (x : ℕ)
+    → ends_with x kept ≡ true → runs_after kept (x ∷ rest) ≡ runs_after kept rest
+runs_same kept rest x same = ap (λ b. runs_after (cond b kept (kept ++ [ x ])) rest) same
+
+-- Dropping one more item on both sides of an equation.
+pub drops_next : (list old : List ℕ) (i : ℕ) → drop i list ≡ drop i old → drop (i + 1) list ≡ drop (i + 1) old
+drops_next list old i same =
+    sym (drop-drop 1 i list) ∙ ap (drop 1) same ∙ drop-drop 1 i old
+
+-- What swapping the item at `i` to `k` does to the front, the back and the items.
+pub kept_by_swap : (list next : List ℕ) (k i : ℕ) {x : ℕ}
+    → k ≤ i
+    → HasAt list i x
+    → Swaps (record { old = list; new = next }) k i
+    → (take (k + 1) next ≡ take k list ++ [ x ])
+      × (drop (i + 1) next ≡ drop (i + 1) list)
+      × Perm next list
+kept_by_swap list next k i {x} order found (a, b, is_a, is_b, is_next) =
+    let b_is : b ≡ x = grind only (is_b, found) in
+    let k_inside : k < length list = at_bound list k is_a in
+    let front : take (k + 1) next ≡ take k list ++ [ x ] =
+        elim (same_or_not k i) [
+          | inl same ↦
+              let a_is : a ≡ x = grind only (is_a, found, same) in
+              ap (take (k + 1)) is_next
+                ∙ ap (λ j. take (k + 1) (set (set list k b) j a)) (sym same)
+                ∙ written_next (set list k b) k a (omega only (length-set list k b, k_inside))
+                ∙ ap (λ l. l ++ [ a ]) (take-set_of_le k list k b omega)
+                ∙ ap (λ v. take k list ++ [ v ]) a_is
+          | inr apart ↦
+              ap (take (k + 1)) is_next
+                ∙ take-set_of_le (k + 1) (set list k b) i a (omega only (order, apart))
+                ∙ written_next list k b k_inside
+                ∙ ap (λ v. take k list ++ [ v ]) b_is
+        ] in
+    let back : drop (i + 1) next ≡ drop (i + 1) list =
+        ap (drop (i + 1)) is_next
+          ∙ drop-set_of_lt (i + 1) (set list k b) i a omega
+          ∙ drop-set_of_lt (i + 1) list k b (omega only order) in
+    (front, back, subst (λ l. Perm l list) (sym is_next) (swap_permutes list k i is_a is_b))
+
+-- The first item starts the first run.
+pub first_run : (list : List ℕ) → 0 < length list → runs_after (take 1 list) (drop 1 list) ≡ runs_after [] list
+first_run [] long = absurd (omega only long)
+first_run (_ ∷ _) _ = refl
+
+-- What one more item does to the runs of the nonzero items.
+pub zero_skipped : (kept rest : List ℕ) (x : ℕ)
+    → eqb x 0 ≡ true → runs_after kept (nonzero (x ∷ rest)) ≡ runs_after kept (nonzero rest)
+zero_skipped kept rest x is_zero = ap (λ b. runs_after kept (cond b (nonzero rest) (x ∷ nonzero rest))) is_zero
+
+pub nonzero_kept : (kept rest : List ℕ) (x : ℕ)
+    → eqb x 0 ≡ false → ends_with x kept ≡ false
+    → runs_after kept (nonzero (x ∷ rest)) ≡ runs_after (kept ++ [ x ]) (nonzero rest)
+nonzero_kept kept rest x nonzero_x differs =
+    ap (λ b. runs_after kept (cond b (nonzero rest) (x ∷ nonzero rest))) nonzero_x
+      ∙ runs_new kept (nonzero rest) x differs
+
+pub nonzero_repeated : (kept rest : List ℕ) (x : ℕ)
+    → eqb x 0 ≡ false → ends_with x kept ≡ true
+    → runs_after kept (nonzero (x ∷ rest)) ≡ runs_after kept (nonzero rest)
+nonzero_repeated kept rest x nonzero_x same =
+    ap (λ b. runs_after kept (cond b (nonzero rest) (x ∷ nonzero rest))) nonzero_x
+      ∙ runs_same kept (nonzero rest) x same
+
+-- ---- Sorted lists
+
+abbrev pub AllAtLeast : ℕ → List ℕ → Type 0
+AllAtLeast _ [] = ⊤
+AllAtLeast low (x ∷ rest) = (low ≤ x) × AllAtLeast low rest
+
+abbrev pub AllBelow : ℕ → List ℕ → Type 0
+AllBelow _ [] = ⊤
+AllBelow high (x ∷ rest) = (x < high) × AllBelow high rest
+
+abbrev pub Sorted : List ℕ → Type 0
+Sorted [] = ⊤
+Sorted (x ∷ rest) = AllAtLeast x rest × Sorted rest
+
+pub at_most : (x y : ℕ) → (nat_cmp x y ≡ Greater → ⊥) → x ≤ y
+at_most x y not_greater = by_test (ltb y x) refl
+  where
+    by_test : (b : Bool) → ltb y x ≡ b → x ≤ y
+    by_test true e = absurd (not_greater (grind only ((ltb-eq-true_iff y x).0 e)))
+    by_test false e = (ltb-eq-false_iff y x).0 e
+
+least_of : (low : ℕ) (rest : List ℕ) → ((j y : ℕ) → HasAt rest j y → low ≤ y) → AllAtLeast low rest
+least_of _ [] _ = tt
+least_of low (z ∷ rest) each = (each 0 z refl, least_of low rest λ j y found. each (suc j) y found)
+
+pub sorted_of : (list : List ℕ)
+    → ((i j x y : ℕ) → i < j → HasAt list i x → HasAt list j y → nat_cmp x y ≡ Greater → ⊥)
+    → Sorted list
+sorted_of [] _ = tt
+sorted_of (x ∷ rest) each =
+    (least_of x rest λ j y found. at_most x y (each 0 (suc j) x y omega refl found),
+      sorted_of rest λ i j a b order at_a at_b. each (suc i) (suc j) a b (omega only order) at_a at_b)
+
+-- Whatever holds of both ways that `nonzero` can take an item holds of the way it takes it.
+by_zero : (x : ℕ) (rest : List ℕ) (P : List ℕ → Type 0)
+    → P (nonzero rest) → P (x ∷ nonzero rest) → P (nonzero (x ∷ rest))
+by_zero x rest P skip keep = go (eqb x 0)
+  where
+    go : (b : Bool) → P (cond b (nonzero rest) (x ∷ nonzero rest))
+    go true = skip
+    go false = keep
+
+least_nonzero : (low : ℕ) (list : List ℕ) → AllAtLeast low list → AllAtLeast low (nonzero list)
+least_nonzero _ [] _ = tt
+least_nonzero low (x ∷ rest) (le, more) =
+    by_zero x rest (AllAtLeast low) (least_nonzero low rest more) (le, least_nonzero low rest more)
+
+pub sorted_nonzero : (list : List ℕ) → Sorted list → Sorted (nonzero list)
+sorted_nonzero [] _ = tt
+sorted_nonzero (x ∷ rest) (ahead, sorted) =
+    by_zero x rest Sorted (sorted_nonzero rest sorted) (least_nonzero x rest ahead, sorted_nonzero rest sorted)
+
+-- ---- Runs of a sorted list
+
+cond_self : (b : Bool) → cond b true false ≡ b
+cond_self true = refl
+cond_self false = refl
+
+below_snoc : (high next : ℕ) (init : List ℕ) → AllBelow high init → high < next → AllBelow next (init ++ [ high ])
+below_snoc _ _ [] _ order = (order, tt)
+below_snoc high next (_ ∷ rest) (lt, more) order = (omega only (lt, order), below_snoc high next rest more order)
+
+has_last : (init : List ℕ) (last x : ℕ) → AllBelow last init → last ≤ x → has x (init ++ [ last ]) ≡ eqb x last
+has_last [] last x _ _ = cond_self (eqb x last)
+has_last (y ∷ rest) last x (lt, more) order =
+    let apart : eqb x y ≡ false = (eqb-eq-false_iff x y).1 λ e. omega only (e, lt, order) in
+    ap (λ b. cond b true (has x (rest ++ [ last ]))) apart ∙ has_last rest last x more order
+
+same_step : (init : List ℕ) (last x : ℕ) (rest : List ℕ)
+    → AllBelow last init → last ≤ x → (b : Bool) → eqb x last ≡ b
+    → runs_after (init ++ [ last ]) rest ≡ firsts_after (init ++ [ last ]) rest
+    → (last < x → runs_after ((init ++ [ last ]) ++ [ x ]) rest ≡ firsts_after ((init ++ [ last ]) ++ [ x ]) rest)
+    → runs_after (init ++ [ last ]) (x ∷ rest) ≡ firsts_after (init ++ [ last ]) (x ∷ rest)
+same_step init last x rest below order true e same _ =
+    ap (λ c. runs_after (cond c (init ++ [ last ]) ((init ++ [ last ]) ++ [ x ])) rest)
+        (ends_snoc init x last ∙ e)
+      ∙ same
+      ∙ sym (ap (λ c. firsts_after (cond c (init ++ [ last ]) ((init ++ [ last ]) ++ [ x ])) rest)
+          (has_last init last x below order ∙ e))
+same_step init last x rest below order false e _ longer =
+    ap (λ c. runs_after (cond c (init ++ [ last ]) ((init ++ [ last ]) ++ [ x ])) rest)
+        (ends_snoc init x last ∙ e)
+      ∙ longer (omega only (order, (eqb-eq-false_iff x last).0 e))
+      ∙ sym (ap (λ c. firsts_after (cond c (init ++ [ last ]) ((init ++ [ last ]) ++ [ x ])) rest)
+          (has_last init last x below order ∙ e))
+
+same_after : (init : List ℕ) (last : ℕ) (list : List ℕ)
+    → AllBelow last init → AllAtLeast last list → Sorted list
+    → runs_after (init ++ [ last ]) list ≡ firsts_after (init ++ [ last ]) list
+same_after _ _ [] _ _ _ = refl
+same_after init last (x ∷ rest) below (order, least) (ahead, sorted) =
+    same_step init last x rest below order (eqb x last) refl
+      (same_after init last rest below least sorted)
+      (λ bigger. same_after (init ++ [ last ]) x rest (below_snoc last x init below bigger) ahead sorted)
+
+-- On a sorted list, keeping one item of each run keeps each value once.
+pub runs_firsts : (list : List ℕ) → Sorted list → runs_after [] list ≡ firsts_after [] list
+runs_firsts [] _ = refl
+runs_firsts (x ∷ rest) (ahead, sorted) = same_after [] x rest tt ahead sorted
+
+-- ---- Membership
+
+cond_true : (b : Bool) {c : Bool} → c ≡ true → cond b true c ≡ true
+cond_true true _ = refl
+cond_true false e = e
+
+memD_has : (y : ℕ) {list : List ℕ} → Memᴰ y list → has y list ≡ true
+memD_has y (Memᴰ.head {x = x} {xs = rest} same) =
+    ap (λ b. cond b true (has y rest)) ((eqb-eq-true_iff y x).1 same)
+memD_has y (Memᴰ.tail {x = x} later) = cond_true (eqb y x) (memD_has y later)
+
+pub mem_has : (y : ℕ) (list : List ℕ) → Mem y list → has y list ≡ true
+mem_has y list m = ∥∥₁_elim m (Bool-set (has y list) true) (memD_has y)
+
+mem_step : (y x : ℕ) (rest : List ℕ) (b : Bool) → eqb y x ≡ b → has y (x ∷ rest) ≡ true
+    → (has y rest ≡ true → Mem y rest) → Mem y (x ∷ rest)
+mem_step y x _ true same _ _ = ∣ Memᴰ.head ((eqb-eq-true_iff y x).0 same) ∣₁
+mem_step y x rest false apart e later =
+    mem-cons_of_mem x (later (sym (ap (λ b. cond b true (has y rest)) apart) ∙ e))
+
+pub has_mem : (y : ℕ) (list : List ℕ) → has y list ≡ true → Mem y list
+has_mem _ [] e = absurd (false≢true e)
+has_mem y (x ∷ rest) e = mem_step y x rest (eqb y x) refl e (has_mem y rest)
+
+or_false : (b : Bool) → b ≡ (b || false)
+or_false true = refl
+or_false false = refl
+
+or_when : (hk hr d : Bool) → (d ≡ true → hk ≡ true) → (hk || hr) ≡ (hk || cond d true hr)
+or_when true _ _ _ = refl
+or_when false _ true h = absurd (false≢true (h refl))
+or_when false _ false _ = refl
+
+or_moved : (hk hr d : Bool) → ((hk || d) || hr) ≡ (hk || cond d true hr)
+or_moved true _ _ = refl
+or_moved false _ true = refl
+or_moved false _ false = refl
+
+cond_or : (a b c : Bool) → cond a true (b || c) ≡ (cond a true b || c)
+cond_or true _ _ = refl
+cond_or false _ _ = refl
+
+has_snoc : (list : List ℕ) (x y : ℕ) → has y (list ++ [ x ]) ≡ (has y list || eqb y x)
+has_snoc [] x y = cond_self (eqb y x)
+has_snoc (z ∷ rest) x y = ap (cond (eqb y z) true) (has_snoc rest x y) ∙ cond_or (eqb y z) (has y rest) (eqb y x)
+
+has_firsts_after : (kept list : List ℕ) (y : ℕ) → has y (firsts_after kept list) ≡ (has y kept || has y list)
+has_firsts_after kept [] y = or_false (has y kept)
+has_firsts_after kept (x ∷ rest) y =
+    has_firsts_after (cond (has x kept) kept (kept ++ [ x ])) rest y ∙ step (has x kept) refl
+  where
+    step : (b : Bool) → has x kept ≡ b
+        → (has y (cond (has x kept) kept (kept ++ [ x ])) || has y rest)
+          ≡ (has y kept || cond (eqb y x) true (has y rest))
+    step true e =
+        ap (λ c. has y (cond c kept (kept ++ [ x ])) || has y rest) e
+          ∙ or_when (has y kept) (has y rest) (eqb y x)
+              (λ yx. ap (λ z. has z kept) ((eqb-eq-true_iff y x).0 yx) ∙ e)
+    step false e =
+        ap (λ c. has y (cond c kept (kept ++ [ x ])) || has y rest) e
+          ∙ ap (λ c. c || has y rest) (has_snoc kept x y)
+          ∙ or_moved (has y kept) (has y rest) (eqb y x)
+
+cond_same : (b : Bool) → false ≡ cond b false false
+cond_same true = refl
+cond_same false = refl
+
+zero_first : (a h : Bool) → cond a false h ≡ cond a false (cond a true h)
+zero_first true _ = refl
+zero_first false _ = refl
+
+zero_moved : (a b h : Bool) → (a ≡ true → b ≡ false) → cond a true (cond b false h) ≡ cond b false (cond a true h)
+zero_moved true true _ f = absurd (true≢false (f refl))
+zero_moved true false _ _ = refl
+zero_moved false true _ _ = refl
+zero_moved false false _ _ = refl
+
+nonzero_step : (y x : ℕ) (rest : List ℕ) (b : Bool) → eqb x 0 ≡ b
+    → has y (nonzero rest) ≡ cond (eqb y 0) false (has y rest)
+    → has y (nonzero (x ∷ rest)) ≡ cond (eqb y 0) false (cond (eqb y x) true (has y rest))
+nonzero_step y x rest true e later =
+    let x_zero : x ≡ 0 = (eqb-eq-true_iff x 0).0 e in
+    ap (λ c. has y (cond c (nonzero rest) (x ∷ nonzero rest))) e
+      ∙ later
+      ∙ zero_first (eqb y 0) (has y rest)
+      ∙ ap (λ c. cond (eqb y 0) false (cond c true (has y rest))) (sym (ap (eqb y) x_zero))
+nonzero_step y x rest false e later =
+    ap (λ c. has y (cond c (nonzero rest) (x ∷ nonzero rest))) e
+      ∙ ap (cond (eqb y x) true) later
+      ∙ zero_moved (eqb y x) (eqb y 0) (has y rest)
+          (λ yx. ap (λ z. eqb z 0) ((eqb-eq-true_iff y x).0 yx) ∙ e)
+
+has_nonzero : (y : ℕ) (list : List ℕ) → has y (nonzero list) ≡ cond (eqb y 0) false (has y list)
+has_nonzero y [] = cond_same (eqb y 0)
+has_nonzero y (x ∷ rest) = nonzero_step y x rest (eqb x 0) refl (has_nonzero y rest)
+
+perm_has : (y : ℕ) (a b : List ℕ) → Perm a b → has y a ≡ has y b
+perm_has y a b moves = go (has y a) refl (has y b) refl
+  where
+    go : (u : Bool) → has y a ≡ u → (v : Bool) → has y b ≡ v → has y a ≡ has y b
+    go true eu true ev = eu ∙ sym ev
+    go false eu false ev = eu ∙ sym ev
+    go true eu false ev = absurd (false≢true (sym ev ∙ mem_has y b ((Perm.mem_iff moves).0 (has_mem y a eu))))
+    go false eu true ev = absurd (false≢true (sym eu ∙ mem_has y a ((Perm.mem_iff moves).1 (has_mem y b ev))))
+
+-- ---- Each value once
+
+single_is : (a x : ℕ) → Mem a [ x ] → a ≡ x
+single_is a x m = (eqb-eq-true_iff a x).0 (sym (cond_self (eqb a x)) ∙ mem_has a [ x ] m)
+
+nodup_one : (x : ℕ) → Nodup [ x ]
+nodup_one x = Pairwise.cons (λ _ m. absurd (not-mem-nil m)) Pairwise.nil
+
+nodup_snoc : (kept : List ℕ) (x : ℕ) → Nodup kept → (Mem x kept → ⊥) → Nodup (kept ++ [ x ])
+nodup_snoc kept x distinct missing =
+    Nodup-append.1 (distinct, nodup_one x,
+      λ a in_kept in_one. missing (subst (λ z. Mem z kept) (single_is a x in_one) in_kept))
+
+firsts_step : (kept : List ℕ) (x : ℕ) (rest : List ℕ) (b : Bool) → has x kept ≡ b → Nodup kept
+    → ((more : List ℕ) → Nodup more → Nodup (firsts_after more rest))
+    → Nodup (firsts_after kept (x ∷ rest))
+firsts_step kept x rest true e distinct later =
+    subst (λ c. Nodup (firsts_after (cond c kept (kept ++ [ x ])) rest)) (sym e) (later kept distinct)
+firsts_step kept x rest false e distinct later =
+    subst (λ c. Nodup (firsts_after (cond c kept (kept ++ [ x ])) rest)) (sym e)
+      (later (kept ++ [ x ]) (nodup_snoc kept x distinct λ m. false≢true (sym e ∙ mem_has x kept m)))
+
+nodup_firsts : (kept list : List ℕ) → Nodup kept → Nodup (firsts_after kept list)
+nodup_firsts _ [] distinct = distinct
+nodup_firsts kept (x ∷ rest) distinct =
+    firsts_step kept x rest (has x kept) refl distinct (λ more. nodup_firsts more rest)
+
+-- The distinct nonzero values of two lists with the same items are the same, in some order.
+pub firsts_perm : (a b : List ℕ) → Perm a b
+    → Perm (firsts_after [] (nonzero a)) (firsts_after [] (nonzero b))
+firsts_perm a b moves =
+    (perm_ext_iff_of_Nodup (nodup_firsts [] (nonzero a) Pairwise.nil)
+        (nodup_firsts [] (nonzero b) Pairwise.nil)).1
+      λ y.
+        let same : has y (firsts_after [] (nonzero a)) ≡ has y (firsts_after [] (nonzero b)) =
+            has_firsts_after [] (nonzero a) y
+              ∙ has_nonzero y a
+              ∙ ap (cond (eqb y 0) false) (perm_has y a b moves)
+              ∙ sym (has_nonzero y b)
+              ∙ sym (has_firsts_after [] (nonzero b) y) in
+        (λ m. has_mem y _ (sym same ∙ mem_has y _ m), λ m. has_mem y _ (same ∙ mem_has y _ m))

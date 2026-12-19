@@ -1,0 +1,59 @@
+-- Facts about positions and counts in a list of numbers.
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.select.specs use AllAtMost, IsBestFitAt, IsMaxAt, NoneFits, at_most, below
+from native.List use get_elem?, length
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+-- A position that holds an item is within the list.
+pub some_below : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → i < length l
+some_below [] _ _ e = absurd (cc only e)
+some_below (_ ∷ _) zero _ _ = omega
+some_below (_ ∷ rest) (suc i) x e = let r = some_below rest i x e in omega only r
+
+pub below_zero : (l : List ℕ) → below 0 l ≡ 0
+below_zero [] = refl
+below_zero (_ ∷ rest) = let r = below_zero rest in grind only r
+
+-- Being below `v + 1` is being at most `v`.
+pub below_next : (v : ℕ) (l : List ℕ) → below (v + 1) l ≡ at_most v l
+below_next _ [] = refl
+below_next v (_ ∷ rest) = let r = below_next v rest in grind only r
+
+-- If no item is above `top`, every item is at most `top`.
+pub at_most_all : (l : List ℕ) (top : ℕ) → AllAtMost l top → at_most top l ≡ length l
+at_most_all [] _ _ = refl
+at_most_all (x ∷ rest) top all =
+    let first : x ≤ top = all 0 x refl in
+    let later = at_most_all rest top (λ i y e. all (suc i) y e) in
+    grind only (first, later)
+
+-- What `max_index`'s loop knows when it ends.
+pub max_found : (l : List ℕ) (len index at : ℕ)
+    → len ≡ length l → index ≤ len → len ≤ index → at < index
+    → ((j y x : ℕ) → j < index → get_elem? l j ≡ some y → get_elem? l at ≡ some x → y ≤ x)
+    → IsMaxAt l at
+max_found l len index at long within done before all =
+    (omega only (long, within, before), λ x found i y there.
+        all i y x (omega only (some_below l i y there, long, done)) there found)
+
+-- What `best_fit`'s loop knows when it ends without a fit.
+pub none_found : (l : List ℕ) (limit len index : ℕ)
+    → len ≡ length l → len ≤ index
+    → ((j y : ℕ) → j < index → get_elem? l j ≡ some y → y ≤ limit → ⊥)
+    → NoneFits l limit
+none_found l _ _ _ long done none i x found fits =
+    none i x (omega only (some_below l i x found, long, done)) found fits
+
+-- What `best_fit`'s loop knows when it ends with a fit.
+pub best_found : (l : List ℕ) (limit len index at : ℕ)
+    → len ≡ length l → index ≤ len → len ≤ index → at < index
+    → ((x : ℕ) → get_elem? l at ≡ some x
+        → (x ≤ limit) × ((j y : ℕ) → j < index → get_elem? l j ≡ some y → y ≤ limit → y ≤ x))
+    → IsBestFitAt l limit at
+best_found l _ _ _ _ long within done before best =
+    (omega only (long, within, before), λ x found.
+        let b = best x found in
+        (b.0, λ i y there fits. b.1 i y (omega only (some_below l i y there, long, done)) there fits))

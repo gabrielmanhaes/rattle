@@ -1,0 +1,214 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Lemmas
+
+from Prim.Native.Nat use bit_or, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.bytes.crate.proofs.Lemmas use
+    Matched, by_mask, byte_agrees, byte_differs, differing, ended, extended, loaded, overlapped,
+    xor-differ, xor-equal, xor-longest, xor-same
+use Rattle.bytes.crate.needs as needs
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Numbers.Bits use TrailingZeros
+from Rattle.core.specs.Numbers.Simd use bitmask
+from native.List use drop, length, length-drop, take
+from std.List use List
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, ap₂, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- Loads
+
+pub load16-returns {𝓁} : needs.load16-returns-goal {𝓁}
+load16-returns known =
+    loaded 2 known.from_le_bytes.result (drop known.args.at known.args.s.now)
+      (known.from_le_bytes.ensures.value.1 ∙ known.copy_chunk_at.ensures.value) known.from_le_bytes.range
+
+pub load32-returns {𝓁} : needs.load32-returns-goal {𝓁}
+load32-returns known =
+    loaded 4 known.from_le_bytes.result (drop known.args.at known.args.s.now)
+      (known.from_le_bytes.ensures.value.1 ∙ known.copy_chunk_at.ensures.value) known.from_le_bytes.range
+
+pub load64-returns {𝓁} : needs.load64-returns-goal {𝓁}
+load64-returns known =
+    loaded 8 known.from_le_bytes.result (drop known.args.at known.args.s.now)
+      (known.from_le_bytes.ensures.value.1 ∙ known.copy_chunk_at.ensures.value) known.from_le_bytes.range
+
+-- ---- Words
+
+pub equal_bytes-returns-clause-differ {𝓁} : needs.equal_bytes-returns-clause-differ-goal {𝓁}
+equal_bytes-returns-clause-differ known =
+    xor-differ known.args.a known.args.b known.trailing_zeros.result known.trailing_zeros.ensures.value
+
+pub equal_bytes-returns-clause-same {𝓁} : needs.equal_bytes-returns-clause-same-goal {𝓁}
+equal_bytes-returns-clause-same known =
+    xor-same known.args.a known.args.b known.trailing_zeros.result known.trailing_zeros.ensures.value
+
+pub equal_bytes-returns-clause-equal {𝓁} : needs.equal_bytes-returns-clause-equal-goal {𝓁}
+equal_bytes-returns-clause-equal known =
+    xor-equal known.args.a known.args.b known.trailing_zeros.result known.trailing_zeros.ensures.value
+
+pub equal_bytes-returns-clause-longest {𝓁} : needs.equal_bytes-returns-clause-longest-goal {𝓁}
+equal_bytes-returns-clause-longest known =
+    xor-longest known.args.a known.args.b known.trailing_zeros.result known.trailing_zeros.ensures.value
+
+-- ---- Vectors
+
+-- Two runs of n bytes, loaded as vectors and compared lane by lane.
+compared : (s x y : List ℕ) (a b n d c : ℕ)
+    → a + n ≤ length s
+    → b + n ≤ length s
+    → x ≡ take n (drop a s)
+    → y ≡ take n (drop b s)
+    → d ≡ bitmask (differing x y)
+    → d < 2 ^ n
+    → TrailingZeros 64 (bit_or d (2 ^ n)) c
+    → Matched (drop a s) (drop b s) n c
+compared s x y a b n d c inside_a inside_b at_a at_b mask fits t =
+    by_mask (drop a s) (drop b s) n d c (omega (length-drop a s)) (omega (length-drop b s))
+      (mask ∙ ap₂ (λ (p q : List ℕ). bitmask (differing p q)) at_a at_b) fits t
+
+pub match16-returns-clause-few {𝓁} : needs.match16-returns-clause-few-goal {𝓁}
+match16-returns-clause-few known =
+    (compared known.args.s.now known.from_array-x.result known.from_array-y.result known.args.a
+      known.args.b 16 known.to_bitmask-differ.result known.trailing_zeros.result known.requires.a
+      known.requires.b (known.from_array-x.ensures.value ∙ known.copy_chunk_at.ensures.value)
+      (known.from_array-y.ensures.value ∙ known.copy_chunk_at-2.ensures.value)
+      (known.to_bitmask-differ.ensures.bits ∙ ap bitmask known.simd_ne.ensures.value)
+      known.to_bitmask-differ.ensures.fits known.trailing_zeros.ensures.value).few
+
+pub match16-returns-clause-equal {𝓁} : needs.match16-returns-clause-equal-goal {𝓁}
+match16-returns-clause-equal known =
+    (compared known.args.s.now known.from_array-x.result known.from_array-y.result known.args.a
+      known.args.b 16 known.to_bitmask-differ.result known.trailing_zeros.result known.requires.a
+      known.requires.b (known.from_array-x.ensures.value ∙ known.copy_chunk_at.ensures.value)
+      (known.from_array-y.ensures.value ∙ known.copy_chunk_at-2.ensures.value)
+      (known.to_bitmask-differ.ensures.bits ∙ ap bitmask known.simd_ne.ensures.value)
+      known.to_bitmask-differ.ensures.fits known.trailing_zeros.ensures.value).equal
+
+pub match16-returns-clause-longest {𝓁} : needs.match16-returns-clause-longest-goal {𝓁}
+match16-returns-clause-longest known =
+    (compared known.args.s.now known.from_array-x.result known.from_array-y.result known.args.a
+      known.args.b 16 known.to_bitmask-differ.result known.trailing_zeros.result known.requires.a
+      known.requires.b (known.from_array-x.ensures.value ∙ known.copy_chunk_at.ensures.value)
+      (known.from_array-y.ensures.value ∙ known.copy_chunk_at-2.ensures.value)
+      (known.to_bitmask-differ.ensures.bits ∙ ap bitmask known.simd_ne.ensures.value)
+      known.to_bitmask-differ.ensures.fits known.trailing_zeros.ensures.value).longest
+
+pub match32-returns-clause-few {𝓁} : needs.match32-returns-clause-few-goal {𝓁}
+match32-returns-clause-few known =
+    (compared known.args.s.now known.from_array-x.result known.from_array-y.result known.args.a
+      known.args.b 32 known.to_bitmask-differ.result known.trailing_zeros.result known.requires.a
+      known.requires.b (known.from_array-x.ensures.value ∙ known.copy_chunk_at.ensures.value)
+      (known.from_array-y.ensures.value ∙ known.copy_chunk_at-2.ensures.value)
+      (known.to_bitmask-differ.ensures.bits ∙ ap bitmask known.simd_ne.ensures.value)
+      known.to_bitmask-differ.ensures.fits known.trailing_zeros.ensures.value).few
+
+pub match32-returns-clause-equal {𝓁} : needs.match32-returns-clause-equal-goal {𝓁}
+match32-returns-clause-equal known =
+    (compared known.args.s.now known.from_array-x.result known.from_array-y.result known.args.a
+      known.args.b 32 known.to_bitmask-differ.result known.trailing_zeros.result known.requires.a
+      known.requires.b (known.from_array-x.ensures.value ∙ known.copy_chunk_at.ensures.value)
+      (known.from_array-y.ensures.value ∙ known.copy_chunk_at-2.ensures.value)
+      (known.to_bitmask-differ.ensures.bits ∙ ap bitmask known.simd_ne.ensures.value)
+      known.to_bitmask-differ.ensures.fits known.trailing_zeros.ensures.value).equal
+
+pub match32-returns-clause-longest {𝓁} : needs.match32-returns-clause-longest-goal {𝓁}
+match32-returns-clause-longest known =
+    (compared known.args.s.now known.from_array-x.result known.from_array-y.result known.args.a
+      known.args.b 32 known.to_bitmask-differ.result known.trailing_zeros.result known.requires.a
+      known.requires.b (known.from_array-x.ensures.value ∙ known.copy_chunk_at.ensures.value)
+      (known.from_array-y.ensures.value ∙ known.copy_chunk_at-2.ensures.value)
+      (known.to_bitmask-differ.ensures.bits ∙ ap bitmask known.simd_ne.ensures.value)
+      known.to_bitmask-differ.ensures.fits known.trailing_zeros.ensures.value).longest
+
+-- ---- Runs of blocks
+
+pub match_about-returns-then-more-lt32-clause-equal {𝓁} :
+    needs.match_about-returns-then-more-lt32-clause-equal-goal {𝓁}
+match_about-returns-then-more-lt32-clause-equal known =
+    extended known.args.s.now known.args.a known.args.b known.loop-more.len known.match32-more.result
+      known.loop-more.invariant.1 known.match32-more.ensures.equal
+
+pub match_about-returns-then-more-lt32-clause-longest {𝓁} :
+    needs.match_about-returns-then-more-lt32-clause-longest-goal {𝓁}
+match_about-returns-then-more-lt32-clause-longest known = λ _.
+    ended known.args.s.now known.args.a known.args.b known.loop-more.len known.match32-more.result
+      (known.match32-more.ensures.longest known.if-more-lt32.is)
+
+pub match_about-returns-then-len-most-clause-equal {𝓁} :
+    needs.match_about-returns-then-len-most-clause-equal-goal {𝓁}
+match_about-returns-then-len-most-clause-equal known =
+    let grown : known.len.result ≡ known.loop-more.len + known.match32-more.result = omega in
+    rw grown
+      (extended known.args.s.now known.args.a known.args.b known.loop-more.len
+        known.match32-more.result known.loop-more.invariant.1 known.match32-more.ensures.equal)
+
+pub match_about-loop-more-preserved {𝓁} : needs.match_about-loop-more-preserved-goal {𝓁}
+match_about-loop-more-preserved known =
+    let grown : known.len.result ≡ known.loop-more.len + known.match32-more.result = omega in
+    (omega,
+      rw grown
+        (extended known.args.s.now known.args.a known.args.b known.loop-more.len
+          known.match32-more.result known.loop-more.invariant.1 known.match32-more.ensures.equal))
+
+pub extend_match-returns-then-more-lt8-clause-equal {𝓁} :
+    needs.extend_match-returns-then-more-lt8-clause-equal-goal {𝓁}
+extend_match-returns-then-more-lt8-clause-equal known =
+    extended known.args.s.now known.args.a known.args.b known.loop-most.len known.match8-more.result
+      known.loop-most.invariant.2 known.match8-more.ensures.equal
+
+pub extend_match-returns-then-more-lt8-clause-longest {𝓁} :
+    needs.extend_match-returns-then-more-lt8-clause-longest-goal {𝓁}
+extend_match-returns-then-more-lt8-clause-longest known = λ _.
+    ended known.args.s.now known.args.a known.args.b known.loop-most.len known.match8-more.result
+      (known.match8-more.ensures.longest known.if-more-lt8.is)
+
+pub extend_match-loop-most-preserved {𝓁} : needs.extend_match-loop-most-preserved-goal {𝓁}
+extend_match-loop-most-preserved known =
+    let grown : known.len.result ≡ known.loop-most.len + known.match8-more.result = omega in
+    (omega, omega,
+      rw grown
+        (extended known.args.s.now known.args.a known.args.b known.loop-most.len
+          known.match8-more.result known.loop-most.invariant.2 known.match8-more.ensures.equal))
+
+pub extend_match-loop-len-preserved {𝓁} : needs.extend_match-loop-len-preserved-goal {𝓁}
+extend_match-loop-len-preserved known =
+    (omega, omega,
+      rw known.len.is
+        (byte_agrees known.args.s.now known.args.a known.args.b known.loop-len.len
+          known.element-s.value known.loop-len.invariant.2 known.element-s.is
+          (known.element-s-2.is ∙ ap some (sym known.if-s-s.is))))
+
+pub extend_match-returns-then-most-ge8-clause-within {𝓁} :
+    needs.extend_match-returns-then-most-ge8-clause-within-goal {𝓁}
+extend_match-returns-then-most-ge8-clause-within known =
+    let reach : known.loop-most.len ≤ known.start.result + known.match8.result =
+      (overlapped known.args.s.now known.args.a known.args.b known.loop-most.len known.start.result
+        known.match8.result known.loop-most.invariant.2 omega omega known.match8.ensures.equal
+        known.match8.ensures.longest).0 in
+    let grown : known.args.len ≤ known.loop-most.len = known.loop-most.invariant.0 in
+    (omega, omega)
+
+pub extend_match-returns-then-most-ge8-clause-equal {𝓁} :
+    needs.extend_match-returns-then-most-ge8-clause-equal-goal {𝓁}
+extend_match-returns-then-most-ge8-clause-equal known =
+    (overlapped known.args.s.now known.args.a known.args.b known.loop-most.len known.start.result
+      known.match8.result known.loop-most.invariant.2 omega omega known.match8.ensures.equal
+      known.match8.ensures.longest).1
+
+pub extend_match-returns-then-most-ge8-clause-longest {𝓁} :
+    needs.extend_match-returns-then-most-ge8-clause-longest-goal {𝓁}
+extend_match-returns-then-most-ge8-clause-longest known = λ h.
+    ended known.args.s.now known.args.a known.args.b known.start.result known.match8.result
+      (known.match8.ensures.longest omega)
+
+pub extend_match-returns-clause-longest {𝓁} : needs.extend_match-returns-clause-longest-goal {𝓁}
+extend_match-returns-clause-longest known = λ h. elim known.not-then-len-most-2.branch [
+  | inl way ↦ absurd omega
+  | inr way ↦
+      byte_differs known.args.s.now known.args.a known.args.b known.loop-len.len way.element-s.value
+        way.element-s-2.value way.element-s.is way.element-s-2.is way.if-s-s.is
+]

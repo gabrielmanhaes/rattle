@@ -1,0 +1,248 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.rle.crate.needs {𝓁} as needs
+from Rattle.rle.crate.proofs.Runs use
+    at_place, decoded_step, encode_valid, encoded_step, ended, expand_encode, finished, grow_step, pair,
+    pair_length
+from Rattle.rle.specs use Encode, EncodeFrom, Expand, IsEncoding
+from native.List use
+    drop, drop_of_length-le, get_elem?, get_or, length, length-append, length-drop, length-replicate,
+    length-take_of_le, replicate, take
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some, some-injective
+from std.Path use ap, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+
+pub mod Runs
+
+pub ruleset default_tactic = (auto)
+
+-- encode
+
+pub encode-grow-init : needs.encode-grow-init-goal
+encode-grow-init known =
+    let inside : known.runs.i < length known.args.input.now =
+        omega only (known.runs-test.is, known.len-n.ensures.value) in
+    ( omega, omega, omega only (known.runs-test.is)
+    , ap Encode (at_place known.args.input.now known.runs.i known.element-input.value inside known.element-input.is))
+
+pub encode-grow-preserved : needs.encode-grow-preserved-goal
+encode-grow-preserved known =
+    let (one, most, inside, run) = known.grow.invariant in
+    let l = known.args.input.now in
+    let i = known.runs.i in
+    let g = known.grow.count in
+    let byte = known.element-input.value in
+    let here : i + g < length l = omega only (known.if-i-n.is, known.len-n.ensures.value) in
+    let shift : i + g + 1 ≡ i + known.count.result = omega only known.count.is in
+    ( omega only known.count.is
+    , omega only (known.count.is, known.if-count-lt255.is)
+    , omega only (known.count.is, known.if-i-n.is)
+    , run
+      ∙ ap (EncodeFrom g byte) (at_place l (i + g) known.element-input-2.value here known.element-input-2.is)
+      ∙ grow_step g byte known.element-input-2.value (drop (i + g + 1) l) known.if-input-byte.is
+          known.if-count-lt255.is
+      ∙ ap (λ n. EncodeFrom (g + 1) byte (drop n l)) shift
+      ∙ ap (λ c. EncodeFrom c byte (drop (i + known.count.result) l)) (sym known.count.is))
+
+pub encode-returns-then-m-lt2-clause-fits_shortest : needs.encode-returns-then-m-lt2-clause-fits_shortest-goal
+encode-returns-then-m-lt2-clause-fits_shortest known short _ =
+    let (_, _, room, so_far) = known.runs.invariant in
+    let (_, _, inside, run) = known.grow.invariant in
+    let l = known.args.input.now in
+    let o = known.runs.out in
+    let at = known.runs.at in
+    let i = known.runs.i in
+    let g = known.grow.count in
+    let byte = known.element-input.value in
+    let way : (255 ≤ g) ⊎ ((length l ≤ i + g)
+        ⊎ ((v : ℕ) × (i + g < length l) × (get_elem? l (i + g) ≡ some v) × ¬ (v ≡ byte))) =
+        elim known.not-then-count-lt255.branch [
+          | inl w ↦ inl w.if-count-lt255.is
+          | inr (inl w) ↦ inr (inl (omega only (w.if-i-n.is, known.len-n.ensures.value)))
+          | inr (inr w) ↦
+              inr (inr (w.element-input-2.value, omega only (w.if-i-n.is, known.len-n.ensures.value),
+                w.element-input-2.is, w.if-input-byte.is))
+        ] in
+    let whole : Encode l ≡ take at o ++ (g ∷ byte ∷ Encode (drop (i + g) l)) =
+        sym so_far ∙ ap (λ r. take at o ++ r) (run ∙ ended l g byte (i + g) way) in
+    let sizes = ap length whole in
+    let front = length-take_of_le at o (omega only (room, known.runs.out-keeps_length, known.len-m.ensures.value)) in
+    let joined = length-append (take at o) (g ∷ byte ∷ Encode (drop (i + g) l)) in
+    omega only (sizes, front, joined, short, known.if-m-lt2.is, room, known.len-m.ensures.value)
+
+pub encode-runs-preserved : needs.encode-runs-preserved-goal
+encode-runs-preserved known =
+    let (bound, twice, room, so_far) = known.runs.invariant in
+    let (one, most, inside, run) = known.grow.invariant in
+    let l = known.args.input.now in
+    let o = known.runs.out in
+    let at = known.runs.at in
+    let i = known.runs.i in
+    let g = known.grow.count in
+    let byte = known.element-input.value in
+    let way : (255 ≤ g) ⊎ ((length l ≤ i + g)
+        ⊎ ((v : ℕ) × (i + g < length l) × (get_elem? l (i + g) ≡ some v) × ¬ (v ≡ byte))) =
+        elim known.not-then-count-lt255.branch [
+          | inl w ↦ inl w.if-count-lt255.is
+          | inr (inl w) ↦ inr (inl (omega only (w.if-i-n.is, known.len-n.ensures.value)))
+          | inr (inr w) ↦
+              inr (inr (w.element-input-2.value, omega only (w.if-i-n.is, known.len-n.ensures.value),
+                w.element-input-2.is, w.if-input-byte.is))
+        ] in
+    let fits : at + 2 ≤ length o =
+        omega only (known.if-m-lt2.is, room, known.runs.out-keeps_length, known.len-m.ensures.value) in
+    ( omega only (inside, known.i.is)
+    , omega only (twice, one, known.at.is, known.i.is)
+    , omega only (known.at.is, known.if-m-lt2.is, room)
+    , encoded_step l o at i g byte known.at.result known.i.result known.at.is known.i.is fits so_far
+        (run ∙ ended l g byte (i + g) way))
+
+pub encode-returns-clause-decodes : needs.encode-returns-clause-decodes-goal
+encode-returns-clause-decodes known n same =
+    let (_, _, room, so_far) = known.runs.invariant in
+    let l = known.args.input.now in
+    let made = finished l known.runs.out known.runs.at known.runs.i
+        (omega only (known.runs-test.is, known.len-n.ensures.value)) so_far in
+    let is_n : known.runs.at ≡ n = some-injective _ _ same in
+    subst (λ k. (k ≤ length known.args.out.new) × (Expand (take k known.args.out.new) ≡ l)) is_n
+      ( omega only (room, known.len-m.ensures.value, known.ranges.out-last_length)
+      , ap (λ o. Expand (take known.runs.at o)) known.end-out ∙ ap Expand made ∙ expand_encode l)
+
+pub encode-returns-clause-valid : needs.encode-returns-clause-valid-goal
+encode-returns-clause-valid known n same =
+    let (_, _, room, so_far) = known.runs.invariant in
+    let l = known.args.input.now in
+    let made = finished l known.runs.out known.runs.at known.runs.i
+        (omega only (known.runs-test.is, known.len-n.ensures.value)) so_far in
+    let is_n : known.runs.at ≡ n = some-injective _ _ same in
+    subst (λ k. IsEncoding (take k known.args.out.new)) is_n
+      (subst⁻¹ IsEncoding (ap (take known.runs.at) known.end-out ∙ made) (encode_valid l))
+
+pub encode-returns-clause-shortest : needs.encode-returns-clause-shortest-goal
+encode-returns-clause-shortest known n same =
+    let (_, _, room, so_far) = known.runs.invariant in
+    let l = known.args.input.now in
+    let made = finished l known.runs.out known.runs.at known.runs.i
+        (omega only (known.runs-test.is, known.len-n.ensures.value)) so_far in
+    let is_n : known.runs.at ≡ n = some-injective _ _ same in
+    subst (λ k. take k known.args.out.new ≡ Encode l) is_n (ap (take known.runs.at) known.end-out ∙ made)
+
+-- decode
+
+pub decode-returns-then-count-m-clause-fits : needs.decode-returns-then-count-m-clause-fits-goal
+decode-returns-then-count-m-clause-fits known _ short _ =
+    let (even, at_even, below, total_room, sum) = known.check.invariant in
+    let l = known.args.input.now in
+    let i = known.check.i in
+    let inside : i + 1 < length l = omega only (known.check-test.is, known.len-2.ensures.value, even, at_even) in
+    let p = pair_length l i known.element-input.value inside known.element-input.is in
+    omega only (p, sum, short, known.count.is, known.if-count-m.is, known.len-m.ensures.value, total_room)
+
+pub decode-check-preserved : needs.decode-check-preserved-goal
+decode-check-preserved known =
+    let (even, at_even, below, total_room, sum) = known.check.invariant in
+    let l = known.args.input.now in
+    let i = known.check.i in
+    let inside : i + 1 < length l = omega only (known.check-test.is, known.len-2.ensures.value, even, at_even) in
+    let p = pair_length l i known.element-input.value inside known.element-input.is in
+    let s = ap (λ k. length (Expand (drop k l))) known.i.is in
+    ( even
+    , omega only (known.i.is, at_even)
+    , omega only (known.i.is, inside, even, at_even)
+    , omega only (known.total.is, known.count.is, known.if-count-m.is, total_room)
+    , omega only (p, s, sum, known.total.is, known.count.is))
+
+pub decode-split_at_mut-run-requires : needs.decode-split_at_mut-run-requires-goal
+decode-split_at_mut-run-requires known =
+    let (even, at_even, below, fits, sum, so_far) = known.write.invariant in
+    let l = known.args.input.now in
+    let j = known.write.j in
+    let inside : j + 1 < length l = omega only (known.write-test.is, known.len-3.ensures.value, even, at_even) in
+    let p = pair_length l j known.element-input.value inside known.element-input.is in
+    let r = ap length known.split_at_mut-rest.ensures.rest ∙ length-drop known.write.at known.write.out in
+    omega only (p, r, sum, fits, known.count.is, known.write.out-keeps_length, known.len-m.ensures.value)
+
+pub decode-write-preserved : needs.decode-write-preserved-goal
+decode-write-preserved known =
+    let (even, at_even, below, fits, sum, so_far) = known.write.invariant in
+    let l = known.args.input.now in
+    let o = known.write.out in
+    let at = known.write.at in
+    let j = known.write.j in
+    let c = known.count.result in
+    let byte = known.element-input-2.value in
+    let inside : j + 1 < length l = omega only (known.write-test.is, known.len-3.ensures.value, even, at_even) in
+    let first : get_elem? l j ≡ some c = subst⁻¹ (λ x. get_elem? l j ≡ some x) known.count.is known.element-input.is in
+    let run = pair l j c byte inside first known.element-input-2.is in
+    let p = ap length run ∙ length-append (replicate c byte) (Expand (drop (j + 2) l))
+        ∙ ap (λ n. n + length (Expand (drop (j + 2) l))) (length-replicate c byte) in
+    let s = ap (λ k. length (Expand (drop k l))) known.j.is in
+    let rest_part = known.split_at_mut-rest.result.1 in
+    let run_part = known.split_at_mut-run.result in
+    let room : c ≤ length rest_part.old =
+        omega only (p, sum, fits, ap length known.split_at_mut-rest.ensures.rest ∙ length-drop at o,
+          known.write.out-keeps_length, known.len-m.ensures.value) in
+    let filled : run_part.0.new ≡ replicate c byte =
+        known.end-run ∙ known.fill_bytes.ensures.value
+        ∙ ap (λ n. replicate n byte)
+            (ap length known.split_at_mut-run.ensures.front ∙ length-take_of_le c rest_part.old room) in
+    let shape : known.borrow-split_at_mut.new ≡ take at o ++ (replicate c byte ++ run_part.1.new) =
+        known.split_at_mut-rest.ensures.writes_back
+        ∙ ap (λ x. x ++ rest_part.new) (known.end-value-field-0 ∙ known.split_at_mut-rest.ensures.front)
+        ∙ ap (λ y. take at o ++ y)
+            (known.end-rest ∙ known.split_at_mut-run.ensures.writes_back
+              ∙ ap (λ x. x ++ run_part.1.new) filled) in
+    ( even
+    , omega only (known.j.is, at_even)
+    , omega only (known.j.is, inside, even, at_even)
+    , fits
+    , omega only (p, s, sum, known.at.is)
+    , decoded_step l o known.borrow-split_at_mut.new run_part.1.new at j c byte known.at.result known.j.result
+        known.at.is known.j.is (omega only (sum, fits, known.write.out-keeps_length, known.len-m.ensures.value))
+        shape so_far run)
+
+pub decode-returns-clause-decodes : needs.decode-returns-clause-decodes-goal
+decode-returns-clause-decodes known n same =
+    let (even, at_even, below, fits, sum, so_far) = known.write.invariant in
+    let l = known.args.input.now in
+    let o = known.write.out in
+    let at = known.write.at in
+    let j = known.write.j in
+    let past : length l ≤ j = omega only (known.write-test.is, known.len-3.ensures.value) in
+    let gone : drop j l ≡ [] = drop_of_length-le l past in
+    let made : take at o ≡ Expand l =
+        sym (append-nil (take at o)) ∙ ap (λ r. take at o ++ Expand r) (sym gone) ∙ so_far in
+    let is_n : at ≡ n = some-injective _ _ same in
+    let s = ap (λ r. length (Expand r)) gone in
+    subst (λ k. (k ≤ length known.args.out.new) × (take k known.args.out.new ≡ Expand l)) is_n
+      ( omega only (s, sum, fits, known.len-m.ensures.value, known.ranges.out-last_length)
+      , ap (take at) known.end-out ∙ made)
+
+-- decoded_len
+
+pub decoded_len-returns-then-count-total-clause-known : needs.decoded_len-returns-then-count-total-clause-known-goal
+decoded_len-returns-then-count-total-clause-known known _ small _ =
+    let (even, at_even, below, sum) = known.sum.invariant in
+    let l = known.args.input.now in
+    let i = known.sum.i in
+    let inside : i + 1 < length l = omega only (known.sum-test.is, known.len-2.ensures.value, even, at_even) in
+    let p = pair_length l i known.element-input.value inside known.element-input.is in
+    omega only (p, sum, small, known.count.is, known.if-count-total.is, known.target-width,
+      known.wide_words.address_space)
+
+pub decoded_len-sum-preserved : needs.decoded_len-sum-preserved-goal
+decoded_len-sum-preserved known =
+    let (even, at_even, below, sum) = known.sum.invariant in
+    let l = known.args.input.now in
+    let i = known.sum.i in
+    let inside : i + 1 < length l = omega only (known.sum-test.is, known.len-2.ensures.value, even, at_even) in
+    let p = pair_length l i known.element-input.value inside known.element-input.is in
+    let s = ap (λ k. length (Expand (drop k l))) known.i.is in
+    ( even
+    , omega only (known.i.is, at_even)
+    , omega only (known.i.is, inside, even, at_even)
+    , omega only (p, s, sum, known.total.is, known.count.is))

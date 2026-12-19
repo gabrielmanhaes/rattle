@@ -1,0 +1,50 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.select.specs use IsBestFitAt, IsMaxAt, NoneFits, at_most
+from native.List use get_elem?, length
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌, refl
+
+-- No more items are at most a value than there are items.
+pub at_most-le-length : (value : ℕ) → (items : List ℕ) → at_most value items ≤ length items
+at_most-le-length value = elim [ [] ↦ grind | x ∷ (rest → ih) ↦ grind (ih) ]
+
+-- In change request 1's example, the item at a best fit is the one equal to the limit.
+exact_fit-at : (at : ℕ)
+    → at < 3
+    → IsBestFitAt (3 ∷ (10 ∷ (12 ∷ []))) 10 at
+    → some at ≡ some 1
+exact_fit-at zero _ best = absurd (grind ((best.1 3 refl).1 1 10 refl))
+exact_fit-at (suc zero) _ _ = refl
+exact_fit-at (suc (suc zero)) _ best = absurd (grind ((best.1 12 refl).0))
+exact_fit-at (suc (suc (suc n))) below _ = absurd (grind (below))
+
+-- In change request 1's example, the contract allows only the exact fit.
+pub exact_fit : (result : Option ℕ)
+    → (result ≡ none → NoneFits (3 ∷ (10 ∷ (12 ∷ []))) 10)
+    → ((at : ℕ) → result ≡ some at → IsBestFitAt (3 ∷ (10 ∷ (12 ∷ []))) 10 at)
+    → result ≡ some 1
+exact_fit none none_fit _ = absurd (grind (none_fit refl 0 3 refl))
+exact_fit (some at) _ best = exact_fit-at at (best at refl).0 (best at refl)
+
+-- Of the two largest items in `[2, 5, 5]`, the first is at position 1.
+first_max-at : (at : ℕ) → IsMaxAt (2 ∷ (5 ∷ (5 ∷ []))) at → some at ≡ some 1
+first_max-at zero largest = absurd (grind ((largest.1 2 refl).0 1 5 refl))
+first_max-at (suc zero) _ = refl
+first_max-at (suc (suc zero)) largest = absurd (grind ((largest.1 5 refl).1 1 5))
+first_max-at (suc (suc (suc n))) largest = absurd (grind (largest.0))
+
+-- In `[2, 5, 5]` the contract allows only the first of the largest items.
+pub first_max : (result : Option ℕ)
+    → (result ≡ none → length {A = ℕ} (2 ∷ (5 ∷ (5 ∷ []))) ≡ 0)
+    → ((at : ℕ) → result ≡ some at → IsMaxAt (2 ∷ (5 ∷ (5 ∷ []))) at)
+    → result ≡ some 1
+first_max none empty _ = absurd (grind (empty refl))
+first_max (some at) _ largest = first_max-at at (largest at refl)
+
+-- The goals of the requirements take these lemmas as they stand, so that no proof names a goal.
+pub ruleset default_tactic = (auto, at_most-le-length, exact_fit, first_max)

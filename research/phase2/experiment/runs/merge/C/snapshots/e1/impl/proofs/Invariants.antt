@@ -1,0 +1,21 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+pub mod Steps
+
+from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
+from Rattle.merge.crate.given use is_sorted-given, merge-given
+from Rattle.merge.crate.invariants.Steps use Progress, SortedBelow
+from native.List use length
+
+abbrev pub is_sorted {𝓁} : is_sorted-given {𝓁, _}
+is_sorted = record {
+  loop-i = λ now. (1 ≤ now.i) × SortedBelow now.xs.now now.i;
+  loop-i-measure = λ now. length now.xs - now.i;
+}
+
+abbrev pub merge {𝓁} : merge-given {𝓁, _}
+merge = record {
+  loop-k = λ now. Progress now.a.now now.b.now now.out.old now.i now.j now.k;
+  loop-k-measure = λ now. length now.args.out - now.k;
+}

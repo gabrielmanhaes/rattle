@@ -1,0 +1,206 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+use Rattle.parse.crate.needs as needs
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Numbers.Decimal use AreDigits, value_after
+from Rattle.core.specs.Text.Char use is_ascii_digit
+from Rattle.parse.specs use all_spaces, field, is_space, lead_count, lead_value, lead_value_after, trim_end, value
+from native.List use drop, drop_of_length-le, get_elem?, length, take
+from std.Bool use cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- The digits at the start
+
+drop_at : (bytes : List ℕ) (index byte : ℕ)
+    → get_elem? bytes index ≡ some byte
+    → drop index bytes ≡ byte ∷ drop (index + 1) bytes
+drop_at [] _ _ e = absurd (grind only e)
+drop_at (_ ∷ _) zero _ e = grind only e
+drop_at (_ ∷ rest) (suc index) byte e = grind only (drop_at rest index byte e)
+
+lead_grows : (earlier : ℕ) (text : List ℕ) → earlier ≤ lead_value_after earlier text
+lead_grows _ [] = omega
+lead_grows earlier (byte ∷ rest) = grind_qf only (lead_grows (earlier * 10 + (byte - 48)) rest)
+
+-- The digit at `index` is read, and the number goes on after it.
+next_digit : (text : List ℕ) (index byte earlier : ℕ)
+    → get_elem? text index ≡ some byte
+    → is_ascii_digit byte ≡ true
+    → (lead_value_after earlier (drop index text)
+         ≡ lead_value_after (earlier * 10 + (byte - 48)) (drop (index + 1) text))
+      × (lead_count (drop index text) ≡ suc (lead_count (drop (index + 1) text)))
+next_digit text index byte earlier e d = rw (drop_at text index byte e) (grind_qf only d, grind_qf only d)
+
+-- A byte that is no digit ends the number.
+other_byte : (text : List ℕ) (index byte earlier : ℕ)
+    → get_elem? text index ≡ some byte
+    → is_ascii_digit byte ≡ false
+    → (lead_value_after earlier (drop index text) ≡ earlier) × (lead_count (drop index text) ≡ 0)
+other_byte text index byte earlier e d = rw (drop_at text index byte e) (grind_qf only d, grind_qf only d)
+
+-- So does the end of the text.
+at_end : (text : List ℕ) (index earlier : ℕ)
+    → length text ≤ index
+    → (lead_value_after earlier (drop index text) ≡ earlier) × (lead_count (drop index text) ≡ 0)
+at_end text index earlier h = rw (drop_of_length-le text h) (refl, refl)
+
+pub leading-returns-then-value-gt4294967295-clause-none {𝓁} :
+    needs.leading-returns-then-value-gt4294967295-clause-none-goal {𝓁}
+leading-returns-then-value-gt4294967295-clause-none known _ =
+    let text = known.args.text.now in
+    let index = known.digits.index in
+    let byte = known.element-text.value in
+    let digit : is_ascii_digit byte ≡ true = sym known.is_ascii_digit.ensures.value ∙ known.if-is_ascii_digit.is in
+    let next = next_digit text index byte known.digits.value known.element-text.is digit in
+    let grows = lead_grows (known.digits.value * 10 + (byte - 48)) (drop (index + 1) text) in
+    omega only (known.digits.invariant.2, next.0, grows, known.value.is, known.if-value-gt4294967295.is)
+
+pub leading-digits-preserved {𝓁} : needs.leading-digits-preserved-goal {𝓁}
+leading-digits-preserved known =
+    let text = known.args.text.now in
+    let index = known.digits.index in
+    let byte = known.element-text.value in
+    let digit : is_ascii_digit byte ≡ true = sym known.is_ascii_digit.ensures.value ∙ known.if-is_ascii_digit.is in
+    let next = next_digit text index byte known.digits.value known.element-text.is digit in
+    let inv = known.digits.invariant in
+    rw (known.index.is, known.value.is) (omega, omega, sym next.0 ∙ inv.2, omega only (inv.3, next.1))
+
+pub leading-returns-clause-some {𝓁} : needs.leading-returns-clause-some-goal {𝓁}
+leading-returns-clause-some known value count e =
+    let text = known.args.text.now in
+    let index = known.digits.index in
+    let earlier = known.digits.value in
+    let inv = known.digits.invariant in
+    let rest : (lead_value_after earlier (drop index text) ≡ earlier) × (lead_count (drop index text) ≡ 0) =
+      elim known.not-then-index-len.branch [
+        | inl way ↦ at_end text index earlier (omega only (way.if-index-len.is, known.len-len.ensures.value))
+        | inr way ↦
+            other_byte text index way.element-text.value earlier way.element-text.is
+              (sym way.is_ascii_digit.ensures.value ∙ way.if-is_ascii_digit.is)
+      ] in
+    let same : (earlier ≡ value) × (index ≡ count) = grind_qf only e in
+    omega only (same, rest, inv.2, inv.3)
+
+-- ---- Spaces at the end
+
+-- A space at the end is trimmed off.
+last_space : (xs : List ℕ) (n byte : ℕ)
+    → get_elem? xs n ≡ some byte → byte ≡ 32 → suc n ≡ length xs
+    → (trim_end (take n xs) ≡ trim_end xs) × (all_spaces (take n xs) ≡ all_spaces xs)
+last_space [] _ _ e _ _ = absurd (grind only e)
+last_space (_ ∷ []) zero _ e s _ = grind_qf only (e, s)
+last_space (_ ∷ (_ ∷ _)) zero _ _ _ l = absurd (omega only l)
+last_space (_ ∷ []) (suc _) _ _ _ l = absurd (omega only l)
+last_space (x ∷ (y ∷ rest)) (suc n) byte e s l =
+    let later = last_space (y ∷ rest) n byte e s (omega only l) in
+    (ap₂ (λ spaces kept. cond (is_space x && spaces) [] (x ∷ kept)) later.1 later.0,
+     ap (λ spaces. is_space x && spaces) later.1)
+
+-- A text that ends in another byte keeps it.
+last_kept : (xs : List ℕ) (n byte : ℕ)
+    → get_elem? xs n ≡ some byte → ¬ (byte ≡ 32) → suc n ≡ length xs
+    → (trim_end xs ≡ xs) × (all_spaces xs ≡ false)
+last_kept [] _ _ e _ _ = absurd (grind only e)
+last_kept (_ ∷ []) zero _ e other _ = grind_qf only (e, other)
+last_kept (_ ∷ (_ ∷ _)) zero _ _ _ l = absurd (omega only l)
+last_kept (_ ∷ []) (suc _) _ _ _ l = absurd (omega only l)
+last_kept (x ∷ (y ∷ rest)) (suc n) byte e other l =
+    let later = last_kept (y ∷ rest) n byte e other (omega only l) in
+    grind_qf only (later.0, later.1)
+
+empty_kept : (xs : List ℕ) → length xs ≤ 0 → trim_end xs ≡ xs
+empty_kept [] _ = refl
+empty_kept (_ ∷ _) h = absurd (omega only h)
+
+pub trimmed-back-preserved {𝓁} : needs.trimmed-back-preserved-goal {𝓁}
+trimmed-back-preserved known =
+    let rest = known.back.rest.now in
+    let n = known.len-then-len-gt0.result - 1 in
+    let last = last_space rest n known.element-rest.value known.element-rest.is known.if-rest-eq32-then-len-gt0.is
+      (omega only (known.if-len-gt0-2.is, known.len-2.ensures.value, known.len-then-len-gt0.ensures.value)) in
+    let same : known.len-then-rest-eq32.result - 1 ≡ n =
+      omega only (known.len-then-rest-eq32.ensures.value, known.len-then-len-gt0.ensures.value) in
+    rw (known.split_at-rest-then-rest-eq32.ensures.front, same) (last.0 ∙ known.back.invariant)
+
+pub trimmed-returns {𝓁} : needs.trimmed-returns-goal {𝓁}
+trimmed-returns known =
+    let rest = known.back.rest.now in
+    let kept : trim_end rest ≡ rest = elim known.not-then-len-gt0-2.branch [
+      | inl way ↦ empty_kept rest (omega only (way.if-len-gt0-2.is, known.len-2.ensures.value))
+      | inr way ↦
+          (last_kept rest _ way.element-rest.value way.element-rest.is way.if-rest-eq32-then-len-gt0.is
+            (omega only (way.if-len-gt0-2.is, known.len-2.ensures.value, way.len-then-len-gt0.ensures.value))).0
+    ] in
+    sym kept ∙ known.back.invariant
+
+-- ---- A field of digits
+
+all_digits : (xs : List ℕ) → AreDigits xs
+    → (lead_count xs ≡ length xs) × ((earlier : ℕ) → lead_value_after earlier xs ≡ value_after earlier xs)
+all_digits [] _ = (refl, λ _. refl)
+all_digits (x ∷ rest) h =
+    let later = all_digits rest h.1 in
+    (grind_qf only (h.0, later.0), λ earlier. grind_qf only (h.0, later.1 (earlier * 10 + (x - 48))))
+
+count_all : (xs : List ℕ) → lead_count xs ≡ length xs → AreDigits xs
+count_all [] _ = tt
+count_all (x ∷ rest) h =
+    let digit : (48 ≤ x) × (x ≤ 57) = grind_qf only h in
+    let later : lead_count rest ≡ length rest = grind_qf only h in
+    (digit, count_all rest later)
+
+pub parse_u32-returns-clause-reads {𝓁} : needs.parse_u32-returns-clause-reads-goal {𝓁}
+parse_u32-returns-clause-reads known digits small _ =
+    let f = known.trimmed-field.result.now in
+    let same = known.trimmed-field.ensures.value in
+    let all = all_digits f (subst AreDigits (sym same) digits) in
+    let worth : lead_value f ≡ value (field known.args.text.now) = all.1 0 ∙ ap value same in
+    elim known.match-leading.branch [
+      | inl way ↦
+          let got = known.leading.ensures.some way.in-Some.field-0.0 way.in-Some.field-0.1 way.in-Some.is in
+          elim way.if-count-len.branch [
+            | inl w ↦ cc only (way.value-is, w.value-is, got.0, worth)
+            | inr w ↦ absurd (w.if-count-len.is (got.1 ∙ all.0 ∙ sym way.len-in-Some.ensures.value))
+          ]
+      | inr way ↦ absurd (omega only (known.leading.ensures.none way.in-None.is, worth, small))
+    ]
+
+pub parse_u32-returns-clause-rejects {𝓁} : needs.parse_u32-returns-clause-rejects-goal {𝓁}
+parse_u32-returns-clause-rejects known not_digits =
+    let f = known.trimmed-field.result.now in
+    let same = known.trimmed-field.ensures.value in
+    elim known.match-leading.branch [
+      | inl way ↦
+          let got = known.leading.ensures.some way.in-Some.field-0.0 way.in-Some.field-0.1 way.in-Some.is in
+          elim way.if-count-len.branch [
+            | inl w ↦
+                let counted : lead_count f ≡ length f =
+                  sym got.1 ∙ w.if-count-len.is ∙ way.len-in-Some.ensures.value in
+                absurd (not_digits (subst AreDigits same (count_all f counted)))
+            | inr w ↦ way.value-is ∙ w.value-is
+          ]
+      | inr way ↦ way.value-is
+    ]
+
+pub parse_u32-returns-clause-too_large {𝓁} : needs.parse_u32-returns-clause-too_large-goal {𝓁}
+parse_u32-returns-clause-too_large known digits large =
+    let f = known.trimmed-field.result.now in
+    let same = known.trimmed-field.ensures.value in
+    let all = all_digits f (subst AreDigits (sym same) digits) in
+    let worth : lead_value f ≡ value (field known.args.text.now) = all.1 0 ∙ ap value same in
+    elim known.match-leading.branch [
+      | inl way ↦
+          let got = known.leading.ensures.some way.in-Some.field-0.0 way.in-Some.field-0.1 way.in-Some.is in
+          elim way.if-count-len.branch [
+            | inl w ↦ absurd (omega only (got.0, worth, large, way.ranges-value.value))
+            | inr w ↦ way.value-is ∙ w.value-is
+          ]
+      | inr way ↦ way.value-is
+    ]

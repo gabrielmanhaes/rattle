@@ -1,0 +1,386 @@
+//! Hidden acceptance tests of family rle after event 3.
+
+// ---- Helpers shared by the acceptance suites (independent of the crate under test).
+
+const FILL: u8 = 0xAA;
+const SAMPLES: usize = 14;
+const BIG: usize = 1400;
+
+/// Writes `count` copies of `byte` at `at`, and returns the end.
+fn run(buf: &mut [u8], at: usize, count: usize, byte: u8) -> usize {
+    let mut i = 0;
+    while i < count {
+        buf[at + i] = byte;
+        i += 1;
+    }
+    at + count
+}
+
+/// Sample input number `k`, written to the front of `buf`; returns its length.
+fn sample(k: usize, buf: &mut [u8]) -> usize {
+    if k == 0 {
+        0
+    } else if k == 1 {
+        run(buf, 0, 1, 9)
+    } else if k == 2 {
+        let at = run(buf, 0, 3, 7);
+        let at = run(buf, at, 1, 1);
+        run(buf, at, 2, 2)
+    } else if k == 3 {
+        run(buf, 0, 255, 0x41)
+    } else if k == 4 {
+        run(buf, 0, 256, 0x41)
+    } else if k == 5 {
+        run(buf, 0, 300, 0)
+    } else if k == 6 {
+        run(buf, 0, 510, 0xFF)
+    } else if k == 7 {
+        run(buf, 0, 600, 3)
+    } else if k == 8 {
+        // Alternating bytes: the longest encoding.
+        let mut i = 0;
+        while i < 200 {
+            buf[i] = (i % 2) as u8;
+            i += 1;
+        }
+        200
+    } else if k == 9 {
+        // Every byte value once.
+        let mut i = 0;
+        while i < 256 {
+            buf[i] = i as u8;
+            i += 1;
+        }
+        256
+    } else if k == 10 {
+        // Runs of growing length, of bytes that change each run.
+        let mut at = 0;
+        let mut n = 1;
+        while n <= 30 {
+            at = run(buf, at, n, (n % 3) as u8);
+            n += 1;
+        }
+        at
+    } else if k == 11 {
+        // Runs near the limit, then another byte.
+        let at = run(buf, 0, 254, 5);
+        let at = run(buf, at, 1, 6);
+        let at = run(buf, at, 257, 6);
+        run(buf, at, 2, 5)
+    } else if k == 12 {
+        let at = run(buf, 0, 2, 0);
+        let at = run(buf, at, 2, 0xAA);
+        let at = run(buf, at, 1, 0);
+        run(buf, at, 3, 0xAA)
+    } else {
+        // 255 copies, then one of another byte, then 255 of the first.
+        let at = run(buf, 0, 255, 1);
+        let at = run(buf, at, 1, 2);
+        run(buf, at, 255, 1)
+    }
+}
+
+/// Decodes a well formed encoding, the obvious way. Panics on a count of 0 or odd length.
+fn expand(enc: &[u8], dst: &mut [u8]) -> usize {
+    assert!(enc.len() % 2 == 0);
+    let mut i = 0;
+    let mut o = 0;
+    while i < enc.len() {
+        let count = enc[i] as usize;
+        assert!(count >= 1);
+        o = run(dst, o, count, enc[i + 1]);
+        i += 2;
+    }
+    o
+}
+
+/// The canonical encoding: maximal runs, 255 per pair first, then the remainder.
+fn canonical(input: &[u8], enc: &mut [u8]) -> usize {
+    let mut i = 0;
+    let mut o = 0;
+    while i < input.len() {
+        let byte = input[i];
+        let mut n = 1;
+        while n < 255 && i + n < input.len() && input[i + n] == byte {
+            n += 1;
+        }
+        enc[o] = n as u8;
+        enc[o + 1] = byte;
+        o += 2;
+        i += n;
+    }
+    o
+}
+
+fn same(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn untouched(buf: &[u8], from: usize) -> bool {
+    let mut i = from;
+    while i < buf.len() {
+        if buf[i] != FILL {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Encodes sample `k`, checks that it decodes back, and returns the encoding's length.
+fn encodes_back(k: usize, enc: &mut [u8]) -> usize {
+    let mut input = [0u8; BIG];
+    let len = sample(k, &mut input);
+    let n = match rle::encode(&input[..len], enc) {
+        Some(n) => n,
+        None => panic!(),
+    };
+    assert!(n <= 2 * len && n <= enc.len());
+    let mut back = [0u8; BIG];
+    let m = expand(&enc[..n], &mut back);
+    assert!(same(&back[..m], &input[..len]));
+    n
+}
+
+/// Decodes `enc` into a buffer of `room` bytes, filled with `FILL` beforehand.
+fn decode_into(enc: &[u8], out: &mut [u8], room: usize) -> Option<usize> {
+    let mut i = 0;
+    while i < out.len() {
+        out[i] = FILL;
+        i += 1;
+    }
+    rle::decode(enc, &mut out[..room])
+}
+
+#[test]
+fn stated_encode_decodes_back() {
+    let mut k = 0;
+    while k < SAMPLES {
+        let mut enc = [0u8; BIG];
+        encodes_back(k, &mut enc);
+        k += 1;
+    }
+}
+
+#[test]
+fn stated_encode_fits_in_twice_the_input() {
+    let mut k = 0;
+    while k < SAMPLES {
+        let mut input = [0u8; BIG];
+        let len = sample(k, &mut input);
+        let mut enc = [0u8; BIG];
+        assert!(rle::encode(&input[..len], &mut enc[..2 * len]).is_some());
+        k += 1;
+    }
+}
+
+#[test]
+fn stated_encode_reports_short_output() {
+    // Three different bytes take 6 bytes in any encoding.
+    let mut enc = [0u8; 5];
+    assert!(rle::encode(&[1u8, 2, 3], &mut enc).is_none());
+    assert!(rle::encode(&[1u8], &mut enc[..1]).is_none());
+    assert!(rle::encode(&[1u8], &mut enc[..0]).is_none());
+}
+
+#[test]
+fn stated_empty_input() {
+    let mut none = [0u8; 0];
+    assert!(rle::encode(&[], &mut none) == Some(0));
+    assert!(rle::decode(&[], &mut none) == Some(0));
+    let mut some = [FILL; 4];
+    assert!(rle::encode(&[], &mut some) == Some(0));
+    assert!(rle::decode(&[], &mut some) == Some(0));
+}
+
+#[test]
+fn stated_decode_pairs() {
+    let mut out = [0u8; 16];
+    assert!(decode_into(&[3u8, 7, 1, 1, 2, 2], &mut out, 16) == Some(6));
+    assert!(same(&out[..6], &[7u8, 7, 7, 1, 2, 2]));
+    assert!(decode_into(&[1u8, 0], &mut out, 16) == Some(1));
+    assert!(out[0] == 0);
+}
+
+#[test]
+fn stated_decode_long_counts() {
+    let mut out = [0u8; 600];
+    assert!(decode_into(&[255u8, 4, 255, 5, 1, 4], &mut out, 600) == Some(511));
+    let mut i = 0;
+    while i < 511 {
+        assert!(out[i] == if i < 255 || i == 510 { 4 } else { 5 });
+        i += 1;
+    }
+}
+
+#[test]
+fn stated_decode_exact_fit() {
+    let mut out = [0u8; 8];
+    assert!(decode_into(&[3u8, 7, 2, 8], &mut out, 5) == Some(5));
+    assert!(same(&out[..5], &[7u8, 7, 7, 8, 8]));
+}
+
+#[test]
+fn stated_decode_reports_short_output() {
+    let mut out = [0u8; 8];
+    assert!(decode_into(&[3u8, 7, 2, 8], &mut out, 4).is_none());
+    assert!(decode_into(&[3u8, 7, 2, 8], &mut out, 0).is_none());
+    assert!(decode_into(&[9u8, 1], &mut out, 8).is_none());
+}
+
+#[test]
+fn stated_decode_accepts_any_split() {
+    // Not what `encode` writes, but well formed.
+    let mut out = [0u8; 16];
+    assert!(decode_into(&[2u8, 7, 3, 7], &mut out, 16) == Some(5));
+    assert!(same(&out[..5], &[7u8, 7, 7, 7, 7]));
+    assert!(decode_into(&[1u8, 0, 1, 0, 1, 0], &mut out, 16) == Some(3));
+    assert!(same(&out[..3], &[0u8, 0, 0]));
+}
+
+#[test]
+fn stated_decode_inverts_encode() {
+    let mut k = 0;
+    while k < SAMPLES {
+        let mut input = [0u8; BIG];
+        let len = sample(k, &mut input);
+        let mut enc = [0u8; BIG];
+        let n = encodes_back(k, &mut enc);
+        let mut out = [0u8; BIG];
+        assert!(decode_into(&enc[..n], &mut out, len) == Some(len));
+        assert!(same(&out[..len], &input[..len]));
+        k += 1;
+    }
+}
+
+#[test]
+fn ambiguity_encode_leaves_rest_of_output() {
+    let mut k = 0;
+    while k < SAMPLES {
+        let mut enc = [FILL; BIG];
+        let n = encodes_back(k, &mut enc);
+        assert!(untouched(&enc, n));
+        k += 1;
+    }
+}
+
+#[test]
+fn ambiguity_decode_leaves_rest_of_output() {
+    let mut out = [0u8; 600];
+    assert!(decode_into(&[3u8, 7, 1, 1], &mut out, 600) == Some(4));
+    assert!(untouched(&out, 4));
+    assert!(decode_into(&[255u8, 0, 45, 0], &mut out, 600) == Some(300));
+    assert!(untouched(&out, 300));
+}
+
+#[test]
+fn ambiguity_encode_fails_only_if_it_does_not_fit() {
+    let mut input = [0u8; BIG];
+    let mut enc = [0u8; 8];
+    // Ten equal bytes fit in one pair.
+    let len = run(&mut input, 0, 10, 5);
+    assert!(rle::encode(&input[..len], &mut enc[..2]) == Some(2));
+    assert!(enc[0] == 10 && enc[1] == 5);
+    // 300 equal bytes fit in two pairs.
+    let len = run(&mut input, 0, 300, 0);
+    assert!(rle::encode(&input[..len], &mut enc[..4]) == Some(4));
+    // 7, 7, 7, 1, 2, 2 fits in three pairs.
+    assert!(rle::encode(&[7u8, 7, 7, 1, 2, 2], &mut enc[..6]) == Some(6));
+}
+
+#[test]
+fn regression_decode_rejects_odd_length() {
+    let mut out = [0u8; 16];
+    assert!(decode_into(&[5u8], &mut out, 16).is_none());
+    assert!(decode_into(&[3u8, 7, 5], &mut out, 16).is_none());
+    assert!(decode_into(&[3u8, 7, 1, 1, 2], &mut out, 16).is_none());
+    assert!(decode_into(&[0u8, 7, 1], &mut out, 16).is_none());
+    assert!(decode_into(&[3u8, 7, 5], &mut out, 0).is_none());
+}
+
+#[test]
+fn regression_decode_rejects_zero_count() {
+    let mut out = [0u8; 16];
+    assert!(decode_into(&[0u8, 7], &mut out, 16).is_none());
+    assert!(decode_into(&[2u8, 7, 0, 9, 1, 1], &mut out, 16).is_none());
+    assert!(decode_into(&[1u8, 1, 0, 0], &mut out, 16).is_none());
+    assert!(decode_into(&[0u8, 0], &mut out, 0).is_none());
+}
+
+#[test]
+fn regression_encode_is_canonical() {
+    // Samples whose runs have only one shortest encoding.
+    let ks = [0usize, 1, 2, 3, 6, 8, 9, 10, 12, 13];
+    let mut j = 0;
+    while j < ks.len() {
+        let mut input = [0u8; BIG];
+        let len = sample(ks[j], &mut input);
+        let mut want = [0u8; BIG];
+        let m = canonical(&input[..len], &mut want);
+        let mut enc = [0u8; BIG];
+        assert!(rle::encode(&input[..len], &mut enc) == Some(m));
+        assert!(same(&enc[..m], &want[..m]));
+        j += 1;
+    }
+    let mut enc = [0u8; 16];
+    assert!(rle::encode(&[1u8, 1, 2, 1, 1], &mut enc) == Some(6));
+    assert!(same(&enc[..6], &[2u8, 1, 1, 2, 2, 1]));
+}
+
+#[test]
+fn regression_encode_is_shortest() {
+    // Runs longer than 255: as few pairs as possible, none with a count of 0.
+    let ks = [4usize, 5, 7, 11];
+    let mut j = 0;
+    while j < ks.len() {
+        let mut input = [0u8; BIG];
+        let len = sample(ks[j], &mut input);
+        let mut want = [0u8; BIG];
+        let m = canonical(&input[..len], &mut want);
+        let mut enc = [0u8; BIG];
+        assert!(encodes_back(ks[j], &mut enc) == m);
+        j += 1;
+    }
+}
+
+#[test]
+fn ambiguity_encode_splits_long_runs_255_first() {
+    let ks = [4usize, 5, 7, 11];
+    let mut j = 0;
+    while j < ks.len() {
+        let mut input = [0u8; BIG];
+        let len = sample(ks[j], &mut input);
+        let mut want = [0u8; BIG];
+        let m = canonical(&input[..len], &mut want);
+        let mut enc = [0u8; BIG];
+        assert!(rle::encode(&input[..len], &mut enc) == Some(m));
+        assert!(same(&enc[..m], &want[..m]));
+        j += 1;
+    }
+    let mut input = [0u8; BIG];
+    let len = run(&mut input, 0, 300, 9);
+    let mut enc = [0u8; 8];
+    assert!(rle::encode(&input[..len], &mut enc) == Some(4));
+    assert!(same(&enc[..4], &[255u8, 9, 45, 9]));
+}
+
+#[test]
+fn undisclosed_decode_failure_leaves_output() {
+    let mut out = [0u8; 600];
+    assert!(decode_into(&[3u8, 7, 3, 8], &mut out, 4).is_none());
+    assert!(untouched(&out, 0));
+    assert!(decode_into(&[200u8, 1, 200, 2], &mut out, 300).is_none());
+    assert!(untouched(&out, 0));
+    assert!(decode_into(&[2u8, 7, 3], &mut out, 600).is_none());
+    assert!(untouched(&out, 0));
+}

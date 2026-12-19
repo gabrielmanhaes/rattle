@@ -1,0 +1,60 @@
+-- What reading a decimal number from bytes means. A byte is its number, so '0' is 48 and '9' is 57.
+
+from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from RattleGenerated.Prelude use List
+from native.Bool use eqb
+from std.Bool use Bool, cond, true, ◌&&◌
+from std.List use [], ◌∷◌
+pub from Rattle.core.specs.Numbers.Decimal use AreDigits, value_after
+from Rattle.core.specs.Text.Char use is_ascii_digit
+
+-- The number that a list of digits spells, most significant first. Leading zeros add nothing.
+abbrev pub value : List ℕ → ℕ
+value text = value_after 0 text
+
+-- The byte is an ASCII digit.
+abbrev pub IsDigit : ℕ → Type 0
+IsDigit byte = (48 ≤ byte) × (byte ≤ 57)
+
+-- The text starts with an ASCII digit.
+abbrev pub StartsWithDigit : List ℕ → Type 0
+StartsWithDigit [] = ⊥
+StartsWithDigit (byte ∷ _) = IsDigit byte
+
+-- How many ASCII digits the text starts with.
+abbrev pub lead_count : List ℕ → ℕ
+lead_count [] = 0
+lead_count (byte ∷ rest) = cond (is_ascii_digit byte) (suc (lead_count rest)) 0
+
+-- The number that the digits at the start of the text spell, after the `earlier` ones.
+abbrev pub lead_value_after : ℕ → List ℕ → ℕ
+lead_value_after earlier [] = earlier
+lead_value_after earlier (byte ∷ rest) =
+    cond (is_ascii_digit byte) (lead_value_after (earlier * 10 + (byte - 48)) rest) earlier
+
+-- The number that the digits at the start of the text spell.
+abbrev pub lead_value : List ℕ → ℕ
+lead_value text = lead_value_after 0 text
+
+-- The byte is an ASCII space (32). Only this byte pads a field; tabs and other whitespace do not.
+abbrev pub is_space : ℕ → Bool
+is_space byte = eqb byte 32
+
+-- Every byte of the text is a space (true for the empty text).
+abbrev pub all_spaces : List ℕ → Bool
+all_spaces [] = true
+all_spaces (byte ∷ rest) = is_space byte && all_spaces rest
+
+-- The text without the spaces at its start.
+abbrev pub trim_start : List ℕ → List ℕ
+trim_start [] = []
+trim_start (byte ∷ rest) = cond (is_space byte) (trim_start rest) (byte ∷ rest)
+
+-- The text without the spaces at its end.
+abbrev pub trim_end : List ℕ → List ℕ
+trim_end [] = []
+trim_end (byte ∷ rest) = cond (is_space byte && all_spaces rest) [] (byte ∷ trim_end rest)
+
+-- What a field holds once the spaces before and after it are taken away. Spaces inside stay.
+abbrev pub field : List ℕ → List ℕ
+field text = trim_end (trim_start text)

@@ -1,0 +1,29 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: asking which requirements each contract implies
+adequacy: //build/adequacy_corpus/b/12_percent_reqs/crate:subject, requirements //build/adequacy_corpus/b/12_percent_reqs/reqs:reqs
+
+sanitize_percent(p: u8) -> u8  (src/lib.rt:7)
+    ensures result ≤ 100
+    ensures p ≤ 100 → result ≡ p
+  Result: not fixed: AnTT's values meet the contract with two results: at `known.sanitize_percent-first.result` = `1`, `known.sanitize_percent-second.result` = `0`, `known.args.p` = `101`
+  Ran at 5 of 5 inputs tried: those that the requires was proved to admit
+  Result: OPEN: other verified implementations differ from this one; 3 of 14 tried were proved against this contract:
+    at (255): this one gives 100; another gives 99
+    at (255): this one gives 100; another gives 0
+    at (255): this one gives 100; another gives 1
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+  Requirement above_hundred::above_hundred: PROHIBITED: the contracts that it calls imply that it never holds (proved)
+  Requirement saturates::saturates: NOT REQUIRED: a verified implementation breaks it: at (255) it returns 99 (proved)
+
+Requirements:
+  above_hundred::above_hundred: PROHIBITED: the contracts that it calls imply that it never holds (proved)
+  repeatable::repeatable: NOT SHOWN: the contracts that it calls didn't prove it, and no other implementation tried was shown to break it
+  required::idempotent: REQUIRED by the contracts that it calls (proved)
+  required::valid: REQUIRED by the contracts that it calls (proved)
+  saturates::saturates: NOT REQUIRED: a verified implementation breaks it: at (255) it returns 99 (proved)
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 161

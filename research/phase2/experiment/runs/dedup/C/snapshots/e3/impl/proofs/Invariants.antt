@@ -1,0 +1,27 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.dedup.crate.given use dedup_sorted-given, keep_nonzero_runs-given
+from Rattle.dedup.specs use nonzero, runs
+from native.List use drop, take
+from std.Path use ◌≡◌
+
+-- The first `kept` items are the runs of what is before `index`, which is as it was.
+abbrev pub dedup_sorted {𝓁} : dedup_sorted-given {𝓁, _}
+dedup_sorted = record {
+  loop-index = λ now.
+      (1 ≤ now.kept) × (now.kept ≤ now.index) × (now.index ≤ now.len)
+      × (drop now.index now.items.old ≡ drop now.index now.args.items.old)
+      × (take now.kept now.items.old ≡ runs (take now.index now.args.items.old));
+  loop-index-measure = λ now. now.len - now.index;
+}
+
+abbrev pub keep_nonzero_runs {𝓁} : keep_nonzero_runs-given {𝓁, _}
+keep_nonzero_runs = record {
+  loop-index = λ now.
+      (now.kept ≤ now.index) × (now.index ≤ now.len)
+      × (drop now.index now.items.old ≡ drop now.index now.args.items.old)
+      × (take now.kept now.items.old ≡ runs (nonzero (take now.index now.args.items.old)));
+  loop-index-measure = λ now. now.len - now.index;
+}

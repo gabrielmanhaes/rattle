@@ -1,0 +1,146 @@
+-- The goals of the loops and of `dedup`.
+from RattleGenerated.Prelude use ThisTarget
+mod Answers ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from Rattle.dedup.crate.needs use
+    dedup-returns-clause-distinct-goal, dedup-returns-clause-rearranged-goal,
+    dedup-returns-clause-within-goal, dedup_sorted-loop-index-init-goal,
+    dedup_sorted-loop-index-preserved-goal, dedup_sorted-returns-then-len-eq0-clause-rearranged-goal,
+    keep_runs-loop-index-init-goal, keep_runs-loop-index-preserved-goal
+from Rattle.dedup.crate.proofs.Lists use
+    firsts_perm, runs_firsts, sorted_nonzero, sorted_of,
+    drops_next, ends_at, first_run, kept_by_swap, nonzero_kept, nonzero_repeated, runs_new, runs_same,
+    zero_skipped
+from Rattle.dedup.specs use ends_with, firsts_after, nonzero, runs_after
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff
+from native.List use drop, length, take
+from std.Bool use false, true
+from std.Logic use inl, inr
+from std.List use List, Perm, [], ◌∷◌
+use std.List.Perm
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub dedup_sorted-returns-then-len-eq0-clause-rearranged {𝓁} :
+    dedup_sorted-returns-then-len-eq0-clause-rearranged-goal {𝓁}
+dedup_sorted-returns-then-len-eq0-clause-rearranged known =
+    subst (λ l. Perm l known.args.items.old) (sym known.end-items) (Perm.refl known.args.items.old)
+
+pub dedup_sorted-loop-index-init {𝓁} : dedup_sorted-loop-index-init-goal {𝓁}
+dedup_sorted-loop-index-init known =
+    let old = known.args.items.old in
+    let size = known.len-len.ensures.value in
+    (size, refl, omega, omega, omega only (size, known.if-len-eq0.is), Perm.refl old, refl,
+      first_run old (omega only (size, known.if-len-eq0.is)))
+
+pub dedup_sorted-loop-index-preserved {𝓁} : dedup_sorted-loop-index-preserved-goal {𝓁}
+dedup_sorted-loop-index-preserved known =
+    let it = known.loop-index in
+    let old = known.args.items.old in
+    let list = it.items in
+    let (len_is, size, low, ordered, inside, moves, rest_same, runs_eq) = it.invariant in
+    let x = known.element-items.value in
+    let i = it.index in
+    let k = it.kept in
+    let ends : ends_with x (take k list) ≡ eqb x known.element-items-2.value =
+        ends_at list k x (omega only low) known.element-items-2.is in
+    let split = drop_next list i known.element-items.is in
+    let rest_next = drops_next list old i rest_same in
+    elim known.if-items-items.branch [
+      | inl way ↦
+          let (front, back, swapped) =
+              kept_by_swap list way.borrow-swap.new k i (omega only ordered) known.element-items.is
+                way.swap.ensures.value in
+          let differs : ends_with x (take k list) ≡ false =
+              ends ∙ (eqb-eq-false_iff _ _).1 way.if-items-items.is in
+          let step = runs_new (take k list) (drop (i + 1) list) x differs in
+          (len_is, grind, grind, grind, grind,
+            subst (λ l. Perm l old) (sym way.items-is) (Perm.trans swapped moves),
+            grind only (way.items-is, known.index.is, back, rest_next),
+            grind only (way.items-is, way.kept-is, way.kept.is, known.index.is, front, back, step, split,
+              runs_eq))
+      | inr way ↦
+          let same : ends_with x (take k list) ≡ true =
+              ends ∙ (eqb-eq-true_iff _ _).1 way.if-items-items.is in
+          let step = runs_same (take k list) (drop (i + 1) list) x same in
+          (len_is, grind, grind, grind, grind,
+            subst (λ l. Perm l old) (sym way.items-is) moves,
+            grind only (way.items-is, known.index.is, rest_next),
+            grind only (way.items-is, way.kept-is, known.index.is, step, split, runs_eq))
+    ]
+
+pub keep_runs-loop-index-init {𝓁} : keep_runs-loop-index-init-goal {𝓁}
+keep_runs-loop-index-init known =
+    let old = known.args.items.old in
+    (known.len-len.ensures.value, refl, omega, omega, Perm.refl old, refl, refl)
+
+pub keep_runs-loop-index-preserved {𝓁} : keep_runs-loop-index-preserved-goal {𝓁}
+keep_runs-loop-index-preserved known =
+    let it = known.loop-index in
+    let old = known.args.items.old in
+    let list = it.items in
+    let (len_is, size, ordered, inside, moves, rest_same, runs_eq) = it.invariant in
+    let x = known.element-items.value in
+    let i = it.index in
+    let k = it.kept in
+    let split = drop_next list i known.element-items.is in
+    let rest_next = drops_next list old i rest_same in
+    elim known.after-if-item-ne0.branch [
+      | inl way ↦
+          let nonzero_x : eqb x 0 ≡ false = (eqb-eq-false_iff _ _).1 way.if-item-ne0.is in
+          let differs : ends_with x (take k list) ≡ false =
+              elim way.after-if-kept-eq0.branch [
+                | inl first ↦ ap (λ n. ends_with x (take n list)) first.if-kept-eq0.is
+                | inr later ↦
+                    ends_at list k x (omega only later.if-kept-eq0.is) later.element-items-2.is
+                      ∙ (eqb-eq-false_iff _ _).1 later.if-item-items.is
+              ] in
+          let (front, back, swapped) =
+              kept_by_swap list way.borrow-swap.new k i (omega only ordered) known.element-items.is
+                way.swap.ensures.value in
+          let step = nonzero_kept (take k list) (drop (i + 1) list) x nonzero_x differs in
+          (len_is, grind, grind, grind,
+            subst (λ l. Perm l old) (sym way.items-is) (Perm.trans swapped moves),
+            grind only (way.items-is, known.index.is, back, rest_next),
+            grind only (way.items-is, way.kept-is, way.kept.is, known.index.is, front, back, step, split,
+              runs_eq))
+      | inr way ↦
+          let step : runs_after (take k list) (nonzero (x ∷ drop (i + 1) list))
+                ≡ runs_after (take k list) (nonzero (drop (i + 1) list)) =
+              elim way.not-then-item-ne0.branch [
+                | inl is_zero ↦
+                    zero_skipped (take k list) (drop (i + 1) list) x
+                      ((eqb-eq-true_iff _ _).1 is_zero.if-item-ne0.is)
+                | inr repeated ↦
+                    nonzero_repeated (take k list) (drop (i + 1) list) x
+                      ((eqb-eq-false_iff _ _).1 repeated.if-item-ne0.is)
+                      (ends_at list k x (omega only repeated.if-kept-eq0.is) repeated.element-items-2.is
+                        ∙ (eqb-eq-true_iff _ _).1 repeated.if-item-items.is)
+              ] in
+          (len_is, grind, grind, grind,
+            subst (λ l. Perm l old) (sym way.items-is) moves,
+            grind only (way.items-is, known.index.is, rest_next),
+            grind only (way.items-is, way.kept-is, known.index.is, step, split, runs_eq))
+    ]
+
+pub dedup-returns-clause-within {𝓁} : dedup-returns-clause-within-goal {𝓁}
+dedup-returns-clause-within known =
+    grind only (known.keep_runs.ensures.within, known.borrow-sort_unstable.length)
+
+pub dedup-returns-clause-distinct {𝓁} : dedup-returns-clause-distinct-goal {𝓁}
+dedup-returns-clause-distinct known =
+    let old = known.args.items.old in
+    let sorted = known.borrow-sort_unstable.new in
+    let kept : take known.keep_runs.result known.args.items.new ≡ firsts_after [] (nonzero sorted) =
+        ap (take known.keep_runs.result) known.end-items
+          ∙ known.keep_runs.ensures.runs
+          ∙ runs_firsts (nonzero sorted)
+              (sorted_nonzero sorted (sorted_of sorted known.sort_unstable.ensures.sorts)) in
+    subst (λ l. Perm l (firsts_after [] (nonzero old))) (sym kept)
+      (firsts_perm sorted old (Perm.symm known.sort_unstable.ensures.permutes))
+
+pub dedup-returns-clause-rearranged {𝓁} : dedup-returns-clause-rearranged-goal {𝓁}
+dedup-returns-clause-rearranged known =
+    subst (λ l. Perm l known.args.items.old) (sym known.end-items)
+      (Perm.trans known.keep_runs.ensures.rearranged (Perm.symm known.sort_unstable.ensures.permutes))

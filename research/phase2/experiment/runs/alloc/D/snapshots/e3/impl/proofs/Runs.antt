@@ -1,0 +1,122 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Runs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.freemap.crate.needs use
+    fill-loop-index-preserved-goal, find-loop-index-preserved-goal,
+    find-returns-then-index-size-clause-found-goal
+from Rattle.freemap.specs use Fits, NoFitBetween
+from native.List use get_elem?, get_elem?-eq-get_or, get_or, get_or-set-ne, get_or-set_same, length, length-set, set
+from std.Bool use Bool, false, true, true≢false
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some, some-injective
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
+
+-- What a read in bounds saw is the cell.
+seen : (l : List Bool) (i : ℕ) (v : Bool) → i < length l → get_elem? l i ≡ some v → get_or l i false ≡ v
+seen l i v h e = some-injective (get_or l i false) v (sym (get_elem?-eq-get_or l false h) ∙ e)
+
+-- A free cell at `index` makes the run from `start` one longer.
+longer : (l : List Bool) (start index : ℕ)
+    → ((k : ℕ) → start ≤ k → k < index → get_or l k false ≡ true)
+    → get_or l index false ≡ true
+    → (k : ℕ) → start ≤ k → k < index + 1 → get_or l k false ≡ true
+longer l start index run here k low high =
+    let split : (k < index) ⊎ (k ≡ index) = omega in
+    elim split [
+      inl before ↦ run k low before
+    | inr same ↦ subst (λ j. get_or l j false ≡ true) (sym same) here
+    ]
+
+-- A used cell at `index` rules out every block that starts at `start` or later and covers it.
+blocked : (l : List Bool) (first start index size : ℕ)
+    → index < start + size
+    → NoFitBetween l first start size
+    → get_or l index false ≡ false
+    → NoFitBetween l first (index + 1) size
+blocked l first start index size short nofit used s low high fits =
+    let split : (s < start) ⊎ ((start ≤ s) × (s ≤ index)) = omega in
+    elim split [
+      inl before ↦ nofit s low before fits
+    | inr inside ↦
+        let free : get_or l index false ≡ true = fits.1 index inside.1 omega in
+        true≢false (sym free ∙ used)
+    ]
+
+-- The run from `start` up to and including `index` is the block.
+whole : (l : List Bool) (start index size : ℕ)
+    → index < length l
+    → start ≤ index
+    → (index - start) + 1 ≡ size
+    → ((k : ℕ) → start ≤ k → k < index → get_or l k false ≡ true)
+    → get_or l index false ≡ true
+    → Fits l start size
+whole l start index size inside low long run here =
+    (omega, λ k from_start before_end. longer l start index run here k from_start omega)
+
+pub find-returns-then-index-size-clause-found {𝓁} : find-returns-then-index-size-clause-found-goal {𝓁}
+find-returns-then-index-size-clause-found known found e =
+    let inv = known.loop-index.invariant in
+    let l = known.args.free.now in
+    let start = known.loop-index.start in
+    let index = known.loop-index.index in
+    let size = known.args.size in
+    let inside : index < length l = omega in
+    let here : get_or l index false ≡ true =
+        seen l index known.element-free.value inside known.element-free.is ∙ known.if-free.is in
+    subst (λ a. (known.args.from ≤ a) × Fits l a size × NoFitBetween l known.args.from a size)
+      (some-injective start found e)
+      (inv.0, whole l start index size inside inv.1 known.if-index-size.is inv.3 here, inv.4)
+
+pub find-loop-index-preserved {𝓁} : find-loop-index-preserved-goal {𝓁}
+find-loop-index-preserved known =
+    let inv = known.loop-index.invariant in
+    let l = known.args.free.now in
+    let first = known.args.from in
+    let start = known.loop-index.start in
+    let index = known.loop-index.index in
+    let size = known.args.size in
+    let inside : index < length l = omega in
+    let cell : get_or l index false ≡ known.element-free.value =
+        seen l index known.element-free.value inside known.element-free.is in
+    elim known.if-free.branch [
+      inl way ↦
+        ( omega
+        , omega
+        , omega
+        , λ k low high. longer l start index inv.3 (cell ∙ way.if-free.is) k omega omega
+        , λ s low high fits. inv.4 s low omega fits
+        )
+    | inr way ↦
+        ( omega
+        , omega
+        , omega
+        , λ k low high. absurd omega
+        , λ s low high fits. blocked l first start index size inv.2 inv.4 (cell ∙ way.if-free.is) s low omega fits
+        )
+    ]
+
+-- Setting the cell at `index` extends the cells that are set, and keeps the others.
+pub fill-loop-index-preserved {𝓁} : fill-loop-index-preserved-goal {𝓁}
+fill-loop-index-preserved known =
+    let inv = known.loop-index.invariant in
+    let l = known.loop-index.free in
+    let index = known.loop-index.index in
+    let value = known.args.value in
+    let inside : index < length l = omega in
+    ( omega
+    , omega
+    , length-set l index value ∙ known.loop-index.free-keeps_length
+    , λ k low high.
+        let split : (k < index) ⊎ (k ≡ index) = omega in
+        elim split [
+          inl before ↦ get_or-set-ne l index k value false omega ∙ inv.3 k low before
+        | inr same ↦
+            subst (λ j. get_or (set l index value) j false ≡ value) (sym same)
+              (get_or-set_same l index value false inside)
+        ]
+    , λ k away.
+        get_or-set-ne l index k value false omega
+          ∙ inv.4 k (elim away [ inl below ↦ inl below | inr above ↦ inr omega ])
+    )

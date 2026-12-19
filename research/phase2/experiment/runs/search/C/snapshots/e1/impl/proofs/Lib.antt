@@ -1,0 +1,25 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌<◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.search.crate.needs use find-returns-clause-miss-goal
+from native.List use get_elem?, length
+from std.List use List, [], ◌∷◌
+from std.Option use none-ne-some, some
+from std.Path use ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- A position that holds an item is within the list.
+in_range : (items : List ℕ) (i : ℕ) {key : ℕ} → get_elem? items i ≡ some key → i < length items
+in_range [] i found = absurd (none-ne-some _ found)
+in_range (x ∷ rest) zero found = omega
+in_range (x ∷ rest) (suc i) found = omega only (in_range rest i found)
+
+-- Wherever `key` occurs, it occurs in the window of the whole list, which `find` gives `find_in`.
+pub find-returns-clause-miss {𝓁} : find-returns-clause-miss-goal {𝓁}
+find-returns-clause-miss known = λ missed has.
+    let within : has.0 < known.len.result =
+      omega only (known.len.ensures.value, in_range known.args.items.now has.0 has.1) in
+    known.find_in.ensures.miss missed (has.0, omega, within, has.1)

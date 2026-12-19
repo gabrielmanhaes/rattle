@@ -1,0 +1,135 @@
+//! What the stakeholder requires of `freemap`, as callers whose contracts state it.
+//! Each public function here calls the API and states a required property in its `ensures`.
+//! A function in module `accepted` names an API function whose every allowed result is accepted.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// Requirement 1: a block that `allocate` returns lies inside the map and was free before the call, and its cells
+/// are used after it.
+pub fn allocate_takes_a_free_block(free: &mut [bool], size: usize) -> Option<usize>
+    ensures was_free { (at : ℕ) → result ≡ Some at → specs.FreeBlock free.old at size }
+    ensures now_used { (at : ℕ) → result ≡ Some at → specs.CellsAre free.new at size false }
+{
+    freemap::allocate(free, size)
+}
+
+/// Requirement 2, with change request 1: `allocate` fails only for a request of 0 cells, or when the map has no
+/// `size` consecutive free cells.
+pub fn allocate_fails_only_without_a_block(free: &mut [bool], size: usize) -> Option<usize>
+    ensures { result ≡ None → (size ≡ 0) ⊎ ((at : ℕ) → specs.FreeBlock free.old at size → ⊥) }
+{
+    freemap::allocate(free, size)
+}
+
+/// Change request 1: a request for 0 cells is reported with `None`, and leaves the map alone.
+pub fn allocate_refuses_zero_cells(free: &mut [bool]) -> Option<usize>
+    ensures { (result ≡ None) × (free.new ≡ free.old) }
+{
+    freemap::allocate(free, 0)
+}
+
+/// The map is the only record of which cells are in use, so `allocate` changes only the block that it returns, and
+/// nothing when it fails.
+pub fn allocate_changes_only_its_block(free: &mut [bool], size: usize) -> Option<usize>
+    ensures taken { (at : ℕ) → result ≡ Some at → specs.OnlyBlockChanged free.old free.new at size }
+    ensures failed { result ≡ None → free.new ≡ free.old }
+{
+    freemap::allocate(free, size)
+}
+
+/// Requirement 5: the same map and the same request always give the same result. (The map after the call is then
+/// the same too, by `allocate_takes_a_free_block` and `allocate_changes_only_its_block`.)
+pub fn allocate_is_deterministic(one: &mut [bool], other: &mut [bool], size: usize) -> (Option<usize>, Option<usize>)
+    requires { other.old ≡ one.old }
+    ensures { result.0 ≡ result.1 }
+{
+    (freemap::allocate(one, size), freemap::allocate(other, size))
+}
+
+/// Change request 2, with requirement 1: a block that `allocate_next` returns lies inside the map and was free
+/// before the call, and its cells are used after it.
+pub fn allocate_next_takes_a_free_block(free: &mut [bool], size: usize, hint: usize) -> Option<usize>
+    ensures was_free { (at : ℕ) → result ≡ Some at → specs.FreeBlock free.old at size }
+    ensures now_used { (at : ℕ) → result ≡ Some at → specs.CellsAre free.new at size false }
+{
+    freemap::allocate_next(free, size, hint)
+}
+
+/// Change request 2: `allocate_next` returns the first free block that starts at or after `hint`; when there is
+/// none, it wraps around and returns the first free block from the start of the map.
+pub fn allocate_next_searches_from_hint(free: &mut [bool], size: usize, hint: usize) -> Option<usize>
+    ensures onward {
+        (at : ℕ) → result ≡ Some at → hint ≤ at
+            → (start : ℕ) → hint ≤ start → start < at → specs.FreeBlock free.old start size → ⊥
+    }
+    ensures wrapped {
+        (at : ℕ) → result ≡ Some at → at < hint
+            → ((start : ℕ) → hint ≤ start → specs.FreeBlock free.old start size → ⊥)
+            × ((start : ℕ) → start < at → specs.FreeBlock free.old start size → ⊥)
+    }
+{
+    freemap::allocate_next(free, size, hint)
+}
+
+/// Change request 2, with requirement 2 and change request 1: `allocate_next` fails only for a request of 0 cells,
+/// or when the map has no `size` consecutive free cells.
+pub fn allocate_next_fails_only_without_a_block(free: &mut [bool], size: usize, hint: usize) -> Option<usize>
+    ensures { result ≡ None → (size ≡ 0) ⊎ ((at : ℕ) → specs.FreeBlock free.old at size → ⊥) }
+{
+    freemap::allocate_next(free, size, hint)
+}
+
+/// Change request 2, with change request 1: a request for 0 cells is reported with `None`, and leaves the map
+/// alone.
+pub fn allocate_next_refuses_zero_cells(free: &mut [bool], hint: usize) -> Option<usize>
+    ensures { (result ≡ None) × (free.new ≡ free.old) }
+{
+    freemap::allocate_next(free, 0, hint)
+}
+
+/// The map is the only record of which cells are in use, so `allocate_next` changes only the block that it
+/// returns, and nothing when it fails.
+pub fn allocate_next_changes_only_its_block(free: &mut [bool], size: usize, hint: usize) -> Option<usize>
+    ensures taken { (at : ℕ) → result ≡ Some at → specs.OnlyBlockChanged free.old free.new at size }
+    ensures failed { result ≡ None → free.new ≡ free.old }
+{
+    freemap::allocate_next(free, size, hint)
+}
+
+/// Requirement 5, for `allocate_next`: the same map, request and hint always give the same result.
+pub fn allocate_next_is_deterministic(one: &mut [bool], other: &mut [bool], size: usize, hint: usize)
+    -> (Option<usize>, Option<usize>)
+    requires { other.old ≡ one.old }
+    ensures { result.0 ≡ result.1 }
+{
+    (freemap::allocate_next(one, size, hint), freemap::allocate_next(other, size, hint))
+}
+
+/// Requirement 3: `release` marks the block's cells free.
+pub fn release_frees_the_block(free: &mut [bool], at: usize, size: usize)
+    requires { at + size ≤ length free.old }
+    ensures { specs.CellsAre free.new at size true }
+{
+    freemap::release(free, at, size)
+}
+
+/// The map is the only record of which cells are in use, so `release` changes only the block that it frees.
+pub fn release_changes_only_its_block(free: &mut [bool], at: usize, size: usize)
+    requires { at + size ≤ length free.old }
+    ensures { specs.OnlyBlockChanged free.old free.new at size }
+{
+    freemap::release(free, at, size)
+}
+
+/// Change request 1: releasing 0 cells does nothing.
+pub fn release_of_zero_cells_does_nothing(free: &mut [bool], at: usize)
+    requires { at ≤ length free.old }
+    ensures { free.new ≡ free.old }
+{
+    freemap::release(free, at, 0)
+}
+
+/// The contracts fix every result, so no function has a freedom to accept. `allocate` keeps its contract from
+/// before change request 2 word for word, as the stakeholder requires.
+pub mod accepted {}

@@ -1,0 +1,133 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Two runs of bytes, compared a lane at a time, and the first lane where they differ.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.bytes.crate.proofs.Runs use Same, within
+from Rattle.core.specs.Lemmas.Numbers.Simd use leading_unset-lt
+from Rattle.core.specs.Numbers.Simd use any, leading_unset
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff
+from native.List use drop, get_or, length, lengths, take
+from std.Bool use Bool, cond, false, not, true, ◌||◌
+from std.List use List, [], map, zip_with, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Option use Option, none, none-ne-some, some, some-injective
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- Which lanes differ.
+abbrev pub unequal : List ℕ → List ℕ → List Bool
+unequal xs ys = map not (zip_with eqb xs ys)
+
+cases_bool : (t : Bool) → (t ≡ true) ⊎ (t ≡ false)
+cases_bool true = inl refl
+cases_bool false = inr refl
+
+-- ---- the first lane that differs
+
+same_before-step : (x y : ℕ) (xs ys : List ℕ) (t : Bool)
+    → eqb x y ≡ t
+    → take (leading_unset (unequal xs ys)) xs ≡ take (leading_unset (unequal xs ys)) ys
+    → take (leading_unset (not t ∷ unequal xs ys)) (x ∷ xs)
+      ≡ take (leading_unset (not t ∷ unequal xs ys)) (y ∷ ys)
+same_before-step x y xs ys true e rest = ap₂ (λ (z : ℕ) (l : List ℕ). z ∷ l) ((eqb-eq-true_iff x y).0 e) rest
+same_before-step x y xs ys false e rest = refl
+
+-- Before the first lane that differs, the runs agree.
+pub same_before : (xs ys : List ℕ)
+    → take (leading_unset (unequal xs ys)) xs ≡ take (leading_unset (unequal xs ys)) ys
+unfolding zip_with
+same_before [] ys = refl
+same_before (x ∷ xs) [] = refl
+same_before (x ∷ xs) (y ∷ ys) = same_before-step x y xs ys (eqb x y) refl (same_before xs ys)
+
+differs_at-step : (x y : ℕ) (xs ys : List ℕ) (t : Bool)
+    → eqb x y ≡ t
+    → (any (unequal xs ys) ≡ true
+        → take (suc (leading_unset (unequal xs ys))) xs ≢ take (suc (leading_unset (unequal xs ys))) ys)
+    → (not t || any (unequal xs ys)) ≡ true
+    → take (suc (leading_unset (not t ∷ unequal xs ys))) (x ∷ xs)
+      ≢ take (suc (leading_unset (not t ∷ unequal xs ys))) (y ∷ ys)
+differs_at-step x y xs ys true e rest some_set same = rest some_set (ap (drop 1) same)
+differs_at-step x y xs ys false e rest some_set same =
+    (eqb-eq-false_iff x y).0 e (ap (λ (l : List ℕ). get_or l 0 0) same)
+
+-- At the first lane that differs, they don't.
+pub differs_at : (xs ys : List ℕ)
+    → any (unequal xs ys) ≡ true
+    → take (suc (leading_unset (unequal xs ys))) xs ≢ take (suc (leading_unset (unequal xs ys))) ys
+unfolding zip_with
+differs_at [] ys clash = absurd (cc only clash)
+differs_at (x ∷ xs) [] clash = absurd (cc only clash)
+differs_at (x ∷ xs) (y ∷ ys) some_set = differs_at-step x y xs ys (eqb x y) refl (differs_at xs ys) some_set
+
+all_same-step : (x y : ℕ) (xs ys : List ℕ) (t : Bool)
+    → eqb x y ≡ t
+    → (any (unequal xs ys) ≡ false → xs ≡ ys)
+    → (not t || any (unequal xs ys)) ≡ false
+    → (x ∷ xs) ≡ (y ∷ ys)
+all_same-step x y xs ys true e rest none_set =
+    ap₂ (λ (z : ℕ) (l : List ℕ). z ∷ l) ((eqb-eq-true_iff x y).0 e) (rest none_set)
+all_same-step x y xs ys false e rest clash = absurd (cc only clash)
+
+-- Runs of one length with no lane that differs are the same.
+pub all_same : (xs ys : List ℕ) → length xs ≡ length ys → any (unequal xs ys) ≡ false → xs ≡ ys
+unfolding zip_with
+all_same [] [] long none_set = refl
+all_same [] (y ∷ ys) long none_set = absurd (omega only long)
+all_same (x ∷ xs) [] long none_set = absurd (omega only long)
+all_same (x ∷ xs) (y ∷ ys) long none_set =
+    all_same-step x y xs ys (eqb x y) refl (all_same xs ys (omega only long)) none_set
+
+-- ---- n lanes at two places
+
+-- What a compare of n lanes at a and at b says, where its result is the first lane that differs, or n.
+pub compared : (n : ℕ) (s : List ℕ) (a b : ℕ) (lanes : List Bool) (first : Option ℕ) (r : ℕ)
+    → a + n ≤ length s
+    → b + n ≤ length s
+    → lanes ≡ unequal (take n (drop a s)) (take n (drop b s))
+    → first ≡ cond (any lanes) (some (leading_unset lanes)) none
+    → (first ≡ some r) ⊎ ((first ≡ none) × (r ≡ n))
+    → (r ≤ n) × Same s a b r × (r < n → Same s a b (r + 1) → ⊥)
+compared n s a b lanes first r room_a room_b is_lanes is_first gives =
+    let xs = take n (drop a s) in
+    let ys = take n (drop b s) in
+    let long_x : length xs ≡ n = omega lengths in
+    let long_y : length ys ≡ n = omega lengths in
+    let first_is : first ≡ cond (any (unequal xs ys)) (some (leading_unset (unequal xs ys))) none =
+      is_first ∙ ap (λ (l : List Bool). cond (any l) (some (leading_unset l)) none) is_lanes in
+    elim (cases_bool (any (unequal xs ys))) [
+    | inl some_set ↦
+        let k = leading_unset (unequal xs ys) in
+        let found : first ≡ some k =
+          first_is ∙ ap (λ (t : Bool). cond t (some k) none) some_set in
+        let is_k : r ≡ k =
+          elim gives [
+          | inl is_some ↦ sym (some-injective k r (sym found ∙ is_some))
+          | inr is_none ↦ absurd (none-ne-some k (sym is_none.0 ∙ found))
+          ] in
+        let short : k < n =
+          omega (leading_unset-lt (unequal xs ys) some_set, lengths) in
+        let agree : Same s a b r =
+          subst (Same s a b) (sym is_k)
+            (within k n (drop a s) (omega only short)
+              ∙ same_before xs ys
+              ∙ sym (within k n (drop b s) (omega only short))) in
+        let bump : r + 1 ≡ suc k = omega only is_k in
+        let stops : r < n → Same s a b (r + 1) → ⊥ =
+          λ _ same. differs_at xs ys some_set
+            (sym (within (suc k) n (drop a s) (omega only short))
+              ∙ subst (Same s a b) bump same
+              ∙ within (suc k) n (drop b s) (omega only short)) in
+        (omega only (is_k, short), agree, stops)
+    | inr none_set ↦
+        let missing : first ≡ none = first_is ∙ ap (λ (t : Bool). cond t (some (leading_unset (unequal xs ys))) none) none_set in
+        let is_n : r ≡ n =
+          elim gives [
+          | inl is_some ↦ absurd (none-ne-some r (sym missing ∙ is_some))
+          | inr is_none ↦ is_none.1
+          ] in
+        let agree : Same s a b r =
+          subst (Same s a b) (sym is_n) (all_same xs ys (long_x ∙ sym long_y) none_set) in
+        (omega only is_n, agree, λ short _. absurd (omega only (is_n, short)))
+    ]

@@ -1,0 +1,53 @@
+-- What removing repeated numbers from a list means.
+
+from Prim.Native.Nat use ℕ, ◌≤◌
+from RattleGenerated.Prelude use List, Some
+from native.Bool use eqb, leb
+from native.List use get_elem?
+from std.Bool use Bool, cond, false, true
+pub from std.List use Perm
+from std.List use [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- Each item is at most every later one.
+abbrev pub IsSorted : List ℕ → Type 0
+IsSorted items = (i j x y : ℕ) → i ≤ j → get_elem? items i ≡ Some x → get_elem? items j ≡ Some y → x ≤ y
+
+-- Whether `x` is among the items.
+abbrev pub has : ℕ → List ℕ → Bool
+has _ [] = false
+has x (y ∷ rest) = cond (eqb x y) true (has x rest)
+
+-- Whether every item is at most `top`.
+abbrev pub at_most : ℕ → List ℕ → Bool
+at_most _ [] = true
+at_most top (x ∷ rest) = cond (leb x top) (at_most top rest) false
+
+-- Whether the last item is `x`.
+abbrev pub ends_with : ℕ → List ℕ → Bool
+ends_with _ [] = false
+ends_with x (y ∷ []) = eqb x y
+ends_with x (_ ∷ y ∷ rest) = ends_with x (y ∷ rest)
+
+-- `kept`, followed by each item of `rest` that isn't in what comes before it.
+abbrev pub firsts_after : List ℕ → List ℕ → List ℕ
+firsts_after kept [] = kept
+firsts_after kept (x ∷ rest) = firsts_after (cond (has x kept) kept (kept ++ [ x ])) rest
+
+-- The items other than 0, in order.
+abbrev pub nonzero : List ℕ → List ℕ
+nonzero [] = []
+nonzero (x ∷ rest) = cond (eqb x 0) (nonzero rest) (x ∷ nonzero rest)
+
+-- Each value of the items once, where it first occurs.
+abbrev pub firsts : List ℕ → List ℕ
+firsts items = firsts_after [] items
+
+-- `kept`, followed by each item of `rest` that differs from the last item before it.
+abbrev pub runs_after : List ℕ → List ℕ → List ℕ
+runs_after kept [] = kept
+runs_after kept (x ∷ rest) = runs_after (cond (ends_with x kept) kept (kept ++ [ x ])) rest
+
+-- One item for each run of equal items, in order.
+abbrev pub runs : List ℕ → List ℕ
+runs items = runs_after [] items

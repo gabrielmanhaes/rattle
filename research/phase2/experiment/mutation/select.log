@@ -1,0 +1,7 @@
+drop-ensures-0 fails None
+drop-ensures-1 fails None
+drop-ensures-2 proves ['best_fit']
+drop-ensures-3 proves ['best_fit']
+drop-ensures-4 proves ['kth_smallest']
+drop-ensures-5 proves ['kth_smallest']
+finished

@@ -1,0 +1,6 @@
+pub mod Lists
+pub mod Steps
+
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub ruleset default_tactic = (auto)

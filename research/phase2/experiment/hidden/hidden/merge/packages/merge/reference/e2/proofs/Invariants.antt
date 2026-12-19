@@ -1,0 +1,39 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use length, ◌⊎◌
+from Rattle.merge.crate.given use is_sorted-given, merge-given, intersect-given
+from Rattle.merge.specs use FromEither, FromBoth
+from native.List use get_or
+from std.Path use ◌≡◌
+
+abbrev pub is_sorted {𝓁} : is_sorted-given {𝓁, _}
+is_sorted = record {
+  loop-i = λ now. (1 ≤ now.i) × ((p q : ℕ) → p ≤ q → q < now.i → q < length now.xs.now → get_or now.xs.now p 0 ≤ get_or now.xs.now q 0);
+  loop-i-measure = λ now. length now.xs - now.i;
+}
+
+abbrev pub merge {𝓁} : merge-given {𝓁, _}
+merge = record {
+  loop-k = λ now.
+    (now.out.new ≡ now.args.out.new)
+    × (now.i ≤ length now.a.now) × (now.j ≤ length now.b.now) × (now.k ≡ now.i + now.j) × (now.k ≤ length now.out.old)
+    × ((p q : ℕ) → p ≤ q → q < now.k → get_or now.out.old p 0 ≤ get_or now.out.old q 0)
+    × ((p : ℕ) → p < now.k → now.i < length now.a.now → get_or now.out.old p 0 ≤ get_or now.a.now now.i 0)
+    × ((p : ℕ) → p < now.k → now.j < length now.b.now → get_or now.out.old p 0 ≤ get_or now.b.now now.j 0)
+    × FromEither now.out.old now.k now.a.now now.b.now;
+  loop-k-measure = λ now. length now.a + length now.b - now.k;
+}
+
+abbrev pub intersect {𝓁} : intersect-given {𝓁, _}
+intersect = record {
+  loop-i = λ now.
+    (now.out.new ≡ now.args.out.new)
+    × (now.i ≤ length now.a.now) × (now.j ≤ length now.b.now) × (now.k ≤ length now.out.old)
+    × ((p q : ℕ) → p ≤ q → q < now.k → get_or now.out.old p 0 ≤ get_or now.out.old q 0)
+    × ((p : ℕ) → p < now.k → now.i < length now.a.now → get_or now.out.old p 0 ≤ get_or now.a.now now.i 0)
+    × ((p : ℕ) → p < now.k → now.j < length now.b.now → get_or now.out.old p 0 ≤ get_or now.b.now now.j 0)
+    × FromBoth now.out.old now.k now.a.now now.b.now;
+  loop-i-measure = λ now. (length now.a - now.i) + (length now.b - now.j);
+}

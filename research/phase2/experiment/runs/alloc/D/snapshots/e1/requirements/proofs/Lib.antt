@@ -1,0 +1,61 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.freemap.specs use Fits, NoFit, NoFitBefore
+use Rattle.reqs.crate.needs as needs
+from std.Bool use Bool
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, none-ne-some, some, some-ne-none
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- Two results that `allocate`'s contract allows for one map and one size are the same.
+one_choice : {one other : List Bool} {size : ℕ} {r s : Option ℕ} → other ≡ one
+    → ((at : ℕ) → r ≡ some at → Fits one at size)
+    → ((at : ℕ) → r ≡ some at → NoFitBefore one at size)
+    → (r ≡ none → (size ≡ 0) ⊎ NoFit one size)
+    → (size ≡ 0 → r ≡ none)
+    → ((at : ℕ) → s ≡ some at → Fits other at size)
+    → ((at : ℕ) → s ≡ some at → NoFitBefore other at size)
+    → (s ≡ none → (size ≡ 0) ⊎ NoFit other size)
+    → (size ≡ 0 → s ≡ none)
+    → r ≡ s
+one_choice {one} {other} {size} {r} {s} same fits_r first_r none_r zero_r fits_s first_s none_s zero_s =
+    let fits_s' : (at : ℕ) → s ≡ some at → Fits one at size =
+        λ at is. subst (λ map. Fits map at size) same (fits_s at is) in
+    let first_s' : (at : ℕ) → s ≡ some at → NoFitBefore one at size =
+        λ at is. subst (λ map. NoFitBefore map at size) same (first_s at is) in
+    elim r as (λ x. r ≡ x → r ≡ s) [
+      | none ↦ λ rn. elim s as (λ y. s ≡ y → r ≡ s) [
+          | none ↦ λ sn. rn ∙ sym sn
+          | some b ↦ λ sb. elim (none_r rn) [
+              | inl zero ↦ absurd (some-ne-none b (sym sb ∙ zero_s zero))
+              | inr nofit ↦ absurd (nofit b (fits_s' b sb))
+            ]
+        ] refl
+      | some a ↦ λ ra. elim s as (λ y. s ≡ y → r ≡ s) [
+          | none ↦ λ sn. elim (subst (λ map. (size ≡ 0) ⊎ NoFit map size) same (none_s sn)) [
+              | inl zero ↦ absurd (some-ne-none a (sym ra ∙ zero_r zero))
+              | inr nofit ↦ absurd (nofit a (fits_r a ra))
+            ]
+          | some b ↦ λ sb.
+              let side : (a < b) ⊎ (b < a) ⊎ (a ≡ b) = omega in
+              elim side [
+                | inl less ↦ absurd (first_s' b sb a less (fits_r a ra))
+                | inr (inl more) ↦ absurd (first_r a ra b more (fits_s' b sb))
+                | inr (inr equal) ↦ ra ∙ ap some equal ∙ sym sb
+              ]
+        ] refl
+    ] refl
+
+pub allocate_is_deterministic {𝓁} : needs.allocate_is_deterministic-needs {𝓁}
+allocate_is_deterministic = record {
+  returns = λ known. one_choice known.requires
+    known.allocate.ensures.fits known.allocate.ensures.first known.allocate.ensures.none known.allocate.ensures.zero
+    known.allocate-2.ensures.fits known.allocate-2.ensures.first known.allocate-2.ensures.none
+    known.allocate-2.ensures.zero
+}

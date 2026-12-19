@@ -1,0 +1,125 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! Wide loads in a slice of bytes, and the match-length helpers that the compressor uses to find
+//! how far two earlier positions of its window agree.
+
+#![total]
+
+use core::simd::prelude::{SimdPartialEq, u8x32};
+
+
+#[inline(always)]
+pub fn load16(s: &[u8], at: usize) -> u16
+    requires { at + 2 ≤ length s.now }
+    ensures { specs.Loaded 2 result (drop at s.now) }
+{
+    unimplemented!()
+}
+
+#[inline(always)]
+pub fn load32(s: &[u8], at: usize) -> u32
+    requires { at + 4 ≤ length s.now }
+    ensures { specs.Loaded 4 result (drop at s.now) }
+{
+    unimplemented!()
+}
+
+#[inline(always)]
+pub fn load64(s: &[u8], at: usize) -> u64
+    requires { at + 8 ≤ length s.now }
+    ensures { specs.Loaded 8 result (drop at s.now) }
+{
+    unimplemented!()
+}
+
+/// How many of the low bytes are equal: the length of the longest common prefix of the two words'
+/// little-endian bytes. Any two words may be given; for equal words it is 8.
+#[inline(always)]
+pub fn equal_bytes(a: u64, b: u64) -> usize
+    ensures few { result ≤ 8 }
+    ensures differ { a ≢ b → result < 8 }
+    ensures same { a ≡ b → result ≡ 8 }
+    ensures equal { take result (specs.little_endian 8 a) ≡ take result (specs.little_endian 8 b) }
+    ensures longest {
+        result < 8 → take (result + 1) (specs.little_endian 8 a) ≢ take (result + 1) (specs.little_endian 8 b)
+    }
+{
+    unimplemented!()
+}
+
+/// How many of the next 8 bytes at two positions match: the length of their longest common prefix, up to 8.
+#[inline(always)]
+pub fn match8(s: &[u8], a: usize, b: usize) -> usize
+    requires a { a + 8 ≤ length s.now }
+    requires b { b + 8 ≤ length s.now }
+    ensures few { result ≤ 8 }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+    ensures longest { result < 8 → take (result + 1) (drop a s.now) ≢ take (result + 1) (drop b s.now) }
+{
+    unimplemented!()
+}
+
+/// The same for 16 bytes: how many of the next 16 bytes at two positions match.
+#[inline(always)]
+pub fn match16(s: &[u8], a: usize, b: usize) -> usize
+    requires a { a + 16 ≤ length s.now }
+    requires b { b + 16 ≤ length s.now }
+    ensures few { result ≤ 16 }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+    ensures longest { result < 16 → take (result + 1) (drop a s.now) ≢ take (result + 1) (drop b s.now) }
+{
+    unimplemented!()
+}
+
+/// The same for 32 bytes: how many of the next 32 bytes at two positions match.
+#[inline(always)]
+pub fn match32(s: &[u8], a: usize, b: usize) -> usize
+    requires a { a + 32 ≤ length s.now }
+    requires b { b + 32 ≤ length s.now }
+    ensures few { result ≤ 32 }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+    ensures longest { result < 32 → take (result + 1) (drop a s.now) ≢ take (result + 1) (drop b s.now) }
+{
+    unimplemented!()
+}
+
+/// The same for 64 bytes: how many of the next 64 bytes at two positions match.
+#[inline(always)]
+pub fn match64(s: &[u8], a: usize, b: usize) -> usize
+    requires a { a + 64 ≤ length s.now }
+    requires b { b + 64 ≤ length s.now }
+    ensures few { result ≤ 64 }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+    ensures longest { result < 64 → take (result + 1) (drop a s.now) ≢ take (result + 1) (drop b s.now) }
+{
+    unimplemented!()
+}
+
+/// How many bytes at two positions match, if fewer than `most`. Otherwise it may stop at `most`, or a little after:
+/// any length from `most` to `most + 32` that matches.
+#[inline(always)]
+pub fn match_about(s: &[u8], a: usize, b: usize, most: usize) -> usize
+    requires a { a + most + 32 ≤ length s.now }
+    requires b { b + most + 32 ≤ length s.now }
+    ensures few { result ≤ most + 32 }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+    ensures longest { result < most → take (result + 1) (drop a s.now) ≢ take (result + 1) (drop b s.now) }
+{
+    unimplemented!()
+}
+
+/// Extends a match of `len` bytes between two positions as far as it goes, up to `most` bytes: the result is the
+/// length of the longest common prefix, or `most` if that is longer.
+#[inline(always)]
+pub fn extend_match(s: &[u8], a: usize, b: usize, mut len: usize, most: usize) -> usize
+    requires a { a + most ≤ length s.now }
+    requires b { b + most ≤ length s.now }
+    requires len { len ≤ most }
+    requires equal { take len (drop a s.now) ≡ take len (drop b s.now) }
+    ensures within { len ≤ result × result ≤ most }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+    ensures longest { result < most → take (result + 1) (drop a s.now) ≢ take (result + 1) (drop b s.now) }
+{
+    unimplemented!()
+}

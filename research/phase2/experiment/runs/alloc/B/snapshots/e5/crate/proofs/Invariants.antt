@@ -1,0 +1,50 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.freemap.crate.given use best_fit-given, fill-given, first_fit-given
+from Rattle.freemap.specs use AllAre, Fits, MaxRun, StartsRun
+from native.List use get_or, length
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev pub fill {𝓁} : fill-given {𝓁, _}
+fill = record {
+  loop-i = λ now.
+      (now.free.new ≡ now.args.free.new)
+      × (now.end ≡ now.at + now.size) × (now.at ≤ now.i) × (now.i ≤ now.end)
+      × (length now.free.old ≡ length now.args.free.old)
+      × AllAre now.free.old now.at (now.i - now.at) now.value
+      × ((j : ℕ) → (j < now.at) ⊎ (now.i ≤ j) → get_or now.free.old j false ≡ get_or now.args.free.old j false);
+  loop-i-measure = λ now. now.end - now.i;
+}
+
+abbrev pub first_fit {𝓁} : first_fit-given {𝓁, _}
+first_fit = record {
+  loop-i = λ now.
+      (now.from ≤ now.at) × (now.at ≤ now.i) × (now.i - now.at < now.size)
+      × AllAre now.free.now now.at (now.i - now.at) true
+      × ((a : ℕ) → now.from ≤ a → a < now.at → Fits now.free.now a now.size → ⊥);
+  loop-i-measure = λ now. length now.free - now.i;
+}
+
+-- The best-fit scan: `start` begins the current run and the cells from it up to `i` are free; once the scan is
+-- past the end (`n < i`) the last run is closed (`start ≡ i`). Every maximal run, and every block, that began
+-- before `start` has been seen, and `best_at`/`best_len` is the first shortest maximal run with at least `size`
+-- cells among those (`best_len = n + 1` while there is none).
+abbrev pub BestFitInv : List Bool → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+BestFitInv l n size best_at best_len start i =
+    (n ≡ length l) × (start ≤ i) × (i ≤ n + 1) × (n < i → start ≡ i) × (best_len ≤ n + 1)
+    × StartsRun l start × AllAre l start (i - start) true
+    × (best_len ≤ n → MaxRun l best_at best_len × (size ≤ best_len) × (best_at < start))
+    × ((a : ℕ) → a < start → Fits l a size → best_len ≤ n)
+    × ((s run : ℕ) → s < start → MaxRun l s run → size ≤ run
+        → (best_len ≤ n) × (best_len ≤ run) × (s < best_at → best_len < run))
+
+abbrev pub best_fit {𝓁} : best_fit-given {𝓁, _}
+best_fit = record {
+  loop-i = λ now. BestFitInv now.free.now now.n now.size now.best_at now.best_len now.start now.i;
+  loop-i-measure = λ now. now.n + 1 - now.i;
+}

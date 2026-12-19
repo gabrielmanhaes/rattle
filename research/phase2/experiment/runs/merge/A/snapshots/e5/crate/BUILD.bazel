@@ -1,0 +1,11 @@
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "merge",
+)
+
+rattle_test(
+    name = "merge_test",
+    size = "small",
+    crate = ":merge",
+)

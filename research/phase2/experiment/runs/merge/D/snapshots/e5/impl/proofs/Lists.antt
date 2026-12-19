@@ -1,0 +1,323 @@
+-- Lists in order, and the merge and the intersection of two of them as functions, which the loops follow.
+
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌<◌, ◌≤◌
+from Rattle.merge.specs use Merged, Sorted, count
+from native.Bool use
+    eqb, eqb-eq-true_iff, leb, leb-eq-false_iff, leb-eq-true_iff, ltb, ltb-eq-false_iff,
+    ltb-eq-true_iff
+from native.List use drop, get_elem?, get_or, get_or-take, length, length-take, take
+from std.Bool use Bool, cond, false, true
+from std.List use List, Permᴰ, [], head-eq_of_cons-eq, nil≢cons, ◌++◌, ◌∷◌
+use std.List.Permᴰ
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none-ne-some, some, some-injective
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- Elements
+
+pub of_elem : (l : List ℕ) (i v : ℕ) → get_elem? l i ≡ some v → (i < length l) × (get_or l i 0 ≡ v)
+of_elem [] _ v e = absurd (none-ne-some v e)
+of_elem (x ∷ _) zero v e = (omega, some-injective x v e)
+of_elem (_ ∷ xs) (suc i) v e = let found = of_elem xs i v e in (omega, found.1)
+
+pub take_one : (l : List ℕ) (t : ℕ) → t < length l → take 1 (drop t l) ≡ get_or l t 0 ∷ []
+take_one [] _ h = absurd omega
+take_one (_ ∷ _) zero _ = refl
+take_one (_ ∷ xs) (suc t) h = take_one xs t omega
+
+pub of_take_one : (l : List ℕ) (t y : ℕ) → take 1 (drop t l) ≡ y ∷ [] → (t < length l) × (get_or l t 0 ≡ y)
+of_take_one [] zero _ e = absurd (nil≢cons e)
+of_take_one [] (suc _) _ e = absurd (nil≢cons e)
+of_take_one (_ ∷ _) zero _ e = (omega, head-eq_of_cons-eq e)
+of_take_one (_ ∷ xs) (suc t) y e = let found = of_take_one xs t y e in (omega, found.1)
+
+-- ---- Order
+
+-- `x` is at most each item of the list.
+abbrev pub AtMost : ℕ → List ℕ → Type 0
+AtMost _ [] = Unit
+AtMost x (y ∷ ys) = (x ≤ y) × AtMost x ys
+
+-- `Sorted`, by the list's structure: each item is at most each later one.
+abbrev pub Ordered : List ℕ → Type 0
+Ordered [] = Unit
+Ordered (x ∷ xs) = AtMost x xs × Ordered xs
+
+pub at_most_lower : (x y : ℕ) (l : List ℕ) → x ≤ y → AtMost y l → AtMost x l
+at_most_lower _ _ [] _ _ = tt
+at_most_lower x y (_ ∷ zs) le h = (omega, at_most_lower x y zs le h.1)
+
+pub at_most_get : (x : ℕ) (l : List ℕ) (q : ℕ) → AtMost x l → q < length l → x ≤ get_or l q 0
+at_most_get _ [] _ _ h = absurd omega
+at_most_get _ (_ ∷ _) zero a _ = a.0
+at_most_get x (_ ∷ ys) (suc q) a h = at_most_get x ys q a.1 omega
+
+pub at_most_of_get :
+    (x : ℕ) (l : List ℕ) → ((q : ℕ) → q < length l → x ≤ get_or l q 0) → AtMost x l
+at_most_of_get _ [] _ = tt
+at_most_of_get x (_ ∷ ys) h = (h zero omega, at_most_of_get x ys (λ q lt. h (suc q) omega))
+
+ordered_get : (l : List ℕ) → Ordered l
+    → (p q : ℕ) → p ≤ q → q < length l → get_or l p 0 ≤ get_or l q 0
+ordered_get [] _ _ _ _ h = absurd omega
+ordered_get (_ ∷ _) _ zero zero _ _ = omega
+ordered_get (x ∷ xs) o zero (suc q) _ h = at_most_get x xs q o.0 omega
+ordered_get (_ ∷ _) _ (suc _) zero le _ = absurd omega
+ordered_get (_ ∷ xs) o (suc p) (suc q) le h = ordered_get xs o.1 p q omega omega
+
+pub sorted_of_ordered : (l : List ℕ) → Ordered l → Sorted l
+sorted_of_ordered l o = ordered_get l o
+
+pub ordered_of_sorted : (l : List ℕ) → Sorted l → Ordered l
+ordered_of_sorted [] _ = tt
+ordered_of_sorted (x ∷ xs) s =
+    (at_most_of_get x xs (λ q lt. s zero (suc q) omega omega),
+      ordered_of_sorted xs (λ p q le lt. s (suc p) (suc q) omega omega))
+
+pub sorted_take : (l : List ℕ) (n : ℕ) → Sorted l → Sorted (take n l)
+sorted_take l n s p q le h =
+    let short : (q < n) × (q < length l) = omega (length-take n l) in
+    let p_short : p < n = omega in
+    let q_short : q < n = omega in
+    let sorted : get_or l p 0 ≤ get_or l q 0 = s p q le short.1 in
+    omega (get_or-take n l p 0 p_short, get_or-take n l q 0 q_short)
+
+-- ---- Cases
+
+on_leb : (P : List ℕ → Type 0) (x y : ℕ) (a b : List ℕ)
+    → (x ≤ y → P a) → (y < x → P b) → P (cond (leb x y) a b)
+on_leb P x y a b if_le if_gt = go (leb x y) refl
+  where
+    go : (c : Bool) → leb x y ≡ c → P (cond c a b)
+    go true e = if_le ((leb-eq-true_iff x y).0 e)
+    go false e = if_gt ((leb-eq-false_iff x y).0 e)
+
+on_order : (P : List ℕ → Type 0) (x y : ℕ) (a b c : List ℕ)
+    → (x < y → P a) → (y < x → P b) → (x ≡ y → P c) → P (cond (ltb x y) a (cond (ltb y x) b c))
+on_order P x y a b c less more same = go (ltb x y) (ltb y x) refl refl
+  where
+    go : (s t : Bool) → ltb x y ≡ s → ltb y x ≡ t → P (cond s a (cond t b c))
+    go true _ e _ = less ((ltb-eq-true_iff x y).0 e)
+    go false true _ f = more ((ltb-eq-true_iff y x).0 f)
+    go false false e f =
+        let below : y ≤ x = (ltb-eq-false_iff x y).0 e in
+        let above : x ≤ y = (ltb-eq-false_iff y x).0 f in
+        same omega
+
+-- Whether a head `x` adds one to the count of `z`.
+head_count : (z x : ℕ) → (cond {A = ℕ} (eqb z x) 1 0 ≡ 0) ⊎ ((cond {A = ℕ} (eqb z x) 1 0 ≡ 1) × (z ≡ x))
+head_count z x = go (eqb z x) refl
+  where
+    go : (c : Bool) → eqb z x ≡ c → (cond {A = ℕ} c 1 0 ≡ 0) ⊎ ((cond {A = ℕ} c 1 0 ≡ 1) × (z ≡ x))
+    go true e = inr (refl, (eqb-eq-true_iff z x).0 e)
+    go false _ = inl refl
+
+-- ---- Merging
+
+-- The merge of `x ∷ xs` with a list, given that of `xs` with any list.
+abbrev pub merge_with : ℕ → List ℕ → (List ℕ → List ℕ) → List ℕ → List ℕ
+merge_with x xs _ [] = x ∷ xs
+merge_with x xs rest (y ∷ ys) = cond (leb x y) (x ∷ rest (y ∷ ys)) (y ∷ merge_with x xs rest ys)
+
+-- Two lists merged, as `merge` merges them.
+abbrev pub merged : List ℕ → List ℕ → List ℕ
+merged [] ys = ys
+merged (x ∷ xs) ys = merge_with x xs (merged xs) ys
+
+pub merged_nil : (xs : List ℕ) → merged xs [] ≡ xs
+merged_nil [] = refl
+merged_nil (_ ∷ _) = refl
+
+at_most_merge_with : (z x : ℕ) (xs ys : List ℕ)
+    → ((ys : List ℕ) → AtMost z xs → AtMost z ys → AtMost z (merged xs ys))
+    → AtMost z (x ∷ xs) → AtMost z ys → AtMost z (merge_with x xs (merged xs) ys)
+at_most_merge_with _ _ _ [] _ hx _ = hx
+at_most_merge_with z x xs (y ∷ ys) more hx hy =
+    on_leb (AtMost z) x y (x ∷ merged xs (y ∷ ys)) (y ∷ merge_with x xs (merged xs) ys)
+      (λ _. (hx.0, more (y ∷ ys) hx.1 hy))
+      (λ _. (hy.0, at_most_merge_with z x xs ys more hx hy.1))
+
+pub at_most_merged :
+    (z : ℕ) (xs ys : List ℕ) → AtMost z xs → AtMost z ys → AtMost z (merged xs ys)
+at_most_merged _ [] _ _ hy = hy
+at_most_merged z (x ∷ xs) ys hx hy = at_most_merge_with z x xs ys (at_most_merged z xs) hx hy
+
+ordered_merge_with : (x : ℕ) (xs ys : List ℕ)
+    → ((ys : List ℕ) → Ordered xs → Ordered ys → Ordered (merged xs ys))
+    → Ordered (x ∷ xs) → Ordered ys → Ordered (merge_with x xs (merged xs) ys)
+ordered_merge_with _ _ [] _ ox _ = ox
+ordered_merge_with x xs (y ∷ ys) more ox oy =
+    on_leb Ordered x y (x ∷ merged xs (y ∷ ys)) (y ∷ merge_with x xs (merged xs) ys)
+      (λ le. (at_most_merged x xs (y ∷ ys) ox.0 (le, at_most_lower x y ys le oy.0), more (y ∷ ys) ox.1 oy))
+      (λ lt.
+        (at_most_merged y (x ∷ xs) ys (omega, at_most_lower y x xs omega ox.0) oy.0,
+          ordered_merge_with x xs ys more ox oy.1))
+
+pub ordered_merged : (xs ys : List ℕ) → Ordered xs → Ordered ys → Ordered (merged xs ys)
+ordered_merged [] _ _ oy = oy
+ordered_merged (x ∷ xs) ys ox oy = ordered_merge_with x xs ys (ordered_merged xs) ox oy
+
+perm_merge_with : (x : ℕ) (xs ys : List ℕ)
+    → ((ys : List ℕ) → Permᴰ (merged xs ys) (xs ++ ys))
+    → Permᴰ (merge_with x xs (merged xs) ys) ((x ∷ xs) ++ ys)
+perm_merge_with x xs [] _ = Permᴰ.symm (Permᴰ.append-nil (x ∷ xs))
+perm_merge_with x xs (y ∷ ys) more =
+    on_leb (λ l. Permᴰ l ((x ∷ xs) ++ (y ∷ ys))) x y
+      (x ∷ merged xs (y ∷ ys)) (y ∷ merge_with x xs (merged xs) ys)
+      (λ _. Permᴰ.cons refl (more (y ∷ ys)))
+      (λ _.
+        Permᴰ.trans (Permᴰ.cons refl (perm_merge_with x xs ys more))
+          (Permᴰ.symm (Permᴰ.middle y (x ∷ xs) ys)))
+
+pub perm_merged : (xs ys : List ℕ) → Permᴰ (merged xs ys) (xs ++ ys)
+perm_merged [] ys = Permᴰ.refl ys
+perm_merged (x ∷ xs) ys = perm_merge_with x xs ys (perm_merged xs)
+
+pub merges : (a b : List ℕ) → Sorted a → Sorted b → Merged a b (merged a b)
+merges a b sa sb =
+    (sorted_of_ordered (merged a b) (ordered_merged a b (ordered_of_sorted a sa) (ordered_of_sorted b sb)),
+      ∣ perm_merged a b ∣₁)
+
+-- The head of a merge, when it is `x ∷ xs`'s.
+pub merged_left : (x : ℕ) (xs ys : List ℕ) → AtMost x (take 1 ys) → merged (x ∷ xs) ys ≡ x ∷ merged xs ys
+merged_left x xs [] _ = ap (λ rest. x ∷ rest) (sym (merged_nil xs))
+merged_left x xs (y ∷ ys) h =
+    on_leb (λ l. l ≡ x ∷ merged xs (y ∷ ys)) x y
+      (x ∷ merged xs (y ∷ ys)) (y ∷ merge_with x xs (merged xs) ys)
+      (λ _. refl)
+      (λ lt. absurd omega)
+
+-- The head of a merge, when it is `y ∷ ys`'s.
+pub merged_right :
+    (y : ℕ) (xs ys : List ℕ) → AtMost (suc y) (take 1 xs) → merged xs (y ∷ ys) ≡ y ∷ merged xs ys
+merged_right _ [] _ _ = refl
+merged_right y (x ∷ xs) ys h =
+    on_leb (λ l. l ≡ y ∷ merged (x ∷ xs) ys) x y
+      (x ∷ merged xs (y ∷ ys)) (y ∷ merge_with x xs (merged xs) ys)
+      (λ le. absurd omega)
+      (λ _. refl)
+
+-- ---- Intersecting
+
+-- What `x ∷ xs` and a list have in common, given what `xs` and any list have.
+abbrev pub common_with : ℕ → List ℕ → (List ℕ → List ℕ) → List ℕ → List ℕ
+common_with _ _ _ [] = []
+common_with x xs rest (y ∷ ys) =
+    cond (ltb x y) (rest (y ∷ ys)) (cond (ltb y x) (common_with x xs rest ys) (x ∷ rest ys))
+
+-- What two lists have in common, as `intersect` finds it.
+abbrev pub common : List ℕ → List ℕ → List ℕ
+common [] _ = []
+common (x ∷ xs) ys = common_with x xs (common xs) ys
+
+at_most_common_with : (z x : ℕ) (xs ys : List ℕ)
+    → ((ys : List ℕ) → AtMost z xs → AtMost z (common xs ys))
+    → AtMost z (x ∷ xs) → AtMost z (common_with x xs (common xs) ys)
+at_most_common_with _ _ _ [] _ _ = tt
+at_most_common_with z x xs (y ∷ ys) more h =
+    on_order (AtMost z) x y (common xs (y ∷ ys)) (common_with x xs (common xs) ys) (x ∷ common xs ys)
+      (λ _. more (y ∷ ys) h.1)
+      (λ _. at_most_common_with z x xs ys more h)
+      (λ _. (h.0, more ys h.1))
+
+pub at_most_common : (z : ℕ) (xs ys : List ℕ) → AtMost z xs → AtMost z (common xs ys)
+at_most_common _ [] _ _ = tt
+at_most_common z (x ∷ xs) ys h = at_most_common_with z x xs ys (at_most_common z xs) h
+
+ordered_common_with : (x : ℕ) (xs ys : List ℕ)
+    → ((ys : List ℕ) → Ordered xs → Ordered (common xs ys))
+    → Ordered (x ∷ xs) → Ordered (common_with x xs (common xs) ys)
+ordered_common_with _ _ [] _ _ = tt
+ordered_common_with x xs (y ∷ ys) more o =
+    on_order Ordered x y (common xs (y ∷ ys)) (common_with x xs (common xs) ys) (x ∷ common xs ys)
+      (λ _. more (y ∷ ys) o.1)
+      (λ _. ordered_common_with x xs ys more o)
+      (λ _. (at_most_common x xs ys o.0, more ys o.1))
+
+pub ordered_common : (xs ys : List ℕ) → Ordered xs → Ordered (common xs ys)
+ordered_common [] _ _ = tt
+ordered_common (x ∷ xs) ys o = ordered_common_with x xs ys (ordered_common xs) o
+
+-- A list has no item below its first.
+count_below : (z y : ℕ) (ys : List ℕ) → z < y → AtMost y ys → count z (y ∷ ys) ≡ 0
+count_below z y ys lt h = go ys (at_most_lower (suc z) y ys lt h)
+  where
+    go : (l : List ℕ) → AtMost (suc z) l → count z (y ∷ l) ≡ 0
+    go [] _ = grind_qf
+    go (w ∷ ws) a =
+        let rest : count z (y ∷ ws) ≡ 0 = go ws a.1 in
+        grind_qf (a.0, rest)
+
+count_common_with : (x : ℕ) (xs ys : List ℕ)
+    → ((ys : List ℕ) → Ordered ys → (z : ℕ) → count z (common xs ys) ≡ min (count z xs) (count z ys))
+    → Ordered (x ∷ xs) → Ordered ys → (z : ℕ)
+    → count z (common_with x xs (common xs) ys) ≡ min (count z (x ∷ xs)) (count z ys)
+count_common_with _ _ [] _ _ _ _ = omega
+count_common_with x xs (y ∷ ys) more ox oy z =
+    on_order (λ l. count z l ≡ min (count z (x ∷ xs)) (count z (y ∷ ys))) x y
+      (common xs (y ∷ ys)) (common_with x xs (common xs) ys) (x ∷ common xs ys)
+      (λ lt.
+        let fewer : count z (common xs (y ∷ ys)) ≡ min (count z xs) (count z (y ∷ ys)) = more (y ∷ ys) oy z in
+        elim (head_count z x) [
+          inl nothing ↦ omega
+        | inr one ↦
+            let gone : count z (y ∷ ys) ≡ 0 = count_below z y ys omega oy.0 in
+            omega
+        ])
+      (λ gt.
+        let fewer : count z (common_with x xs (common xs) ys) ≡ min (count z (x ∷ xs)) (count z ys) =
+          count_common_with x xs ys more ox oy.1 z in
+        elim (head_count z y) [
+          inl nothing ↦ omega
+        | inr one ↦
+            let gone : count z (x ∷ xs) ≡ 0 = count_below z x xs omega ox.0 in
+            omega
+        ])
+      (λ same.
+        let fewer : count z (common xs ys) ≡ min (count z xs) (count z ys) = more ys oy.1 z in
+        let heads : cond {A = ℕ} (eqb z x) 1 0 ≡ cond {A = ℕ} (eqb z y) 1 0 =
+          ap (λ w. cond {A = ℕ} (eqb z w) 1 0) same in
+        omega)
+
+pub count_common : (xs ys : List ℕ) → Ordered xs → Ordered ys
+    → (z : ℕ) → count z (common xs ys) ≡ min (count z xs) (count z ys)
+count_common [] _ _ _ _ = omega
+count_common (x ∷ xs) ys ox oy z =
+    count_common_with x xs ys (λ rest orest. count_common xs rest ox.1 orest) ox oy z
+
+-- Passing items of `zs` below `x` leaves what `x ∷ xs` and `zs` have in common.
+common_below : (x z : ℕ) (xs zs : List ℕ) → z < x → common (x ∷ xs) (z ∷ zs) ≡ common (x ∷ xs) zs
+common_below x z xs zs lt =
+    on_order (λ l. l ≡ common (x ∷ xs) zs) x z
+      (common xs (z ∷ zs)) (common_with x xs (common xs) zs) (x ∷ common xs zs)
+      (λ gt. absurd omega)
+      (λ _. refl)
+      (λ eq. absurd omega)
+
+pub skip : (x : ℕ) (xs zs : List ℕ) (n : ℕ)
+    → n ≤ length zs → ((t : ℕ) → t < n → get_or zs t 0 < x)
+    → common (x ∷ xs) zs ≡ common (x ∷ xs) (drop n zs)
+skip _ _ _ zero _ _ = refl
+skip _ _ [] (suc _) short _ = absurd omega
+skip x xs (z ∷ zs) (suc n) short below =
+    common_below x z xs zs (below zero omega) ∙ skip x xs zs n omega (λ t h. below (suc t) omega)
+
+pub common_same : (x : ℕ) (xs ys : List ℕ) → common (x ∷ xs) (x ∷ ys) ≡ x ∷ common xs ys
+common_same x xs ys =
+    on_order (λ l. l ≡ x ∷ common xs ys) x x
+      (common xs (x ∷ ys)) (common_with x xs (common xs) ys) (x ∷ common xs ys)
+      (λ lt. absurd omega)
+      (λ gt. absurd omega)
+      (λ _. refl)
+
+pub common_above : (x y : ℕ) (xs ys : List ℕ) → x < y → common (x ∷ xs) (y ∷ ys) ≡ common xs (y ∷ ys)
+common_above x y xs ys lt =
+    on_order (λ l. l ≡ common xs (y ∷ ys)) x y
+      (common xs (y ∷ ys)) (common_with x xs (common xs) ys) (x ∷ common xs ys)
+      (λ _. refl)
+      (λ gt. absurd omega)
+      (λ eq. absurd omega)
+
+pub common_nil : (xs : List ℕ) → common xs [] ≡ []
+common_nil [] = refl
+common_nil (_ ∷ _) = refl

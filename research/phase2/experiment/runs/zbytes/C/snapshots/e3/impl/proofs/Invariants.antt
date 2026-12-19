@@ -1,0 +1,24 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
+from Rattle.bytes.crate.given use extend_match-given, match_about-given
+from Rattle.bytes.crate.proofs.Runs use Same
+
+-- The run found so far, at most 32 bytes past `most`.
+abbrev pub match_about {𝓁} : match_about-given {𝓁, _}
+match_about = record {
+  blocks = λ now. (now.len ≤ now.most + 32) × Same now.s.now now.a now.b now.len;
+  blocks-measure = λ now. now.most - now.len;
+}
+
+-- The run found so far, from the given one up to `most`.
+abbrev pub extend_match {𝓁} : extend_match-given {𝓁, _}
+extend_match = record {
+  words = λ now. (now.args.len ≤ now.len) × (now.len ≤ now.most) × Same now.s.now now.a now.b now.len;
+  words-measure = λ now. now.most - now.len;
+  tail = λ now. (now.args.len ≤ now.len) × (now.len ≤ now.most) × Same now.s.now now.a now.b now.len;
+  tail-measure = λ now. now.most - now.len;
+}

@@ -1,0 +1,65 @@
+-- What removing repeated numbers from a list means.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use List, Some
+from native.Bool use eqb
+from native.List use get_elem?, length
+from std.Bool use Bool, cond, false, true
+pub from std.List use Perm
+from std.List use [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- Each item is at most every later one.
+abbrev pub IsSorted : List ℕ → Type 0
+IsSorted items = (i j x y : ℕ) → i ≤ j → get_elem? items i ≡ Some x → get_elem? items j ≡ Some y → x ≤ y
+
+-- Whether `x` is among the items.
+abbrev pub has : ℕ → List ℕ → Bool
+has _ [] = false
+has x (y ∷ rest) = cond (eqb x y) true (has x rest)
+
+-- Whether the last item is `x`.
+abbrev pub ends_with : ℕ → List ℕ → Bool
+ends_with _ [] = false
+ends_with x (y ∷ []) = eqb x y
+ends_with x (_ ∷ y ∷ rest) = ends_with x (y ∷ rest)
+
+-- `kept`, followed by each item of `rest` that isn't in what comes before it.
+abbrev pub firsts_after : List ℕ → List ℕ → List ℕ
+firsts_after kept [] = kept
+firsts_after kept (x ∷ rest) = firsts_after (cond (has x kept) kept (kept ++ [ x ])) rest
+
+-- Each value of the items once, where it first occurs.
+abbrev pub firsts : List ℕ → List ℕ
+firsts items = firsts_after [] items
+
+-- `kept`, followed by each item of `rest` that differs from the last item before it.
+abbrev pub runs_after : List ℕ → List ℕ → List ℕ
+runs_after kept [] = kept
+runs_after kept (x ∷ rest) = runs_after (cond (ends_with x kept) kept (kept ++ [ x ])) rest
+
+-- One item for each run of equal items, in order.
+abbrev pub runs : List ℕ → List ℕ
+runs items = runs_after [] items
+
+-- Each of the first `n` items is at most `high`.
+abbrev pub AtMost : ℕ → ℕ → List ℕ → Type 0
+AtMost high n items = (p v : ℕ) → p < n → get_elem? items p ≡ Some v → v ≤ high
+
+-- Each item from position `start` up to `end` is at least `low`.
+abbrev pub AtLeast : ℕ → ℕ → ℕ → List ℕ → Type 0
+AtLeast low start end items = (p v : ℕ) → start ≤ p → p < end → get_elem? items p ≡ Some v → low ≤ v
+
+-- How `dedup` summarizes the first `kept` items, split into `blocks` blocks: block `b` is the items from
+-- position `bounds[b]` up to `bounds[b + 1]`, none of them is below `lows[b]`, and no item before the
+-- block's end is above `highs[b]`.
+abbrev pub Summarizes : List ℕ → ℕ → List ℕ → List ℕ → List ℕ → ℕ → Type 0
+Summarizes items kept bounds lows highs blocks =
+    (blocks < length bounds) × (blocks ≤ length lows) × (blocks ≤ length highs) × (kept ≤ length items)
+    × (get_elem? bounds 0 ≡ Some 0) × (get_elem? bounds blocks ≡ Some kept)
+    × ((b e : ℕ) → b ≤ blocks → get_elem? bounds b ≡ Some e → e ≤ kept)
+    × ((b s e : ℕ) → b < blocks → get_elem? bounds b ≡ Some s → get_elem? bounds (b + 1) ≡ Some e → s ≤ e)
+    × ((b s e low : ℕ) → b < blocks → get_elem? bounds b ≡ Some s → get_elem? bounds (b + 1) ≡ Some e
+        → get_elem? lows b ≡ Some low → AtLeast low s e items)
+    × ((b e high : ℕ) → b < blocks → get_elem? bounds (b + 1) ≡ Some e → get_elem? highs b ≡ Some high
+        → AtMost high e items)

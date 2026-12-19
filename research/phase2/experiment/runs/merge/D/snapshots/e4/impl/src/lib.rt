@@ -1,0 +1,150 @@
+//! Merging and intersecting sorted lists of numbers.
+//!
+//! Every list that these functions take, and the list that `intersect` gives, is in the order that
+//! `specs/Order.antt` defines, which the whole team shares: strictly increasing. `merge` keeps an item of both its
+//! lists twice, so the list it gives is only non-decreasing (`specs.NonDecreasing`).
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+ghost { from native.List use take };
+
+/// Whether `xs` is in the crate's order, so that it may be passed to `merge`.
+pub fn is_sorted(xs: &[u32]) -> bool
+    ensures { (result ≡ true) ↔ specs.Sorted xs.now }
+{
+    let n = xs.len();
+    let mut i: usize = 1;
+    while i < n {
+        if xs[i] <= xs[i - 1] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Merges the sorted lists `a` and `b` into the front of `out`, and returns how many items it wrote.
+///
+/// The merged list has every item of `a` and of `b`, each as often as it occurs in `a` and `b` together, in
+/// non-decreasing order: an item of both `a` and `b` appears twice. `out` may have any length: `merge` writes as much of the front of the merged list as fits, that
+/// is all of it when `out.len() >= a.len() + b.len()`, and otherwise `out.len()` items: the smallest ones.
+/// The items of `out` after those it writes are left as they were.
+pub fn merge(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { specs.Sorted a.now }
+    requires sorted_b { specs.Sorted b.now }
+    ensures count { result ≡ min (length a.now + length b.now) (length out.old) }
+    ensures sorted { specs.NonDecreasing (take result out.new) }
+    ensures merged { specs.BeginsMerge out.new result a.now b.now }
+    ensures rest_kept { drop result out.new ≡ drop result out.old }
+{
+    let na = a.len();
+    let nb = b.len();
+    let no = out.len();
+    let mut i: usize = 0;
+    let mut j: usize = 0;
+    let mut k: usize = 0;
+    while k < no {
+        if i < na {
+            if j < nb && b[j] < a[i] {
+                out[k] = b[j];
+                j += 1;
+            } else {
+                out[k] = a[i];
+                i += 1;
+            }
+        } else if j < nb {
+            out[k] = b[j];
+            j += 1;
+        } else {
+            break;
+        }
+        k += 1;
+    }
+    k
+}
+
+/// Writes the items that the sorted lists `a` and `b` have in common into the front of `out`, in sorted order,
+/// and returns how many it wrote.
+///
+/// An item that occurs `m` times in `a` and `n` times in `b` occurs `min(m, n)` times in the intersection.
+/// `out` may have any length, as for `merge`: `intersect` writes as much of the front of the intersection as
+/// fits, the smallest items, and leaves the items of `out` after those it writes as they were.
+///
+/// It is fast when one list is much shorter than the other: see the crate's README for its time bound.
+pub fn intersect(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { specs.Sorted a.now }
+    requires sorted_b { specs.Sorted b.now }
+    ensures sorted { specs.Sorted (take result out.new) }
+    ensures common {
+        (c : List ℕ) × specs.Intersected a.now b.now c × specs.WritesFront out.old out.new result c
+    }
+{
+    let na = a.len();
+    let nb = b.len();
+    let no = out.len();
+    // Between lists of similar lengths a plain walk is fastest. When one is much longer, each step gallops
+    // past the items of one list that are below the other's next item, so the long list is searched rather
+    // than walked.
+    let skewed = na / 8 > nb || nb / 8 > na;
+    let mut i: usize = 0;
+    let mut j: usize = 0;
+    let mut k: usize = 0;
+    while i < na && j < nb && k < no {
+        let x = a[i];
+        let y = b[j];
+        if x < y {
+            if skewed {
+                i = gallop(a, i + 1, y);
+            } else {
+                i += 1;
+            }
+        } else if y < x {
+            if skewed {
+                j = gallop(b, j + 1, x);
+            } else {
+                j += 1;
+            }
+        } else {
+            out[k] = x;
+            k += 1;
+            i += 1;
+            j += 1;
+        }
+    }
+    k
+}
+
+/// The first position from `from` on whose item is at least `x`, or the length if there is none. It probes
+/// `from`, `from + 1`, `from + 3`, `from + 7`, .. and then searches between the last two probes, so it takes time
+/// logarithmic in how far the result is from `from`.
+fn gallop(xs: &[u32], from: usize, x: u32) -> usize
+    requires sorted { specs.Sorted xs.now }
+    requires within { from ≤ length xs.now }
+    ensures after { from ≤ result }
+    ensures inside { result ≤ length xs.now }
+    ensures below { (t y : ℕ) (rest : List ℕ) → from ≤ t → t < result → drop t xs.now ≡ y ∷ rest → y < x }
+{
+    let n = xs.len();
+    let mut lo = from;
+    let mut hi = from;
+    while hi < n && xs[hi] < x {
+        lo = hi + 1;
+        let gap = hi - from + 1;
+        if gap < n - hi {
+            hi += gap;
+        } else {
+            hi = n;
+        }
+    }
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if xs[mid] < x {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}

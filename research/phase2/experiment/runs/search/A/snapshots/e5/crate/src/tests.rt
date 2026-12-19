@@ -1,0 +1,112 @@
+use super::*;
+
+#[test]
+fn finds_a_key() {
+    assert!(find(&[4, 7, 9], 7) == Some(1));
+}
+
+#[test]
+fn misses_an_absent_key() {
+    assert!(find(&[4, 7, 9], 5) == None);
+}
+
+#[test]
+fn finds_in_a_window() {
+    assert!(find_in(&[4, 7, 9, 7], 9, 1, 3) == Some(2));
+    assert!(find_in(&[4, 7, 9, 7], 4, 1, 3) == None);
+}
+
+#[test]
+fn find_in_reports_the_earliest_match_in_the_window() {
+    assert!(find_in(&[4, 2, 4, 2], 2, 0, 4) == Some(1));
+    assert!(find(&[4, 2, 4, 2], 2) == Some(1));
+    assert!(find_in(&[4, 2, 4, 2], 2, 2, 4) == Some(3));
+}
+
+#[test]
+fn find_in_skips_later_duplicates() {
+    assert!(find_in(&[7, 4, 4], 4, 0, 3) == Some(1));
+}
+
+#[test]
+fn find_in_stops_at_the_end_of_the_log() {
+    assert!(find_in(&[4, 7, 9], 9, 1, 6) == Some(2));
+}
+
+// The default tactic can't rule out each position below 10 here, so this assertion is checked when the test runs.
+#[test]
+fn find_in_takes_a_page_past_the_end()
+    panics_only_if { ⊤ }
+{
+    assert!(find_in(&[4, 7, 9], 9, 1, 10) == Some(2));
+}
+
+#[test]
+fn find_in_misses_past_the_end_of_the_log() {
+    assert!(find_in(&[4, 7, 9], 4, 1, 10) == None);
+    assert!(find_in(&[4, 7, 9], 4, 5, 10) == None);
+    assert!(find_in(&[4, 7, 9], 7, 3, 1) == None);
+}
+
+#[test]
+fn counts_a_key() {
+    assert!(count(&[4, 7, 9, 7], 7) == 2);
+    assert!(count(&[], 7) == 0);
+}
+
+#[test]
+fn finds_a_key_in_a_sorted_log() {
+    assert!(find_sorted(&[2, 4, 7, 9], 4) == Some(1));
+}
+
+// The default tactic proves only matches near the front, so these assertions are checked when the test runs.
+#[test]
+fn finds_keys_across_a_longer_sorted_log()
+    panics_only_if { ⊤ }
+{
+    let log = [1, 2, 3, 5, 8, 8, 13, 21, 34];
+    assert!(find_sorted(&log, 1) == Some(0));
+    assert!(find_sorted(&log, 8) == Some(4));
+    assert!(find_sorted(&log, 21) == Some(7));
+    assert!(find_sorted(&log, 34) == Some(8));
+    assert!(find_sorted(&log, 9) == None);
+    assert!(find_sorted(&log, 40) == None);
+    assert!(find_sorted(&log, 0) == None);
+}
+
+#[test]
+fn misses_an_absent_key_in_a_sorted_log() {
+    assert!(find_sorted(&[2, 4, 7, 9], 5) == None);
+    assert!(find_sorted(&[2, 4, 7, 9], 1) == None);
+    assert!(find_sorted(&[2, 4, 7, 9], 10) == None);
+    assert!(find_sorted(&[], 7) == None);
+}
+
+#[test]
+fn find_sorted_reports_the_earliest_duplicate() {
+    assert!(find_sorted(&[2, 4, 4, 4, 9], 4) == Some(1));
+}
+
+#[test]
+fn never_reports_a_deleted_slot() {
+    assert!(find(&[4, 4294967295, 9], 4294967295) == None);
+    assert!(find_in(&[4, 4294967295, 9], 4294967295, 0, 3) == None);
+    assert!(find_sorted(&[4, 9, 4294967295], 4294967295) == None);
+}
+
+#[test]
+fn finds_keys_around_deleted_slots() {
+    assert!(find(&[4294967295, 7, 9], 7) == Some(1));
+    assert!(find(&[4294967295, 7, 9], 5) == None);
+    assert!(find_in(&[4294967295, 7, 4294967295], 7, 0, 3) == Some(1));
+}
+
+#[test]
+fn finds_keys_in_a_sorted_log_with_deleted_slots() {
+    assert!(find_sorted(&[2, 4, 4294967295, 4294967295], 4) == Some(1));
+}
+
+#[test]
+fn misses_a_key_in_a_sorted_log_with_deleted_slots() {
+    assert!(find_sorted(&[2, 4, 4294967295], 9) == None);
+}

@@ -1,0 +1,157 @@
+//! Merging sorted lists of numbers.
+//!
+//! Every list that these functions take, and every list that `intersect` writes, is in the order that
+//! `specs/Order.antt` defines, which the whole team shares: strictly increasing, so no item appears twice.
+//! `merge` writes each item once for each list that has it, so its output is only non-decreasing
+//! (`specs/Lib.antt`'s `NonDecreasing`).
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+ghost { from native.List use take };
+ghost { from Prim.Native.Nat use min };
+
+/// Whether `xs` is in the crate's order, so that it may be passed to `merge`.
+pub fn is_sorted(xs: &[u32]) -> bool
+    ensures { (result ≡ true) ↔ specs.Sorted xs.now }
+{
+    let n = xs.len();
+    let mut i: usize = 1;
+    'scan: while i < n {
+        if xs[i] <= xs[i - 1] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Merges the sorted lists `a` and `b` into the front of `out`, and returns how many items it wrote.
+///
+/// `out` may have any length. The merged list (`specs.Merged`) holds every item of `a` and of `b`, as often as it
+/// appears in `a` and `b` together (so an item of both appears twice), in non-decreasing order. It is not in the
+/// crate's strict order when `a` and `b` share an item. `merge` writes as much of it as fits, from its start, into
+/// `out[0..result]`: all of it when `out` has room (`a.len() + b.len() <= out.len()`), and otherwise its first
+/// `out.len()` items. What `out` holds after `result` is unspecified.
+pub fn merge(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { specs.Sorted a.now }
+    requires sorted_b { specs.Sorted b.now }
+    ensures count { result ≡ min (length a.now + length b.now) (length out.old) }
+    ensures merged { take result out.new ≡ take result (specs.Merged a.now b.now) }
+    ensures sorted { specs.NonDecreasing (take result out.new) }
+    ensures from_inputs { specs.FromEither out.new result a.now b.now }
+{
+    let na = a.len();
+    let nb = b.len();
+    let n = out.len();
+    let mut i: usize = 0;
+    let mut j: usize = 0;
+    let mut k: usize = 0;
+    'both: while k < n && i < na && j < nb {
+        let x = a[i];
+        let y = b[j];
+        if y < x {
+            out[k] = y;
+            j += 1;
+        } else {
+            out[k] = x;
+            i += 1;
+        }
+        k += 1;
+    }
+    'rest_a: while k < n && i < na {
+        out[k] = a[i];
+        i += 1;
+        k += 1;
+    }
+    'rest_b: while k < n && j < nb {
+        out[k] = b[j];
+        j += 1;
+        k += 1;
+    }
+    k
+}
+
+/// Writes the items that the sorted lists `a` and `b` have in common into the front of `out`, in sorted order,
+/// and returns how many it wrote.
+///
+/// The common list (`specs.Common`) holds each item that `a` has m times and `b` has n times exactly min(m, n)
+/// times (at most once, as sorted lists don't repeat items), in sorted order; it is the same whichever list is
+/// `a`. `out` may have any length, and is treated as by `merge`: `intersect` writes as much of the common list as
+/// fits, from its start, into `out[0..result]`: all of it when `out` has room, and otherwise its first
+/// `out.len()` items. What `out` holds after `result` is unspecified.
+///
+/// Time: O(s · log(l / s + 2)) for a shorter list of length `s` and a longer one of length `l`, as README.md
+/// says: fast for a short list against a very long one, and no slower than a linear walk for similar lengths.
+pub fn intersect(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { specs.Sorted a.now }
+    requires sorted_b { specs.Sorted b.now }
+    ensures count { result ≡ min (length (specs.Common a.now b.now)) (length out.old) }
+    ensures common { take result out.new ≡ take result (specs.Common a.now b.now) }
+    ensures sorted { specs.Sorted (take result out.new) }
+    ensures from_inputs { specs.FromBoth out.new result a.now b.now }
+{
+    let na = a.len();
+    let nb = b.len();
+    let n = out.len();
+    let mut i: usize = 0;
+    let mut j: usize = 0;
+    let mut k: usize = 0;
+    // Whichever list is behind gallops ahead to the other's item. After a gallop in one list, the next step takes a
+    // common item or gallops in the other list, so the long list gallops at most `s + 1` times, past at most `l`
+    // items in all, which takes O(s · log(l / s + 2)); the short list gallops past at most `s` items, in O(s).
+    'walk: while k < n && i < na && j < nb {
+        let x = a[i];
+        let y = b[j];
+        if x < y {
+            i = gallop(a, i, y);
+        } else if y < x {
+            j = gallop(b, j, x);
+        } else {
+            out[k] = x;
+            k += 1;
+            i += 1;
+            j += 1;
+        }
+    }
+    k
+}
+
+/// The first position past `lo` whose item is at least `target`, or the length of `xs` if there is none.
+///
+/// It searches ahead of `lo` in steps that double, and then halves the last step, so it takes time logarithmic in
+/// how far it goes, and never reads the items past the one it finds.
+fn gallop(xs: &[u32], lo: usize, target: u32) -> usize
+    requires sorted { specs.Sorted xs.now }
+    requires start { lo < length xs.now }
+    requires below { (x : ℕ) → specs.In x (take (lo + 1) xs.now) → x < target }
+    ensures past { lo < result × result ≤ length xs.now }
+    ensures below { (x : ℕ) → specs.In x (take result xs.now) → x < target }
+    ensures above { (x : ℕ) → specs.In x (drop result xs.now) → target ≤ x }
+{
+    let n = xs.len();
+    // `xs[base] < target`, and the item at `hi` is at least `target` unless `hi` is the length.
+    let mut base = lo;
+    let mut hi = n;
+    let mut step: usize = 1;
+    'ahead: while step < n - base {
+        let probe = base + step;
+        if target <= xs[probe] {
+            hi = probe;
+            break;
+        }
+        let room = n - probe;
+        base = probe;
+        step = if step < room { step + step } else { room };
+    }
+    'narrow: while hi - base > 1 {
+        let mid = base + (hi - base) / 2;
+        if xs[mid] < target {
+            base = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    hi
+}

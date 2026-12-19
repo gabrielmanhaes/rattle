@@ -1,0 +1,161 @@
+// ---- Helpers shared by the acceptance suites (independent of the crate under test).
+
+const FILL: u8 = 0xAA;
+const SAMPLES: usize = 14;
+const BIG: usize = 1400;
+
+/// Writes `count` copies of `byte` at `at`, and returns the end.
+fn run(buf: &mut [u8], at: usize, count: usize, byte: u8) -> usize {
+    let mut i = 0;
+    while i < count {
+        buf[at + i] = byte;
+        i += 1;
+    }
+    at + count
+}
+
+/// Sample input number `k`, written to the front of `buf`; returns its length.
+fn sample(k: usize, buf: &mut [u8]) -> usize {
+    if k == 0 {
+        0
+    } else if k == 1 {
+        run(buf, 0, 1, 9)
+    } else if k == 2 {
+        let at = run(buf, 0, 3, 7);
+        let at = run(buf, at, 1, 1);
+        run(buf, at, 2, 2)
+    } else if k == 3 {
+        run(buf, 0, 255, 0x41)
+    } else if k == 4 {
+        run(buf, 0, 256, 0x41)
+    } else if k == 5 {
+        run(buf, 0, 300, 0)
+    } else if k == 6 {
+        run(buf, 0, 510, 0xFF)
+    } else if k == 7 {
+        run(buf, 0, 600, 3)
+    } else if k == 8 {
+        // Alternating bytes: the longest encoding.
+        let mut i = 0;
+        while i < 200 {
+            buf[i] = (i % 2) as u8;
+            i += 1;
+        }
+        200
+    } else if k == 9 {
+        // Every byte value once.
+        let mut i = 0;
+        while i < 256 {
+            buf[i] = i as u8;
+            i += 1;
+        }
+        256
+    } else if k == 10 {
+        // Runs of growing length, of bytes that change each run.
+        let mut at = 0;
+        let mut n = 1;
+        while n <= 30 {
+            at = run(buf, at, n, (n % 3) as u8);
+            n += 1;
+        }
+        at
+    } else if k == 11 {
+        // Runs near the limit, then another byte.
+        let at = run(buf, 0, 254, 5);
+        let at = run(buf, at, 1, 6);
+        let at = run(buf, at, 257, 6);
+        run(buf, at, 2, 5)
+    } else if k == 12 {
+        let at = run(buf, 0, 2, 0);
+        let at = run(buf, at, 2, 0xAA);
+        let at = run(buf, at, 1, 0);
+        run(buf, at, 3, 0xAA)
+    } else {
+        // 255 copies, then one of another byte, then 255 of the first.
+        let at = run(buf, 0, 255, 1);
+        let at = run(buf, at, 1, 2);
+        run(buf, at, 255, 1)
+    }
+}
+
+/// Decodes a well formed encoding, the obvious way. Panics on a count of 0 or odd length.
+fn expand(enc: &[u8], dst: &mut [u8]) -> usize {
+    assert!(enc.len() % 2 == 0);
+    let mut i = 0;
+    let mut o = 0;
+    while i < enc.len() {
+        let count = enc[i] as usize;
+        assert!(count >= 1);
+        o = run(dst, o, count, enc[i + 1]);
+        i += 2;
+    }
+    o
+}
+
+/// The canonical encoding: maximal runs, 255 per pair first, then the remainder.
+fn canonical(input: &[u8], enc: &mut [u8]) -> usize {
+    let mut i = 0;
+    let mut o = 0;
+    while i < input.len() {
+        let byte = input[i];
+        let mut n = 1;
+        while n < 255 && i + n < input.len() && input[i + n] == byte {
+            n += 1;
+        }
+        enc[o] = n as u8;
+        enc[o + 1] = byte;
+        o += 2;
+        i += n;
+    }
+    o
+}
+
+fn same(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn untouched(buf: &[u8], from: usize) -> bool {
+    let mut i = from;
+    while i < buf.len() {
+        if buf[i] != FILL {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Encodes sample `k`, checks that it decodes back, and returns the encoding's length.
+fn encodes_back(k: usize, enc: &mut [u8]) -> usize {
+    let mut input = [0u8; BIG];
+    let len = sample(k, &mut input);
+    let n = match rle::encode(&input[..len], enc) {
+        Some(n) => n,
+        None => panic!(),
+    };
+    assert!(n <= 2 * len && n <= enc.len());
+    let mut back = [0u8; BIG];
+    let m = expand(&enc[..n], &mut back);
+    assert!(same(&back[..m], &input[..len]));
+    n
+}
+
+/// Decodes `enc` into a buffer of `room` bytes, filled with `FILL` beforehand.
+fn decode_into(enc: &[u8], out: &mut [u8], room: usize) -> Option<usize> {
+    let mut i = 0;
+    while i < out.len() {
+        out[i] = FILL;
+        i += 1;
+    }
+    rle::decode(enc, &mut out[..room])
+}

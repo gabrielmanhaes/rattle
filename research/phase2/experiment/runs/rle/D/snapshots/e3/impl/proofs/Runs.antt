@@ -1,0 +1,284 @@
+-- Facts about runs, encodings and the lists that the two functions write.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.rle.specs use Encode, EncodeFrom, Expand, IsEncoding
+from native.Bool use eqb, ltb
+from native.List use
+    drop, drop-eq-get_or-cons, drop_of_length-le, get_elem?, get_elem?-eq-get_or, get_or, get_or-set_same, length, length-append,
+    length-replicate, length-set, length-take_of_le, replicate, set, take, take-set_of_le, take-suc
+from native.Nat use le_refl
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- One step of `EncodeFrom`
+
+join-test : (c b next : ℕ) (rest : List ℕ) (t : Bool)
+    → (eqb next b && ltb c 255) ≡ t
+    → next ≡ b
+    → c < 255
+    → cond t (EncodeFrom (c + 1) b rest) (c ∷ b ∷ EncodeFrom 1 next rest) ≡ EncodeFrom (c + 1) b rest
+join-test c b next rest true e same small = refl
+join-test c b next rest false e same small = absurd (grind_qf)
+
+-- The next byte joins the run.
+pub encode_from-join : (c b next : ℕ) (rest : List ℕ)
+    → next ≡ b
+    → c < 255
+    → EncodeFrom c b (next ∷ rest) ≡ EncodeFrom (c + 1) b rest
+encode_from-join c b next rest same small = join-test c b next rest (eqb next b && ltb c 255) refl same small
+
+split-test : (c b next : ℕ) (rest : List ℕ) (t : Bool)
+    → (eqb next b && ltb c 255) ≡ t
+    → ¬ ((next ≡ b) × (c < 255))
+    → cond t (EncodeFrom (c + 1) b rest) (c ∷ b ∷ EncodeFrom 1 next rest) ≡ c ∷ b ∷ EncodeFrom 1 next rest
+split-test c b next rest true e apart = absurd (apart (grind_qf, grind_qf))
+split-test c b next rest false e apart = refl
+
+-- The run ends before the next byte.
+pub encode_from-split : (c b next : ℕ) (rest : List ℕ)
+    → ¬ ((next ≡ b) × (c < 255))
+    → EncodeFrom c b (next ∷ rest) ≡ c ∷ b ∷ EncodeFrom 1 next rest
+encode_from-split c b next rest apart = split-test c b next rest (eqb next b && ltb c 255) refl apart
+
+-- Either way.
+pub encode_from-cases : (c b next : ℕ) (rest : List ℕ)
+    → (EncodeFrom c b (next ∷ rest) ≡ EncodeFrom (c + 1) b rest) × (next ≡ b) × (c < 255)
+      ⊎ (EncodeFrom c b (next ∷ rest) ≡ c ∷ b ∷ EncodeFrom 1 next rest)
+encode_from-cases c b next rest = cases-test c b next rest (eqb next b && ltb c 255) refl
+  where
+    cases-test : (c b next : ℕ) (rest : List ℕ) (t : Bool)
+        → (eqb next b && ltb c 255) ≡ t
+        → (cond t (EncodeFrom (c + 1) b rest) (c ∷ b ∷ EncodeFrom 1 next rest) ≡ EncodeFrom (c + 1) b rest)
+            × (next ≡ b) × (c < 255)
+          ⊎ (cond t (EncodeFrom (c + 1) b rest) (c ∷ b ∷ EncodeFrom 1 next rest) ≡ c ∷ b ∷ EncodeFrom 1 next rest)
+    cases-test c b next rest true e = inl (refl, grind_qf, grind_qf)
+    cases-test c b next rest false e = inr refl
+
+-- ---- Lists
+
+replicate-push : (c b : ℕ) (rest : List ℕ) → replicate (c + 1) b ++ rest ≡ replicate c b ++ (b ∷ rest)
+unfolding replicate
+replicate-push c b rest =
+    ap (λ r. r ++ rest) (sym (replicate-append-one c b)) ∙ append_assoc (replicate c b) (b ∷ []) rest
+  where
+    replicate-append-one : (c b : ℕ) → replicate c b ++ (b ∷ []) ≡ replicate (c + 1) b
+    replicate-append-one c b = native.List.replicate-append-replicate c 1 b
+
+replicate-one : (b : ℕ) (rest : List ℕ) → replicate 1 b ++ rest ≡ b ∷ rest
+unfolding replicate
+replicate-one b rest = refl
+
+pub replicate-pop : (k j a : ℕ) → 0 < k → j ≡ k - 1 → replicate k a ≡ a ∷ replicate j a
+unfolding replicate
+replicate-pop zero j a h e = absurd (omega)
+replicate-pop (suc k) j a h e = ap (λ m. a ∷ replicate m a) (let same : k ≡ j = omega in same)
+
+pub replicate-none : (k a : ℕ) → k ≡ 0 → replicate k a ≡ []
+unfolding replicate
+replicate-none k a e = ap (λ m. replicate m a) e
+
+pub found-below : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → i < length l
+found-below [] i x found = absurd (grind only found)
+found-below (y ∷ l) zero x found = omega
+found-below (y ∷ l) (suc i) x found = let below : i < length l = found-below l i x found in omega
+
+pub found-get : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → get_or l i 0 ≡ x
+found-get [] i x found = absurd (grind only found)
+found-get (y ∷ l) zero x found = grind only found
+found-get (y ∷ l) (suc i) x found = found-get l i x found
+
+pub drop-at : (l : List ℕ) (i k x : ℕ) → get_elem? l i ≡ some x → k ≡ i + 1 → drop i l ≡ x ∷ drop k l
+drop-at l i k x found e =
+    let ks : suc i ≡ k = omega in
+    drop-eq-get_or-cons l i 0 (found-below l i x found)
+    ∙ ap₂ (λ (z : ℕ) (m : ℕ). z ∷ drop m l) (found-get l i x found) ks
+
+pub take-set-push : (l : List ℕ) (i k a : ℕ) → k ≡ i + 1 → i < length l → take k (set l i a) ≡ take i l ++ (a ∷ [])
+take-set-push l i k a e below =
+    let ks : k ≡ suc i = omega in
+    let inside : i < length (set l i a) = omega (length-set l i a) in
+    ap (λ j. take j (set l i a)) ks
+    ∙ take-suc (set l i a) i 0 inside
+    ∙ ap₂ (λ (x : List ℕ) (y : ℕ). x ++ (y ∷ [])) (take-set_of_le i l i a (le_refl i)) (get_or-set_same l i a 0 below)
+
+pub pair-written : (out : List ℕ) (w c b : ℕ) → w + 2 ≤ length out
+    → take (w + 2) (set (set out w c) (w + 1) b) ≡ take w out ++ (c ∷ b ∷ [])
+pair-written out w c b room =
+    let second : w + 1 < length (set out w c) = omega (length-set out w c) in
+    let first : w < length out = omega in
+    take-set-push (set out w c) (w + 1) (w + 2) b omega second
+    ∙ ap (λ t. t ++ (b ∷ [])) (take-set-push out w (w + 1) c refl first)
+    ∙ append_assoc (take w out) (c ∷ []) (b ∷ [])
+
+-- ---- What `EncodeFrom` and `Encode` stand for
+
+expand-step : (c b next : ℕ) (rest : List ℕ)
+    → (EncodeFrom c b (next ∷ rest) ≡ EncodeFrom (c + 1) b rest) × (next ≡ b) × (c < 255)
+      ⊎ (EncodeFrom c b (next ∷ rest) ≡ c ∷ b ∷ EncodeFrom 1 next rest)
+    → Expand (EncodeFrom (c + 1) b rest) ≡ replicate (c + 1) b ++ rest
+    → Expand (EncodeFrom 1 next rest) ≡ replicate 1 next ++ rest
+    → Expand (EncodeFrom c b (next ∷ rest)) ≡ replicate c b ++ (next ∷ rest)
+expand-step c b next rest (inl joined) more fresh =
+    ap Expand joined.0 ∙ more ∙ replicate-push c b rest
+    ∙ ap (λ (x : ℕ). replicate c b ++ (x ∷ rest)) (sym joined.1)
+expand-step c b next rest (inr split) more fresh =
+    ap Expand split ∙ ap (λ (x : List ℕ). replicate c b ++ x) (fresh ∙ replicate-one next rest)
+
+pub expand-encode_from : (c b : ℕ) (l : List ℕ) → Expand (EncodeFrom c b l) ≡ replicate c b ++ l
+expand-encode_from c b [] = refl
+expand-encode_from c b (next ∷ rest) =
+    expand-step c b next rest (encode_from-cases c b next rest)
+      (expand-encode_from (c + 1) b rest) (expand-encode_from 1 next rest)
+
+valid-step : (c b next : ℕ) (rest : List ℕ) → ¬ (c ≡ 0)
+    → (EncodeFrom c b (next ∷ rest) ≡ EncodeFrom (c + 1) b rest) × (next ≡ b) × (c < 255)
+      ⊎ (EncodeFrom c b (next ∷ rest) ≡ c ∷ b ∷ EncodeFrom 1 next rest)
+    → IsEncoding (EncodeFrom (c + 1) b rest)
+    → IsEncoding (EncodeFrom 1 next rest)
+    → IsEncoding (EncodeFrom c b (next ∷ rest))
+valid-step c b next rest nz (inl joined) more fresh = subst IsEncoding (sym joined.0) more
+valid-step c b next rest nz (inr split) more fresh = subst IsEncoding (sym split) (nz, fresh)
+
+pub valid-encode_from : (c b : ℕ) (l : List ℕ) → ¬ (c ≡ 0) → IsEncoding (EncodeFrom c b l)
+valid-encode_from c b [] nz = (nz, tt)
+valid-encode_from c b (next ∷ rest) nz =
+    valid-step c b next rest nz (encode_from-cases c b next rest)
+      (valid-encode_from (c + 1) b rest (λ z. omega)) (valid-encode_from 1 next rest (λ z. omega))
+
+two-step : (c b next : ℕ) (rest : List ℕ)
+    → (EncodeFrom c b (next ∷ rest) ≡ EncodeFrom (c + 1) b rest) × (next ≡ b) × (c < 255)
+      ⊎ (EncodeFrom c b (next ∷ rest) ≡ c ∷ b ∷ EncodeFrom 1 next rest)
+    → 2 ≤ length (EncodeFrom (c + 1) b rest)
+    → 2 ≤ length (EncodeFrom c b (next ∷ rest))
+two-step c b next rest (inl joined) more = subst (λ x. 2 ≤ length x) (sym joined.0) more
+two-step c b next rest (inr split) more =
+    let it : 2 ≤ length (c ∷ b ∷ EncodeFrom 1 next rest) = omega in
+    subst (λ x. 2 ≤ length x) (sym split) it
+
+pub length-encode_from-two : (c b : ℕ) (l : List ℕ) → 2 ≤ length (EncodeFrom c b l)
+length-encode_from-two c b [] = omega
+length-encode_from-two c b (next ∷ rest) =
+    two-step c b next rest (encode_from-cases c b next rest) (length-encode_from-two (c + 1) b rest)
+
+most-step : (c b next : ℕ) (rest : List ℕ)
+    → (EncodeFrom c b (next ∷ rest) ≡ EncodeFrom (c + 1) b rest) × (next ≡ b) × (c < 255)
+      ⊎ (EncodeFrom c b (next ∷ rest) ≡ c ∷ b ∷ EncodeFrom 1 next rest)
+    → length (EncodeFrom (c + 1) b rest) ≤ 2 + 2 * length rest
+    → length (EncodeFrom 1 next rest) ≤ 2 + 2 * length rest
+    → length (EncodeFrom c b (next ∷ rest)) ≤ 2 + 2 * length (next ∷ rest)
+most-step c b next rest (inl joined) more fresh =
+    let it : length (EncodeFrom (c + 1) b rest) ≤ 2 + 2 * length (next ∷ rest) = omega in
+    subst (λ x. length x ≤ 2 + 2 * length (next ∷ rest)) (sym joined.0) it
+most-step c b next rest (inr split) more fresh =
+    let it : length (c ∷ b ∷ EncodeFrom 1 next rest) ≤ 2 + 2 * length (next ∷ rest) = omega in
+    subst (λ x. length x ≤ 2 + 2 * length (next ∷ rest)) (sym split) it
+
+pub length-encode_from-most : (c b : ℕ) (l : List ℕ) → length (EncodeFrom c b l) ≤ 2 + 2 * length l
+length-encode_from-most c b [] = omega
+length-encode_from-most c b (next ∷ rest) =
+    most-step c b next rest (encode_from-cases c b next rest)
+      (length-encode_from-most (c + 1) b rest) (length-encode_from-most 1 next rest)
+
+pub expand-encode : (l : List ℕ) → Expand (Encode l) ≡ l
+expand-encode [] = refl
+expand-encode (x ∷ rest) = expand-encode_from 1 x rest ∙ replicate-one x rest
+
+pub valid-encode : (l : List ℕ) → IsEncoding (Encode l)
+valid-encode [] = tt
+valid-encode (x ∷ rest) = valid-encode_from 1 x rest (λ z. omega)
+
+pub length-encode : (l : List ℕ) → length (Encode l) ≤ 2 * length l
+length-encode [] = omega
+length-encode (x ∷ rest) = let it = length-encode_from-most 1 x rest in omega
+
+-- ---- Steps of `encode`'s loop
+
+pub scan-join : (input out : List ℕ) (w c b i k next : ℕ)
+    → get_elem? input i ≡ some next → k ≡ i + 1 → next ≡ b → c < 255
+    → take w out ++ EncodeFrom c b (drop i input) ≡ Encode input
+    → take w out ++ EncodeFrom (c + 1) b (drop k input) ≡ Encode input
+scan-join input out w c b i k next found e same small h =
+    ap (λ (r : List ℕ). take w out ++ r) (sym (encode_from-join c b next (drop k input) same small))
+    ∙ ap (λ (r : List ℕ). take w out ++ EncodeFrom c b r) (sym (drop-at input i k next found e))
+    ∙ h
+
+pub scan-split : (input out : List ℕ) (w c b i k next : ℕ)
+    → get_elem? input i ≡ some next → k ≡ i + 1 → ¬ ((next ≡ b) × (c < 255))
+    → w + 2 ≤ length out
+    → take w out ++ EncodeFrom c b (drop i input) ≡ Encode input
+    → take (w + 2) (set (set out w c) (w + 1) b) ++ EncodeFrom 1 next (drop k input) ≡ Encode input
+scan-split input out w c b i k next found e apart room h =
+    ap (λ (t : List ℕ). t ++ EncodeFrom 1 next (drop k input)) (pair-written out w c b room)
+    ∙ append_assoc (take w out) (c ∷ b ∷ []) (EncodeFrom 1 next (drop k input))
+    ∙ ap (λ (r : List ℕ). take w out ++ r) (sym (encode_from-split c b next (drop k input) apart))
+    ∙ ap (λ (r : List ℕ). take w out ++ EncodeFrom c b r) (sym (drop-at input i k next found e))
+    ∙ h
+
+pub scan-done : (input out : List ℕ) (w c b i : ℕ) → length input ≤ i → w + 2 ≤ length out
+    → take w out ++ EncodeFrom c b (drop i input) ≡ Encode input
+    → take (w + 2) (set (set out w c) (w + 1) b) ≡ Encode input
+scan-done input out w c b i past room h =
+    pair-written out w c b room
+    ∙ ap (λ (r : List ℕ). take w out ++ EncodeFrom c b r) (sym (drop_of_length-le input past))
+    ∙ h
+
+pub no_room : (input out : List ℕ) (w c b i : ℕ) → w ≤ length out → length out < w + 2
+    → take w out ++ EncodeFrom c b (drop i input) ≡ Encode input
+    → length out < length (Encode input)
+no_room input out w c b i fits short h =
+    let whole = ap length h in
+    let parts = length-append (take w out) (EncodeFrom c b (drop i input)) in
+    let front = length-take_of_le w out fits in
+    let two = length-encode_from-two c b (drop i input) in
+    omega
+
+-- ---- Steps of `decode`'s loops
+
+pub pair-at : (l : List ℕ) (i c b : ℕ) → get_elem? l i ≡ some c → get_elem? l (i + 1) ≡ some b
+    → drop i l ≡ c ∷ b ∷ drop (i + 2) l
+pair-at l i c b first second =
+    drop-at l i (i + 1) c first refl ∙ ap (λ (r : List ℕ). c ∷ r) (drop-at l (i + 1) (i + 2) b second omega)
+
+pub check-step : (l : List ℕ) (i c : ℕ) → get_elem? l i ≡ some c → i + 2 ≤ length l
+    → (IsEncoding (drop i l) → (¬ (c ≡ 0)) × IsEncoding (drop (i + 2) l))
+      × (¬ (c ≡ 0) → IsEncoding (drop (i + 2) l) → IsEncoding (drop i l))
+      × (length (Expand (drop i l)) ≡ c + length (Expand (drop (i + 2) l)))
+check-step l i c first room =
+    let b = get_or l (i + 1) 0 in
+    let below : i + 1 < length l = omega in
+    let second : get_elem? l (i + 1) ≡ some b = get_elem?-eq-get_or l 0 below in
+    let rest = Expand (drop (i + 2) l) in
+    rw (pair-at l i c b first second)
+      (λ h. h, λ nz h. (nz, h), omega (length-append (replicate c b) rest, length-replicate c b))
+
+pub copies-start : (l out X : List ℕ) (at w c b k : ℕ)
+    → get_elem? l at ≡ some c → get_elem? l (at + 1) ≡ some b → k ≡ c
+    → take w out ++ Expand (drop at l) ≡ X
+    → take w out ++ (replicate k b ++ Expand (drop (at + 2) l)) ≡ X
+copies-start l out X at w c b k first second kc h =
+    ap (λ (m : ℕ). take w out ++ (replicate m b ++ Expand (drop (at + 2) l))) kc
+    ∙ ap (λ (r : List ℕ). take w out ++ Expand r) (sym (pair-at l at c b first second))
+    ∙ h
+
+pub copies-step : (out E X : List ℕ) (w end b : ℕ) → w < end → w < length out
+    → take w out ++ (replicate (end - w) b ++ E) ≡ X
+    → take (w + 1) (set out w b) ++ (replicate (end - (w + 1)) b ++ E) ≡ X
+copies-step out E X w end b more below h =
+    ap (λ (t : List ℕ). t ++ (replicate (end - (w + 1)) b ++ E)) (take-set-push out w (w + 1) b refl below)
+    ∙ append_assoc (take w out) (b ∷ []) (replicate (end - (w + 1)) b ++ E)
+    ∙ ap (λ (r : List ℕ). take w out ++ (r ++ E)) (sym (replicate-pop (end - w) (end - (w + 1)) b omega omega))
+    ∙ h
+
+pub copies-done : (out E X : List ℕ) (w k b : ℕ) → k ≡ 0
+    → take w out ++ (replicate k b ++ E) ≡ X → take w out ++ E ≡ X
+copies-done out E X w k b z h = ap (λ (r : List ℕ). take w out ++ (r ++ E)) (sym (replicate-none k b z)) ∙ h
+
+pub pairs-done : (l out X : List ℕ) (w at : ℕ) → length l ≤ at
+    → take w out ++ Expand (drop at l) ≡ X → take w out ≡ X
+pairs-done l out X w at past h =
+    sym (append-nil (take w out))
+    ∙ ap (λ (r : List ℕ). take w out ++ Expand r) (sym (drop_of_length-le l past))
+    ∙ h

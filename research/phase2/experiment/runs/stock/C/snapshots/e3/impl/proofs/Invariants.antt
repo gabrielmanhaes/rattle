@@ -1,0 +1,22 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.stock.crate.given use reserve_order-given
+from Rattle.stock.specs use CanTakeOrder, count, need
+from RattleGenerated.Prelude use ◌≡◌
+from native.List use length
+
+abbrev pub reserve_order {𝓁} : reserve_order-given {𝓁, _}
+reserve_order = record {
+  loop-index = λ now.
+      (now.index ≤ length now.args.amounts.now)
+      × ((item : ℕ) → item < now.index → need now.args.amounts.now item ≤ count now.args.stock.old item);
+  loop-index-measure = λ now. length now.amounts - now.index;
+  loop-slot = λ now.
+      (now.slot ≤ length now.args.stock.old)
+      × CanTakeOrder now.args.stock.old now.args.amounts.now
+      × ((item : ℕ) → item < now.slot → count now.stock.old item + need now.args.amounts.now item ≡ count now.args.stock.old item)
+      × ((item : ℕ) → now.slot ≤ item → count now.stock.old item ≡ count now.args.stock.old item);
+  loop-slot-measure = λ now. length now.amounts - now.slot;
+}

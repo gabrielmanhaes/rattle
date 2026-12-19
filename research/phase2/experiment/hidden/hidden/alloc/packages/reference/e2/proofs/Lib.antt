@@ -1,0 +1,66 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+use Rattle.freemap.crate.needs as needs
+from RattleGenerated.Prelude use Some
+from native.List use get_elem?, get_elem?-eq-get_or, get_or, get_or-set-ne, get_or-set_same, length, length-set, set
+from std.List use List
+from std.Bool use Bool, false, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto, at_bound)
+
+-- A cell that the code read has the value that it saw.
+cell_is : (l : List Bool) (n : ℕ) (v : Bool) → n < length l → get_elem? l n ≡ Some v → get_or l n false ≡ v
+cell_is l n v below is = grind (get_elem?-eq-get_or l false below, is)
+
+pub is_free-returns-then-not-free {𝓁} : needs.is_free-returns-then-not-free-goal {𝓁}
+is_free-returns-then-not-free known =
+    let at = known.args.at + known.loop-i.i in
+    let seen = cell_is known.args.free.now at known.element-free.value
+        (omega only (known.loop-i-test.is, known.requires)) known.element-free.is in
+    (λ no. absurd (grind only no),
+      λ all. let yes = all at omega (omega only known.loop-i-test.is) in
+        sym (known.if-not-free.is) ∙ sym seen ∙ yes)
+
+pub is_free-loop-i-preserved {𝓁} : needs.is_free-loop-i-preserved-goal {𝓁}
+is_free-loop-i-preserved known =
+    let (below, done) = known.loop-i.invariant in
+    let at = known.args.at + known.loop-i.i in
+    let seen = cell_is known.args.free.now at known.element-free.value
+        (omega only (known.loop-i-test.is, known.requires)) known.element-free.is in
+    (omega only (known.i.is, known.loop-i-test.is),
+      λ j low high.
+        let side : (j < at) ⊎ (j ≡ at) = omega only (high, known.i.is) in
+        elim side [
+          | inl before ↦ done j low before
+          | inr here ↦ subst (λ k. get_or known.args.free.now k false ≡ true) (sym here) (seen ∙ known.if-not-free.is)
+        ])
+
+pub fill-loop-i-preserved {𝓁} : needs.fill-loop-i-preserved-goal {𝓁}
+fill-loop-i-preserved known =
+    let (same_new, is_end, from, to, long, done, others) = known.loop-i.invariant in
+    let l = known.loop-i.free in
+    let i = known.loop-i.i in
+    let v = known.args.value in
+    let inside : i < length l = omega only (known.loop-i-test.is, is_end, known.requires, long) in
+    (same_new, is_end, omega only (from, known.i.is), omega only (known.i.is, known.loop-i-test.is),
+      length-set l i v ∙ long,
+      λ j low high.
+        let side : (j < i) ⊎ (j ≡ i) = omega only (high, known.i.is, from) in
+        elim side [
+          | inl before ↦ get_or-set-ne l i j v false (λ e. absurd (omega only (e, before))) ∙ done j low (omega only (before, from))
+          | inr here ↦ subst (λ k. get_or (set l i v) k false ≡ v) (sym here) (get_or-set_same l i v false inside)
+        ],
+      λ j side.
+        elim side [
+          | inl before ↦
+              get_or-set-ne l i j v false (λ e. absurd (omega only (e, before, from))) ∙ others j (inl before)
+          | inr after ↦
+              get_or-set-ne l i j v false (λ e. absurd (omega only (e, after, known.i.is)))
+                ∙ others j (inr (omega only (after, known.i.is)))
+        ])

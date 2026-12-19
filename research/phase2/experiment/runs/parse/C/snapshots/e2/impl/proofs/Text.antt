@@ -1,0 +1,55 @@
+-- What reading digits and skipping spaces does to a text.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from Rattle.parse.specs use
+    AreDigits, all_spaces, drop_trailing, lead_count, lead_value_after, value_after
+from native.List use drop, get_elem?, length
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+pub drop_at : (bytes : List ℕ) (index byte : ℕ)
+    → get_elem? bytes index ≡ some byte
+    → drop index bytes ≡ byte ∷ drop (index + 1) bytes
+drop_at [] _ _ e = absurd (grind only e)
+drop_at (_ ∷ _) zero _ e = grind only e
+drop_at (_ ∷ rest) (suc index) byte e = grind only (drop_at rest index byte e)
+
+-- Reading more digits never makes the number smaller.
+pub lead_grows : (earlier : ℕ) (text : List ℕ) → earlier ≤ lead_value_after earlier text
+lead_grows _ [] = omega
+lead_grows earlier (byte ∷ rest) = grind_qf only (lead_grows (earlier * 10 + (byte - 48)) rest)
+
+pub spaces_trail : (text : List ℕ) → all_spaces text ≡ true → drop_trailing text ≡ []
+spaces_trail [] _ = refl
+spaces_trail (byte ∷ rest) h = grind_qf only h
+
+-- Digits and then only spaces: trimming leaves just the digits.
+pub digits_then_spaces : (text : List ℕ)
+    → all_spaces (drop (lead_count text) text) ≡ true
+    → AreDigits (drop_trailing text) × (length (drop_trailing text) ≡ lead_count text)
+digits_then_spaces [] _ = (tt, refl)
+digits_then_spaces (byte ∷ rest) h = grind_qf (digits_then_spaces rest, spaces_trail (byte ∷ rest))
+
+-- Digits and then something other than spaces: trimming leaves that something, which isn't a digit.
+pub digits_then_other : (text : List ℕ)
+    → all_spaces (drop (lead_count text) text) ≡ false
+    → ¬ AreDigits (drop_trailing text)
+digits_then_other [] h _ = absurd (grind_qf only h)
+digits_then_other (byte ∷ rest) h are = grind_qf (digits_then_other rest)
+
+-- If trimming leaves digits, then only spaces follow the leading digits, which are all that is left.
+pub trimmed_digits : (text : List ℕ) (spaces : Bool)
+    → all_spaces (drop (lead_count text) text) ≡ spaces
+    → AreDigits (drop_trailing text)
+    → (spaces ≡ true) × (length (drop_trailing text) ≡ lead_count text)
+trimmed_digits text true h _ = (refl, (digits_then_spaces text h).1)
+trimmed_digits text false h are = absurd (digits_then_other text h are)
+
+-- What the trimmed text spells, if it is digits, is what its leading digits spell.
+pub trimmed_value : (earlier : ℕ) (text : List ℕ)
+    → AreDigits (drop_trailing text)
+    → value_after earlier (drop_trailing text) ≡ lead_value_after earlier text
+trimmed_value _ [] _ = refl
+trimmed_value earlier (byte ∷ rest) are = grind_qf (trimmed_value (earlier * 10 + (byte - 48)) rest)

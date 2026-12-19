@@ -1,0 +1,24 @@
+# FAQ: `select` (stakeholder's answers)
+
+- Q-max-index-ties: When several items share the largest value, `max_index` must return the first of them, the lowest position.
+- Q-best-fit-ties: When several items are equally the best fit, `best_fit` must return the first of them, the lowest position, the same rule as `max_index`.
+- Q-best-fit-limit: An item fits when it is at most `limit`; an item equal to `limit` fits exactly and is a perfect choice.
+- Q-best-fit-none: If every item is above `limit` (or the list is empty), `best_fit` returns `None`.
+- Q-kth-counting: `k` counts from 0, and repeated values count separately: `kth_smallest(&[5, 1, 4, 1], 1)` is `Some(1)`.
+- Q-kth-empty: For an empty list `kth_smallest` returns `None`, whatever `k` is.
+- Q-kth-past-end: (change 2) For a `k` past the end of a non-empty list, return the largest item, as if `k` were the last position.
+- Q-kth-huge-k: (change 2) Every `k` past the end gets the largest item, however large `k` is, including `usize::MAX`.
+- Q-kth-past-end-after-5: (change 5) Any `k` at or past the number of items gives `None` again, as originally.
+- Q-best-fit-sorted: (change 3) Yes, you may assume the list passed to `best_fit` is sorted from the smallest up, with repeats allowed; the callers guarantee it.
+- Q-best-fit-speed: (change 3) Lists have up to a few million boxes and we make hundreds of thousands of calls; each call should take time logarithmic in the list's length. One pass over the list per call is too slow.
+- Q-best-fit-precondition: (change 3) It is fine for the contract to require a sorted list.
+- Q-other-functions-change-3: (change 3) `max_index` and `kth_smallest` should behave exactly as before.
+- Q-kth-speed: The current speed of `kth_smallest` is fine; we have no performance requirement for it.
+- Q-max-index-speed: The current speed of `max_index` is fine.
+- Q-e4-scope: (change 4) The auditors asked about `max_index`; whether you also write `best_fit`'s choice among ties into its contract is up to you, but `best_fit` must keep returning the first of equal best fits.
+- Q-e4-implementation: (change 4) If `max_index` already returns the first of the largest items, it needn't change; we want the guarantee in its contract.
+- Q-e5-scope: (change 5) Only `kth_smallest`'s answer for a `k` past the end goes back to `None`; the fixes and changes to `best_fit` and `max_index` stay.
+- Q-mutation: The functions must not change the list or anything else.
+- Q-panics: No function may panic, for any input.
+- Q-algorithm: Which algorithm you use is up to you, as long as the results and the stated speed hold.
+- Q-signatures: The public names and signatures must not change.

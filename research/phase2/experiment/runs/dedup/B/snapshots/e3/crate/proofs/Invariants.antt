@@ -1,0 +1,29 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.dedup.crate.given use dedup-given, dedup_sorted-given
+from Rattle.dedup.crate.proofs.Steps use AtMost
+from Rattle.dedup.specs use firsts, firsts_after, has, runs, runs_after
+from native.List use drop, length, take
+from std.Bool use false, true
+from std.List use ◌∷◌
+from std.Path use ◌≡◌
+
+-- `top` is 0 or kept, and no kept item is above it; the search goes backwards from `kept` to `j`.
+abbrev pub dedup {𝓁} : dedup-given {𝓁, _}
+dedup = record {
+  loop-i = λ now. (now.kept ≤ now.i) × (now.i ≤ length now.items.old)
+      × (firsts_after (take now.kept now.items.old) (drop now.i now.items.old) ≡ firsts now.args.items.old)
+      × (has now.top (0 ∷ take now.kept now.items.old) ≡ true) × AtMost now.top (take now.kept now.items.old);
+  loop-i-measure = λ now. length now.items - now.i;
+  loop-j = λ now. (now.j ≤ now.kept) × (has now.x (drop now.j (take now.kept now.items.old)) ≡ false);
+  loop-j-measure = λ now. now.j;
+}
+
+abbrev pub dedup_sorted {𝓁} : dedup_sorted-given {𝓁, _}
+dedup_sorted = record {
+  loop-i = λ now. (now.kept ≤ now.i) × (now.i ≤ length now.items.old)
+      × (runs_after (take now.kept now.items.old) (drop now.i now.items.old) ≡ runs now.args.items.old);
+  loop-i-measure = λ now. length now.items - now.i;
+}

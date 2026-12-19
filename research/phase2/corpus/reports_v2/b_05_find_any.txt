@@ -1,0 +1,25 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: //build/adequacy_corpus/b/05_find_any/crate:subject
+
+find_any(items: &[u32], key: u32) -> Option<usize>  (src/lib.rt:13)
+    ensures (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key
+    ensures result ≡ None → ¬ specs.Has items.now key
+  Result: not shown to be fixed: the proof that two calls return the same failed, without values
+  Ran at 40 of 40 inputs tried: those that the requires was proved to admit
+  Result: OPEN: other verified implementations differ from this one; 4 of 168 tried were proved against this contract:
+    at ([1, 1], 1): this one gives Some(1); another gives Some(0)
+    at ([0, 0, 0], 0): this one gives Some(2); another gives Some(0)
+    at ([0; 8], 0): this one gives Some(7); another gives Some(3)
+    at ([0; 40], 0): this one gives Some(39); another gives Some(2)
+  Panics and ending: the mark rules out panics, but not never returning
+  Verified implementations that fail where this one doesn't:
+    at ([], 3): another verified implementation never returns
+    at ([0], 1): another verified implementation never returns
+    at ([1], 2): another verified implementation never returns
+    at ([1], 3): another verified implementation never returns
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 53

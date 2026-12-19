@@ -1,0 +1,24 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Numbers.Decimal use value_grows
+from Rattle.core.specs.Text.Char use is_ascii_digit
+from Rattle.parse.specs use lead_value_after
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+-- Taking the digit or stopping both leave at least what came before.
+stays : (earlier later : ℕ) (digit : Bool) → earlier ≤ later → earlier ≤ cond digit later earlier
+stays _ _ true grows = grows
+stays _ _ false _ = omega
+
+-- The leading digits only add to what came before them.
+pub lead_grows : (earlier : ℕ) (text : List ℕ) → earlier ≤ lead_value_after earlier text
+lead_grows _ [] = omega
+lead_grows earlier (byte ∷ rest) =
+    stays earlier (lead_value_after (earlier * 10 + (byte - 48)) rest) (is_ascii_digit byte)
+      (omega only (lead_grows (earlier * 10 + (byte - 48)) rest))
+
+pub ruleset default_tactic = (auto, value_grows, lead_grows)

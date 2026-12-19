@@ -1,0 +1,42 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use ℕ
+from native.List use get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, get_or-set_same
+from std.List use List
+from std.Option use some
+from std.Path use ◌≡◌
+use Rattle.stock.crate.needs as needs
+
+pub ruleset default_tactic = (auto)
+
+-- The count that the table holds at an index where it has an item.
+found : (xs : List ℕ) (i : ℕ) {x : ℕ} → get_elem? xs i ≡ some x → get_or xs i 0 ≡ x
+found xs i there = grind only (there, get_elem?-eq-get_or, get_elem?-eq-none)
+
+pub reserve-returns-then-amount-on_hand-clause-decides {𝓁} :
+    needs.reserve-returns-then-amount-on_hand-clause-decides-goal {𝓁}
+reserve-returns-then-amount-on_hand-clause-decides known = grind_qf (found known.args.stock.old known.args.item known.element-stock.is)
+
+pub reserve-returns-clause-decides {𝓁} : needs.reserve-returns-clause-decides-goal {𝓁}
+reserve-returns-clause-decides known = grind_qf (found known.args.stock.old known.args.item known.element-stock.is)
+
+pub reserve-returns-clause-takes {𝓁} : needs.reserve-returns-clause-takes-goal {𝓁}
+reserve-returns-clause-takes known = grind (found known.args.stock.old known.args.item known.element-stock.is, get_or-set_same)
+
+pub reserve-returns-clause-only_item {𝓁} : needs.reserve-returns-clause-only_item-goal {𝓁}
+reserve-returns-clause-only_item known = grind_qf (found known.args.stock.old known.args.item known.element-stock.is)
+
+pub release-returns-then-amount-on_hand-clause-decides {𝓁} :
+    needs.release-returns-then-amount-on_hand-clause-decides-goal {𝓁}
+release-returns-then-amount-on_hand-clause-decides known = grind_qf (found known.args.stock.old known.args.item known.element-stock.is)
+
+pub release-returns-clause-decides {𝓁} : needs.release-returns-clause-decides-goal {𝓁}
+release-returns-clause-decides known = grind_qf (found known.args.stock.old known.args.item known.element-stock.is)
+
+pub release-returns-clause-puts {𝓁} : needs.release-returns-clause-puts-goal {𝓁}
+release-returns-clause-puts known = grind (found known.args.stock.old known.args.item known.element-stock.is, get_or-set_same)
+
+pub release-returns-clause-only_item {𝓁} : needs.release-returns-clause-only_item-goal {𝓁}
+release-returns-clause-only_item known = grind_qf (found known.args.stock.old known.args.item known.element-stock.is)

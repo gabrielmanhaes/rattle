@@ -1,0 +1,51 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from Rattle.stock.crate.needs use
+    reserve_order-returns-then-have-need-clause-keeps-goal, reserve_order-returns-then-i-len-clause-keeps-goal
+from Rattle.stock.specs use count, need
+from native.List use ext_get_or, get_or-set-ne, get_or-set_same, length
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (with_elements, get_or-set_same, get_or-set-ne)
+
+below_or_not : (k i : ℕ) → (k < i) ⊎ (i ≤ k)
+below_or_not k i = grind
+
+-- A failed order's table: `mid` is `before` with the lines below `i` taken, and `after` is `mid` with them put back,
+-- so `after` is `before`.
+restored : (before mid after amounts : List ℕ) (i : ℕ)
+    → length mid ≡ length before
+    → length after ≡ length mid
+    → ((k : ℕ) → k < i → count mid k + need amounts k ≡ count before k)
+    → ((k : ℕ) → i ≤ k → count mid k ≡ count before k)
+    → ((k : ℕ) → k < i → k < length mid → count after k ≡ count mid k + need amounts k)
+    → ((k : ℕ) → i ≤ k → count after k ≡ count mid k)
+    → after ≡ before
+restored before mid after amounts i same kept taken rest back others =
+    ext_get_or 0 after before (kept ∙ same) λ k inside.
+      elim (below_or_not k i) [
+        inl below ↦ back k below (omega only (kept, inside)) ∙ taken k below
+      | inr above ↦ others k above ∙ rest k above
+      ]
+
+pub reserve_order-returns-then-i-len-clause-keeps {𝓁} : reserve_order-returns-then-i-len-clause-keeps-goal {𝓁}
+reserve_order-returns-then-i-len-clause-keeps known _ =
+    let (_, taken, rest) = known.loop-i.invariant in
+    known.end-stock
+    ∙ restored known.args.stock.old known.loop-i.stock known.borrow-put_back.new known.args.amounts.now
+        known.loop-i.i known.loop-i.stock-keeps_length known.borrow-put_back.length taken rest
+        known.put_back.ensures.back known.put_back.ensures.rest
+
+pub reserve_order-returns-then-have-need-clause-keeps {𝓁} : reserve_order-returns-then-have-need-clause-keeps-goal {𝓁}
+reserve_order-returns-then-have-need-clause-keeps known _ =
+    let (_, taken, rest) = known.loop-i.invariant in
+    known.end-stock
+    ∙ restored known.args.stock.old known.loop-i.stock known.borrow-put_back-then-have-need.new
+        known.args.amounts.now known.loop-i.i known.loop-i.stock-keeps_length
+        known.borrow-put_back-then-have-need.length taken rest known.put_back-then-have-need.ensures.back
+        known.put_back-then-have-need.ensures.rest

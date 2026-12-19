@@ -1,0 +1,25 @@
+-- `reserve_order` takes each item's units in turn.
+from RattleGenerated.Prelude use ThisTarget
+mod Order ⦃this_target : ThisTarget⦄ where
+
+from Rattle.stock.crate.needs use reserve_order-loop-taken-preserved-goal
+from Rattle.stock.crate.proofs.Counts use count_at, count_set_other, count_set_same
+from native.Decide use ℕ_discrete as dec_eq
+from std.Path use sym, ◌≡◌
+
+pub reserve_order-loop-taken-preserved {𝓁} : reserve_order-loop-taken-preserved-goal {𝓁}
+reserve_order-loop-taken-preserved known =
+    let (same_new, fills, done, left) = known.loop-taken.invariant in
+    let taken = known.loop-taken.taken in
+    let stock = known.loop-taken.stock in
+    let on_hand = count_at stock taken known.element-stock.is in
+    let wanted = count_at _ taken known.element-amounts.is in
+    let room = fills.1 taken in
+    let was = left taken omega in
+    (same_new, fills,
+      λ item below. elim (dec_eq item taken) [
+        | yes same ↦ rw (same, count_set_same stock taken _ (omega only (known.loop-taken-test.is,
+              known.len-4.ensures.value, fills.0, known.loop-taken.stock-keeps_length))) (omega (on_hand, wanted, room, was))
+        | no other ↦ rw (count_set_other stock taken item _ other) (done item omega)
+      ],
+      λ item above. rw (count_set_other stock taken item _ (λ e. omega (sym e, above))) (left item omega))

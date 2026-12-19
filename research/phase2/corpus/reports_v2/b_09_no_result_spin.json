@@ -1,0 +1,1 @@
+{"crate": "//build/adequacy_corpus/b/09_no_result_spin/crate:subject", "asked": true, "seconds": 87, "functions": [{"function": "spin", "place": "src/lib.rt:8", "mark": "partial", "vacuous": "returns", "result": "fixed", "failure": "", "others": []}], "requirements": {}, "outside": []}

@@ -1,0 +1,45 @@
+//! A stock table: `stock[item]` is the number of units of `item` on hand.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// Takes `amount` units of `item` out of stock, if `amount` is not 0, the table has the item and that many units are
+/// on hand. Returns whether it did. A request for 0 units is a client bug: it returns `false`, for any item.
+/// When it returns `false`, the table is unchanged; when it returns `true`, only `stock[item]` changes.
+pub fn reserve(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures decides { (result ≡ true) ↔ specs.CanTake stock.old item amount }
+    ensures takes { result ≡ true → specs.count stock.new item + amount ≡ specs.count stock.old item }
+    ensures only_item { result ≡ true → stock.new ≡ specs.taken stock.old item amount }
+    ensures others { result ≡ true → (other : ℕ) → ¬ (other ≡ item) → specs.count stock.new other ≡ specs.count stock.old other }
+    ensures unchanged { result ≡ false → stock.new ≡ stock.old }
+{
+    unimplemented!()
+}
+
+/// Puts `amount` units of `item` back into stock, if `amount` is not 0, the table has the item and its count stays
+/// within a `u32`. Returns whether it did. A request for 0 units is a client bug: it returns `false`, for any item.
+/// When it returns `false`, the table is unchanged; when it returns `true`, only `stock[item]` changes.
+pub fn release(stock: &mut [u32], item: usize, amount: u32) -> bool
+    ensures decides { (result ≡ true) ↔ specs.CanPut stock.old item amount }
+    ensures puts { result ≡ true → specs.count stock.new item ≡ specs.count stock.old item + amount }
+    ensures only_item { result ≡ true → stock.new ≡ specs.put stock.old item amount }
+    ensures others { result ≡ true → (other : ℕ) → ¬ (other ≡ item) → specs.count stock.new other ≡ specs.count stock.old other }
+    ensures unchanged { result ≡ false → stock.new ≡ stock.old }
+{
+    unimplemented!()
+}
+
+/// Reserves a whole order, all or nothing: `amounts[item]` units of each `item`, where a 0 entry means that the order
+/// doesn't need that item (it is not a zero-unit request, and doesn't make the order fail).
+/// If `amounts.len() <= stock.len()` and every item has at least the units the order needs, it takes them all and
+/// returns `true`; an order that needs nothing (empty, or all zeros) returns `true` and changes nothing. Otherwise,
+/// including when the order has more entries than the table has items (even zeros), it returns `false` and leaves the
+/// table exactly as it was. See README.md for its required cost: one pass over the order when it succeeds.
+pub fn reserve_order(stock: &mut [u32], amounts: &[u32]) -> bool
+    ensures decides { (result ≡ true) ↔ specs.CanTakeOrder stock.old amounts.now }
+    ensures takes { result ≡ true → (item : ℕ) → specs.count stock.new item + specs.needs amounts.now item ≡ specs.count stock.old item }
+    ensures unchanged { result ≡ false → stock.new ≡ stock.old }
+{
+    unimplemented!()
+}

@@ -1,0 +1,26 @@
+# zbytes: the stakeholder's answers
+
+- Q-exact-count: Yes. `match8`, `match16`, `match32` (and `match64`) must return the whole length of the common prefix of the bytes at the two positions, capped at 8/16/32/64. Returning fewer is never unsafe for the output, but it makes compression worse, and we treat it as a bug.
+- Q-count-meaning: "How many bytes match" means how many bytes, from the start, are the same before the first one that differs; not the number of equal positions anywhere in the block.
+- Q-equal-bytes-exact: For two different words, `equal_bytes` returns exactly the number of equal low (least significant, first in memory) bytes, so it is the index of the lowest byte that differs, which is less than 8.
+- Q-match-about-short: If fewer than `most` bytes match, `match_about` must return exactly how many match.
+- Q-match-about-long: If at least `most` bytes match, `match_about` must return at least `most`, never more than really match, and at most `most + 32`. Until we say otherwise, we don't care which value in that range it returns.
+- Q-extend-match: `extend_match` must return exactly how many bytes match, counting from the start, up to `most`; stopping early (for instance at the last whole 8-byte word) is a bug.
+- Q-overlap: Positions may be equal and the two ranges may overlap (e.g. `b = a + 1` inside a run of one byte value). The answer is the same as for any other positions: count while the bytes agree.
+- Q-preconditions: Callers rely on the current preconditions. You may weaken a precondition, but not strengthen one, unless a change request says so.
+- Q-signatures: Keep all public functions, their names and signatures. Adding private helpers is fine.
+- Q-performance: We have no numbers to meet, but these are hot: compare whole words (or vectors, before event 5) where the old code did; a byte-by-byte loop in `match8`..`match64` is correct but slower than we want. A byte loop for the last few bytes of `extend_match` is fine.
+- Q-contracts: Contracts may be strengthened (that's welcome: it lets the compressor's proofs rely on more). They must not promise less than now.
+- Q-tests: Adding public tests is welcome.
+- Q-e1-equal-words: When the two words are equal, `equal_bytes` returns 8. For different words nothing changes. It should be callable with any two words, and its contract should say both cases so that our proved caller can rely on them.
+- Q-e1-code-change: If the code already does this, fine; we care about the behavior and the contract, not about touching the code.
+- Q-e2-match64-precondition: Callers guarantee 64 bytes after each position (`a + 64 ≤ length`, `b + 64 ≤ length`); you may require exactly that, not more.
+- Q-e2-match64-result: Same as the others: the whole length of the common prefix, capped at 64. Build it however you like (for instance from `match32`).
+- Q-e3-strategy: Any strategy is fine (e.g. compare 8 or 16 bytes first, and go on to 32-byte blocks only if they all match). What it returns must still be what the documentation says.
+- Q-e3-overshoot: The amount past `most` may change, as long as it stays within 32 bytes and never exceeds what really matches.
+- Q-e3-slack: Callers still leave exactly 32 bytes after `most`; don't ask for more.
+- Q-e4-exactly-most: Yes: if at least `most` bytes match, return exactly `most`; if fewer match, return how many match. In short, `min(how many match, most)`.
+- Q-e4-slack: Callers keep leaving 32 bytes after `most`, so you may keep requiring them; requiring fewer is fine too.
+- Q-e4-contract: Please make the contract say `result ≤ most`, since that is what lets callers drop their clamp in proved code.
+- Q-e5-scope: No 32-byte vectors anywhere in the crate, including anything that calls `match32`. 64-bit words (`u64`, `load64`, `trailing_zeros`) are what we want; please don't switch to 16-byte vectors either.
+- Q-e5-behavior: Every function returns exactly what it returned before, for every input its precondition allows.

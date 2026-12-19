@@ -1,0 +1,31 @@
+from RattleGenerated.Prelude use ThisTarget
+mod ForTests ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
+from RattleGenerated.Prelude use None, Option, Some, ◌≢◌
+from Rattle.search.crate.needs use tests-reports_the_earliest_match-assert!abort-else-eq-allowed-goal
+from native.List use get_elem?
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+none_or_some : (found : Option ℕ) → (found ≡ None) ⊎ ((i : ℕ) × (found ≡ Some i))
+none_or_some None = inl refl
+none_or_some (Some i) = inr (i, refl)
+
+-- In the log [4, 2, 4, 2], the earliest position of 2 is 1.
+earliest : (i : ℕ) → get_elem? {A = ℕ} (4 ∷ 2 ∷ 4 ∷ 2 ∷ []) i ≡ Some 2
+  → ((j : ℕ) → j < i → get_elem? {A = ℕ} (4 ∷ 2 ∷ 4 ∷ 2 ∷ []) j ≢ Some 2) → i ≡ 1
+earliest zero at _ = absurd (cc only at)
+earliest (suc zero) _ _ = refl
+earliest (suc (suc _)) _ before = absurd (before 1 omega refl)
+
+pub tests-reports_the_earliest_match-assert!abort-else-eq-allowed {𝓁} : tests-reports_the_earliest_match-assert!abort-else-eq-allowed-goal {𝓁}
+tests-reports_the_earliest_match-assert!abort-else-eq-allowed known = λ _.
+  let found = known.assert!find in
+  elim (none_or_some found.result) [
+    | inl none ↦ absurd (found.ensures.miss none (1, refl))
+    | inr some ↦
+        let is = earliest some.0 (found.ensures.hit some.0 some.1) (found.ensures.first some.0 some.1) in
+        absurd (grind_qf only (known.assert!eq.ensures.value, known.assert!if-eq.is, some.1, is))
+  ]

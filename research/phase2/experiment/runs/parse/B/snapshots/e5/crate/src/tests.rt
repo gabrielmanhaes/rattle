@@ -1,0 +1,54 @@
+use super::*;
+
+#[test]
+fn reads_a_number()
+    panics_only_if { ⊤ }
+{
+    assert!(parse_u32(b"1234") == Some(1234));
+    assert!(parse_u32(b"4294967295") == Some(4294967295));
+    assert!(parse_u32(b"0000000042") == Some(42));
+}
+
+#[test]
+fn rejects_other_bytes()
+    panics_only_if { ⊤ }
+{
+    assert!(parse_u32(b"12a") == None);
+    assert!(parse_u32(b"-1") == None);
+}
+
+#[test]
+fn rejects_an_empty_field()
+    panics_only_if { ⊤ }
+{
+    assert!(parse_u32(b"") == None);
+    assert!(parse_u32(b"   ") == None);
+}
+
+#[test]
+fn rejects_spaces_around_a_number()
+    panics_only_if { ⊤ }
+{
+    assert!(parse_u32(b"  42 ") == None);
+    assert!(parse_u32(b" 7") == None);
+    assert!(parse_u32(b"7 ") == None);
+}
+
+#[test]
+fn rejects_a_space_inside_a_number()
+    panics_only_if { ⊤ }
+{
+    assert!(parse_u32(b"4 2") == None);
+    assert!(parse_u32(b" 4 2 ") == None);
+    assert!(parse_u32(b" 42 x") == None);
+}
+
+#[test]
+fn reads_a_prefix()
+    panics_only_if { ⊤ }
+{
+    let mut used = [0usize];
+    assert!(parse_prefix(b"42;rest", &mut used) == Some(42));
+    assert!(used[0] == 2);
+    assert!(parse_prefix(b"x42", &mut used) == None);
+}

@@ -1,0 +1,111 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.merge.crate.invariants.Merging use
+    at, head_at, head_or, kept_a, kept_b, kept_merged, kept_sorted
+from Rattle.merge.crate.needs use
+    is_sorted-loop-i-preserved-goal, is_sorted-returns-then-xs-xs-goal, merge-loop-k-preserved-goal,
+    merge-returns-clause-merged-goal, merge-returns-clause-sorted-goal
+from Rattle.merge.specs use BeginsMerge
+from Rattle.merge.specs.Order use Sorted
+from native.List use drop, get_or, length, take
+from std.Bool use false≢true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- `is_sorted`
+
+pub is_sorted-returns-then-xs-xs {𝓁} : is_sorted-returns-then-xs-xs-goal {𝓁}
+is_sorted-returns-then-xs-xs known =
+    let xs = known.args.xs.now in
+    let i = known.loop-i.i in
+    let (one, _) = known.loop-i.invariant in
+    let inside : i < length xs = omega only (known.loop-i-test.is, known.len.ensures.value) in
+    let here = at xs i known.element-xs.value known.element-xs.is in
+    let last = at xs (i - 1) known.element-xs-2.value known.element-xs-2.is in
+    ( λ e. absurd (false≢true e)
+    , λ sorted. absurd (omega only (sorted (i - 1) i (omega only one) inside, here, last, known.if-xs-xs.is)) )
+
+pub is_sorted-loop-i-preserved {𝓁} : is_sorted-loop-i-preserved-goal {𝓁}
+is_sorted-loop-i-preserved known =
+    let xs = known.args.xs.now in
+    let i = known.loop-i.i in
+    let (one, before) = known.loop-i.invariant in
+    let inside : i < length xs = omega only (known.loop-i-test.is, known.len.ensures.value) in
+    let here = at xs i known.element-xs.value known.element-xs.is in
+    let last = at xs (i - 1) known.element-xs-2.value known.element-xs-2.is in
+    let up_to : (p : ℕ) → p ≤ i → get_or xs p 0 ≤ get_or xs i 0 = λ p pi.
+        let side : (p < i) ⊎ (p ≡ i) = omega only pi in
+        elim side [
+          | inl lower ↦
+              let step = before p (i - 1) (omega only lower) (omega only one) (omega only inside) in
+              omega only (step, here, last, known.if-xs-xs.is)
+          | inr same ↦ omega only (ap (λ n. get_or xs n 0) same)
+        ] in
+    ( omega only known.i.is
+    , λ p q pq qi ql.
+        let side : (q < i) ⊎ (q ≡ i) = omega only (qi, known.i.is) in
+        elim side [
+          | inl lower ↦ before p q pq lower ql
+          | inr same ↦ subst (λ n. get_or xs p 0 ≤ get_or xs n 0) (sym same) (up_to p (omega only (pq, same)))
+        ] )
+
+-- ---- `merge`
+
+pub merge-loop-k-preserved {𝓁} : merge-loop-k-preserved-goal {𝓁}
+merge-loop-k-preserved known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let old = known.args.out.old in
+    let out = known.loop-k.out in
+    let i = known.loop-k.i in
+    let j = known.loop-k.j in
+    let k = known.loop-k.k in
+    let after = known.after-if-j-len in
+    let room : k < length out = omega only (known.if-k-len.is, known.len.ensures.value) in
+    elim after.branch [
+      | inl way ↦
+          let x = way.element-a.value in
+          let first : x ≤ get_or (drop j b) 0 x = elim way.after-if-j-len-then-j-len.branch [
+              | inl ended ↦
+                  omega only (head_or b j x
+                    (omega only (ended.if-j-len-then-j-len.is, known.len-then-j-len.ensures.value)))
+              | inr more ↦
+                  omega only (head_at b j more.element-b.value x more.element-b.is,
+                    at a i x way.element-a.is, at a i more.element-a.value more.element-a.is, more.if-a-b.is)
+            ] in
+          kept_a a b old out after.out i j k after.i after.j known.k.result x known.loop-k.invariant
+            way.element-a.is first room way.out-is (way.i-is ∙ way.i.is) way.j-is known.k.is
+      | inr way ↦
+          let y = way.element-b.value in
+          let first : y < get_or (drop i a) 0 (y + 1) = elim way.not-then-i-len-then-j-len.branch [
+              | inl ended ↦
+                  omega only (head_or a i (y + 1)
+                    (omega only (ended.if-i-len-else-j-len.is, way.len-else-j-len.ensures.value)))
+              | inr more ↦
+                  omega only (head_at a i more.element-a.value (y + 1) more.element-a.is,
+                    at b j y way.element-b.is, at b j more.element-b.value more.element-b.is, more.if-a-b.is)
+            ] in
+          kept_b a b old out after.out i j k after.i after.j known.k.result y known.loop-k.invariant
+            way.element-b.is first room way.out-is way.i-is (way.j-is ∙ way.j.is) known.k.is
+    ]
+
+pub merge-returns-clause-sorted {𝓁} : merge-returns-clause-sorted-goal {𝓁}
+merge-returns-clause-sorted known =
+    let k = known.loop-k.k in
+    subst (λ out. Sorted (take k out)) (sym known.end-out)
+      (kept_sorted known.args.a.now known.args.b.now known.args.out.old known.loop-k.out known.loop-k.i
+        known.loop-k.j k known.requires.sorted_a known.requires.sorted_b known.loop-k.invariant)
+
+pub merge-returns-clause-merged {𝓁} : merge-returns-clause-merged-goal {𝓁}
+merge-returns-clause-merged known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let k = known.loop-k.k in
+    subst (λ out. BeginsMerge out k a b) (sym known.end-out)
+      (kept_merged a b known.args.out.old known.loop-k.out known.loop-k.i known.loop-k.j k
+        known.requires.sorted_a known.requires.sorted_b known.loop-k.invariant)

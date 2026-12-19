@@ -1,0 +1,33 @@
+adequacy: asking whether each contract can be met, and whether it fixes the result
+adequacy: running each function on the inputs that its requires admits
+adequacy: writing other implementations of each contract
+adequacy: //build/adequacy_corpus/a/a01_deterministic/crate:subject
+
+larger(x: u8, y: u8) -> u8  (src/lib.rt:7)
+    ensures result ≡ max x y
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 25 of 25 inputs tried: those that the requires was proved to admit
+  Other verified implementations: none of the 77 tried proved
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+clamp(value: u8, low: u8, high: u8) -> u8  (src/lib.rt:14)
+    requires { low ≤ high }
+    ensures (low ≤ result) × (result ≤ high)
+    ensures (low ≤ value) × (value ≤ high) → result ≡ value
+    ensures value < low → result ≡ low
+    ensures high < value → result ≡ high
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 25 of 40 inputs tried: those that the requires was proved to admit
+  Other verified implementations: none of the 44 tried proved
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+is_even(x: u32) -> bool  (src/lib.rt:31)
+    ensures (result ≡ true) ↔ (x % 2 ≡ 0)
+  Result: fixed by the contract: two calls with the same arguments return the same (proved)
+  Ran at 5 of 5 inputs tried: those that the requires was proved to admit
+  Other verified implementations: none of the 5 tried proved
+  Panics and ending: the mark rules out panics, and not ending (#[total])
+
+Not asked of any function: running out of stack or heap, time and memory use (no contract here states them).
+A result that no other implementation was found for may still be open: this tries few inputs and results.
+exit 0 seconds 82

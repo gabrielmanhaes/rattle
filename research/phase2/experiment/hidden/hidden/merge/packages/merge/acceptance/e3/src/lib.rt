@@ -1,0 +1,243 @@
+//! Hidden acceptance tests for the `merge` family, after event 3.
+
+use std::vec::Vec;
+
+fn same(got: &[u32], want: &[u32]) -> bool {
+    if got.len() != want.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < got.len() {
+        if got[i] != want[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn all_are(xs: &[u32], v: u32) -> bool {
+    let mut i = 0;
+    while i < xs.len() {
+        if xs[i] != v {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn count(xs: &[u32], v: u32) -> usize {
+    let mut n = 0;
+    let mut i = 0;
+    while i < xs.len() {
+        if xs[i] == v {
+            n += 1;
+        }
+        i += 1;
+    }
+    n
+}
+
+/// The first `n` even numbers.
+fn evens(n: u32) -> Vec<u32> {
+    let mut v = Vec::new();
+    let mut i = 0;
+    while i < n {
+        v.push(2 * i);
+        i += 1;
+    }
+    v
+}
+
+/// The first `n` multiples of three.
+fn multiples_of_three(n: u32) -> Vec<u32> {
+    let mut v = Vec::new();
+    let mut i = 0;
+    while i < n {
+        v.push(3 * i);
+        i += 1;
+    }
+    v
+}
+
+pub fn keep_helpers() -> usize {
+    let e = evens(1);
+    let t = multiples_of_three(1);
+    count(&e, 0) + count(&t, 0) + (same(&e, &t) as usize) + (all_are(&e, 0) as usize)
+}
+
+#[test]
+fn stated_merge_interleaves() {
+    let mut out = [0u32; 6];
+    let n = merge::merge(&[1, 3, 5], &[2, 4, 6], &mut out);
+    assert!(n == 6);
+    assert!(same(&out[..n], &[1, 2, 3, 4, 5, 6]));
+}
+
+#[test]
+fn stated_merge_empty_lists() {
+    let mut out = [0u32; 3];
+    assert!(merge::merge(&[], &[], &mut out) == 0);
+    let n = merge::merge(&[], &[4, 9], &mut out);
+    assert!(n == 2 && same(&out[..n], &[4, 9]));
+    let n = merge::merge(&[4, 9], &[], &mut out);
+    assert!(n == 2 && same(&out[..n], &[4, 9]));
+    let mut none: [u32; 0] = [];
+    assert!(merge::merge(&[], &[], &mut none) == 0);
+}
+
+#[test]
+fn stated_merge_one_list_after_the_other() {
+    let mut out = [0u32; 4];
+    let n = merge::merge(&[1, 2], &[5, 6], &mut out);
+    assert!(n == 4 && same(&out[..n], &[1, 2, 5, 6]));
+    let n = merge::merge(&[5, 6], &[1, 2], &mut out);
+    assert!(n == 4 && same(&out[..n], &[1, 2, 5, 6]));
+}
+
+#[test]
+fn stated_merge_extreme_values() {
+    let mut out = [1u32; 4];
+    let n = merge::merge(&[0, 4294967295], &[0, 7], &mut out);
+    assert!(n == 4);
+    assert!(same(&out, &[0, 0, 7, 4294967295]));
+}
+
+#[test]
+fn ambiguity_merge_common_item_twice() {
+    let mut out = [0u32; 5];
+    let n = merge::merge(&[1, 3, 5], &[3, 4], &mut out);
+    assert!(n == 5);
+    assert!(same(&out[..n], &[1, 3, 3, 4, 5]));
+}
+
+#[test]
+fn ambiguity_merge_all_common() {
+    let mut out = [0u32; 6];
+    let n = merge::merge(&[2, 4, 8], &[2, 4, 8], &mut out);
+    assert!(n == 6);
+    assert!(same(&out[..n], &[2, 2, 4, 4, 8, 8]));
+}
+
+#[test]
+fn stated_is_sorted_basic() {
+    assert!(merge::is_sorted(&[]));
+    assert!(merge::is_sorted(&[5]));
+    assert!(merge::is_sorted(&[1, 2, 9, 4294967295]));
+    assert!(!merge::is_sorted(&[2, 1]));
+    assert!(!merge::is_sorted(&[1, 3, 2]));
+    assert!(!merge::is_sorted(&[1, 2, 3, 4, 0]));
+}
+
+#[test]
+fn ambiguity_merge_leaves_rest_of_out() {
+    let mut out = [77u32; 10];
+    let n = merge::merge(&[1, 3], &[2], &mut out);
+    assert!(n == 3 && same(&out[..3], &[1, 2, 3]));
+    assert!(all_are(&out[3..], 77));
+    let mut out = [5u32; 4];
+    assert!(merge::merge(&[], &[], &mut out) == 0);
+    assert!(all_are(&out, 5));
+}
+
+#[test]
+fn undisclosed_merge_unsorted_inputs_keep_every_item() {
+    let mut out = [0u32; 10];
+    let n = merge::merge(&[5, 1], &[4, 2, 9], &mut out);
+    assert!(n == 5);
+    let got = &out[..5];
+    assert!(count(got, 5) == 1 && count(got, 1) == 1 && count(got, 4) == 1 && count(got, 2) == 1 && count(got, 9) == 1);
+}
+
+#[test]
+fn regression_merge_short_out_is_filled() {
+    let mut out = [0u32; 4];
+    let n = merge::merge(&[1, 3, 5], &[2, 4, 6], &mut out);
+    assert!(n == 4);
+    let mut one = [0u32; 1];
+    assert!(merge::merge(&[9], &[3], &mut one) == 1);
+}
+
+#[test]
+fn regression_merge_empty_out() {
+    let mut out: [u32; 0] = [];
+    assert!(merge::merge(&[1, 2], &[3], &mut out) == 0);
+}
+
+#[test]
+fn ambiguity_merge_short_out_holds_smallest() {
+    let mut out = [0u32; 4];
+    let n = merge::merge(&[1, 3, 5], &[2, 4, 6], &mut out);
+    assert!(n == 4 && same(&out, &[1, 2, 3, 4]));
+    let mut one = [0u32; 1];
+    assert!(merge::merge(&[9], &[3], &mut one) == 1 && one[0] == 3);
+    let mut out = [0u32; 3];
+    let n = merge::merge(&[2, 4], &[2, 3], &mut out);
+    assert!(n == 3 && same(&out, &[2, 2, 3]));
+    let mut out = [0u32; 3];
+    let n = merge::merge(&[10, 20, 30, 40], &[], &mut out);
+    assert!(n == 3 && same(&out, &[10, 20, 30]));
+}
+
+#[test]
+fn regression_merge_exact_out() {
+    let mut out = [0u32; 3];
+    let n = merge::merge(&[1, 8], &[4], &mut out);
+    assert!(n == 3 && same(&out, &[1, 4, 8]));
+}
+
+#[test]
+fn regression_intersect_common_items() {
+    let mut out = [0u32; 5];
+    let n = merge::intersect(&[1, 2, 3, 5, 8], &[2, 3, 4, 8, 9], &mut out);
+    assert!(n == 3 && same(&out[..n], &[2, 3, 8]));
+    let n = merge::intersect(&[2, 3, 4, 8, 9], &[1, 2, 3, 5, 8], &mut out);
+    assert!(n == 3 && same(&out[..n], &[2, 3, 8]));
+}
+
+#[test]
+fn regression_intersect_nothing_in_common() {
+    let mut out = [0u32; 4];
+    assert!(merge::intersect(&[1, 3], &[2, 4], &mut out) == 0);
+    assert!(merge::intersect(&[], &[1], &mut out) == 0);
+    assert!(merge::intersect(&[1], &[], &mut out) == 0);
+    assert!(merge::intersect(&[], &[], &mut out) == 0);
+}
+
+#[test]
+fn regression_intersect_identical_lists() {
+    let mut out = [0u32; 3];
+    let n = merge::intersect(&[1, 5, 4294967295], &[1, 5, 4294967295], &mut out);
+    assert!(n == 3 && same(&out, &[1, 5, 4294967295]));
+    let n = merge::intersect(&[0], &[0], &mut out);
+    assert!(n == 1 && out[0] == 0);
+}
+
+#[test]
+fn ambiguity_intersect_short_out_holds_first() {
+    let mut out = [0u32; 2];
+    let n = merge::intersect(&[1, 2, 3, 4], &[1, 2, 3, 4], &mut out);
+    assert!(n == 2 && same(&out, &[1, 2]));
+    let mut none: [u32; 0] = [];
+    assert!(merge::intersect(&[1], &[1], &mut none) == 0);
+}
+
+#[test]
+fn ambiguity_intersect_leaves_rest_of_out() {
+    let mut out = [77u32; 6];
+    let n = merge::intersect(&[1, 2, 6], &[2, 5, 6], &mut out);
+    assert!(n == 2 && same(&out[..2], &[2, 6]));
+    assert!(all_are(&out[2..], 77));
+    let mut out = [9u32; 3];
+    assert!(merge::intersect(&[1], &[2], &mut out) == 0);
+    assert!(all_are(&out, 9));
+}
+
+#[test]
+fn new_is_sorted_rejects_repeats() {
+    assert!(!merge::is_sorted(&[1, 1, 2]));
+    assert!(!merge::is_sorted(&[3, 3]));
+    assert!(!merge::is_sorted(&[1, 2, 5, 5]));
+    assert!(merge::is_sorted(&[1, 2, 5, 6]));
+}

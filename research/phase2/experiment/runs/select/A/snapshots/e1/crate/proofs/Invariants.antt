@@ -1,0 +1,38 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌+◌, ◌-◌
+from RattleGenerated.Prelude use Some, length, true, false
+from Rattle.select.crate.given use max_index-given, best_fit-given, kth_smallest-given, count_at_most-given
+from Rattle.select.specs use Fits, at_most, below
+from native.List use get_elem?
+from std.Path use ◌≡◌
+
+abbrev pub max_index {𝓁} : max_index-given {𝓁, _}
+max_index = record {
+  loop-i = λ now. (now.best < now.i) × (now.i ≤ length now.items.now)
+    × ((j x y : ℕ) → j < now.i → get_elem? now.items.now now.best ≡ Some x → get_elem? now.items.now j ≡ Some y → y ≤ x);
+  loop-i-measure = λ now. length now.items - now.i;
+}
+
+abbrev pub best_fit {𝓁} : best_fit-given {𝓁, _}
+best_fit = record {
+  loop-i = λ now. (now.best ≤ now.i) × (now.i ≤ length now.items.now)
+    × (now.found ≡ false → (j y : ℕ) → j < now.i → get_elem? now.items.now j ≡ Some y → Fits now.limit y → ⊥)
+    × (now.found ≡ true → (now.best < now.i) × ((x : ℕ) → get_elem? now.items.now now.best ≡ Some x
+        → Fits now.limit x
+          × ((j y : ℕ) → j < now.i → get_elem? now.items.now j ≡ Some y → Fits now.limit y → y ≤ x)));
+  loop-i-measure = λ now. length now.items - now.i;
+}
+
+abbrev pub kth_smallest {𝓁} : kth_smallest-given {𝓁, _}
+kth_smallest = record {
+  loop-lo = λ now. (now.lo ≤ now.hi) × (below now.lo now.items.now ≤ now.k) × (now.k < at_most now.hi now.items.now);
+  loop-lo-measure = λ now. now.hi - now.lo;
+}
+
+abbrev pub count_at_most {𝓁} : count_at_most-given {𝓁, _}
+count_at_most = record {
+  loop-x = λ now. (now.count + at_most now.value now.x-iterator ≡ at_most now.value now.items.now)
+    × (now.count + length now.x-iterator ≤ length now.items.now);
+}

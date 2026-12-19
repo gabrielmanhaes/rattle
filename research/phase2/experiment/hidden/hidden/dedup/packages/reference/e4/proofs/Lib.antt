@@ -1,0 +1,167 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Steps
+from Prim.Native.Nat use ◌+◌, ◌<◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, swap_moves, take_next
+use Rattle.dedup.crate.needs as needs
+from Rattle.dedup.crate.proofs.Steps use
+    after_last, firsts_add, firsts_pass, has_at, has_not_after, nonzero_at, nonzero_zero, runs_add, runs_pass,
+    swap_back, swap_front, above_absent, at_most_raise, at_most_snoc, has_last, has_snoc
+from Rattle.dedup.specs use at_most, ends_with, firsts_after, has, nonzero, runs_after
+from native.Bool use eqb-eq-false_iff, eqb-eq-true_iff
+from native.List use drop, drop_of_length-le, take
+from std.Bool use false, true
+from std.Logic use inl, inr
+from std.Option use some
+from std.List use Permᴰ, [], ◌∷◌
+use std.List.Permᴰ
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto, at_bound)
+
+pub dedup-loop-j-preserved {𝓁} : needs.dedup-loop-j-preserved-goal {𝓁}
+dedup-loop-j-preserved known =
+    let items = known.loop-i.items in
+    let j = known.loop-j.j in
+    let more = take_next items j known.element-items-2.is in
+    rw known.j.is (omega only (known.loop-j.invariant.0, known.if-j-kept.is),
+      ap (has known.element-items.value) more
+        ∙ has_not_after known.element-items.value known.element-items-2.value (take j items)
+            known.loop-j.invariant.1 known.if-items-x.is)
+
+
+pub dedup-loop-i-preserved {𝓁} : needs.dedup-loop-i-preserved-goal {𝓁}
+dedup-loop-i-preserved known =
+    let items = known.loop-i.items in
+    let kept = known.loop-i.kept in
+    let top = known.loop-i.top in
+    let i = known.loop-i.i in
+    let x = known.element-items.value in
+    let inv = known.loop-i.invariant in
+    let found = known.element-items.is in
+    elim known.if-x-ne0.branch [
+    | inl outer ↦
+        let rest = nonzero (drop (i + 1) items) in
+        let at_x : nonzero (drop i items) ≡ x ∷ rest = nonzero_at items i x found outer.if-x-ne0.is in
+        elim outer.if-x-top.branch [
+        | inl mid ↦
+            let t = mid.element-items-2.value in
+            let front = swap_front items kept i x t inv.0 grind_qf in
+            let fresh = above_absent top x (take kept items) inv.3 mid.if-x-top.is in
+            rw (outer.items-is, outer.kept-is, outer.top-is, mid.items-is, mid.kept-is, mid.top-is, mid.kept.is, known.i.is)
+              (omega, grind_qf,
+                ap₂ (λ f r. firsts_after f (nonzero r)) front (swap_back items kept i x t inv.0)
+                  ∙ firsts_add (take kept items) rest x fresh ∙ ap (firsts_after (take kept items)) (sym at_x) ∙ inv.2,
+                ap (at_most x) front
+                  ∙ at_most_snoc x x (take kept items) (at_most_raise top x (take kept items) inv.3 (omega only mid.if-x-top.is)) omega,
+                λ _. ap (has x) front ∙ has_last x (take kept items),
+                Permᴰ.trans (swap_moves items i kept found mid.element-items-2.is) inv.5)
+        | inr mid ↦ elim mid.if-x-top-else-x-top.branch [
+          | inl other ↦ elim other.if-j-kept-then-x-top.branch [
+            | inl way ↦
+                let t = way.element-items-2.value in
+                let front = swap_front items kept i x t inv.0 grind_qf in
+                let fresh : has x (take kept items) ≡ false =
+                  subst (λ n. has x (take n items) ≡ false) way.if-j-kept-then-x-top.is other.loop-j.invariant.1 in
+                rw (outer.items-is, outer.kept-is, outer.top-is, mid.items-is, mid.kept-is, mid.top-is, other.items-is,
+                    other.kept-is, way.items-is, way.kept-is, way.kept.is, known.i.is)
+                  (omega, grind_qf,
+                    ap₂ (λ f r. firsts_after f (nonzero r)) front (swap_back items kept i x t inv.0)
+                      ∙ firsts_add (take kept items) rest x fresh ∙ ap (firsts_after (take kept items)) (sym at_x) ∙ inv.2,
+                    ap (at_most top) front ∙ at_most_snoc top x (take kept items) inv.3 mid.if-x-top.is,
+                    λ pos. ap (has top) front ∙ has_snoc top x (take kept items) (inv.4 pos),
+                    Permᴰ.trans (swap_moves items i kept found way.element-items-2.is) inv.5)
+            | inr way ↦
+                let seen : has x (take kept items) ≡ true = elim other.not-then-j-kept.branch [
+                  | inl stop ↦ absurd (way.if-j-kept-then-x-top.is (omega only (stop.if-j-kept.is, other.loop-j.invariant.0)))
+                  | inr stop ↦ has_at x other.loop-j.j kept items
+                      (stop.element-items-2.is ∙ ap some stop.if-items-x.is) stop.if-j-kept.is
+                ] in
+                rw (outer.items-is, outer.kept-is, outer.top-is, mid.items-is, mid.kept-is, mid.top-is, other.items-is,
+                    other.kept-is, way.items-is, way.kept-is, known.i.is)
+                  (omega, grind_qf,
+                    firsts_pass (take kept items) rest x seen ∙ ap (firsts_after (take kept items)) (sym at_x) ∙ inv.2,
+                    inv.3, inv.4, inv.5)
+            ]
+          | inr same ↦
+              let pos : 0 < top = omega only (outer.if-x-ne0.is, same.if-x-top-else-x-top.is) in
+              let seen : has x (take kept items) ≡ true =
+                subst (λ v. has v (take kept items) ≡ true) (sym same.if-x-top-else-x-top.is) (inv.4 pos) in
+              rw (outer.items-is, outer.kept-is, outer.top-is, mid.items-is, mid.kept-is, mid.top-is, same.items-is,
+                  same.kept-is, known.i.is)
+                (omega, grind_qf,
+                  firsts_pass (take kept items) rest x seen ∙ ap (firsts_after (take kept items)) (sym at_x) ∙ inv.2,
+                  inv.3, inv.4, inv.5)
+          ]
+        ]
+    | inr outer ↦
+        rw (outer.items-is, outer.kept-is, outer.top-is, known.i.is) (omega, grind_qf,
+          ap (firsts_after (take kept items)) (sym (nonzero_zero items i (found ∙ ap some outer.if-x-ne0.is))) ∙ inv.2,
+          inv.3, inv.4, inv.5)
+    ]
+
+pub dedup-returns-clause-distinct {𝓁} : needs.dedup-returns-clause-distinct-goal {𝓁}
+dedup-returns-clause-distinct known =
+    let items = known.loop-i.items in
+    let inv = known.loop-i.invariant in
+    let gone : drop known.loop-i.i items ≡ [] = drop_of_length-le items grind_qf in
+    let same : take known.loop-i.kept known.args.items.new ≡ firsts_after [] (nonzero known.args.items.old) =
+      ap (take known.loop-i.kept) known.end-items
+        ∙ ap (λ r. firsts_after (take known.loop-i.kept items) (nonzero r)) (sym gone) ∙ inv.2 in
+    ∣ subst (λ it. Permᴰ (take known.loop-i.kept known.args.items.new) it) same (Permᴰ.refl _) ∣₁
+
+pub dedup_sorted-loop-i-preserved {𝓁} : needs.dedup_sorted-loop-i-preserved-goal {𝓁}
+dedup_sorted-loop-i-preserved known =
+    let items = known.loop-i.items in
+    let kept = known.loop-i.kept in
+    let i = known.loop-i.i in
+    let x = known.element-items.value in
+    let inv = known.loop-i.invariant in
+    let found = known.element-items.is in
+    elim known.after-if-x-ne0.branch [
+    | inl way ↦
+        let fresh : ends_with x (take kept items) ≡ false = elim way.after-if-kept-eq0.branch [
+          | inl first ↦ subst (λ n. ends_with x (take n items) ≡ false) (sym first.if-kept-eq0.is) refl
+          | inr later ↦
+              after_last items kept x later.element-items-2.value (omega only later.if-kept-eq0.is)
+                  later.element-items-2.is
+                ∙ (eqb-eq-false_iff x later.element-items-2.value).1 (λ e. later.if-items-x.is (sym e))
+        ] in
+        let t = way.element-items-2.value in
+        rw (way.items-is, way.kept-is, way.kept.is, known.i.is) (omega, grind_qf,
+          ap₂ (λ f r. runs_after f (nonzero r)) (swap_front items kept i x t inv.0 grind_qf) (swap_back items kept i x t inv.0)
+            ∙ runs_add (take kept items) (nonzero (drop (i + 1) items)) x fresh
+            ∙ ap (runs_after (take kept items)) (sym (nonzero_at items i x found way.if-x-ne0.is))
+            ∙ inv.2,
+          Permᴰ.trans (swap_moves items i kept found way.element-items-2.is) inv.3)
+    | inr way ↦ elim way.not-then-x-ne0.branch [
+      | inl zero ↦
+          rw (way.items-is, way.kept-is, known.i.is) (omega, grind_qf,
+            ap (runs_after (take kept items)) (sym (nonzero_zero items i (found ∙ ap some zero.if-x-ne0.is))) ∙ inv.2, inv.3)
+      | inr same ↦
+          let seen : ends_with x (take kept items) ≡ true =
+            after_last items kept x same.element-items-2.value (omega only same.if-kept-eq0.is) same.element-items-2.is
+              ∙ (eqb-eq-true_iff x same.element-items-2.value).1 (sym same.if-items-x.is) in
+          rw (way.items-is, way.kept-is, known.i.is) (omega, grind_qf,
+            runs_pass (take kept items) (nonzero (drop (i + 1) items)) x seen
+              ∙ ap (runs_after (take kept items)) (sym (nonzero_at items i x found same.if-x-ne0.is))
+              ∙ inv.2,
+            inv.3)
+      ]
+    ]
+
+pub dedup-returns-clause-rearranges {𝓁} : needs.dedup-returns-clause-rearranges-goal {𝓁}
+dedup-returns-clause-rearranges known =
+    ∣ subst (λ l. Permᴰ l known.args.items.old) (sym known.end-items) known.loop-i.invariant.5 ∣₁
+
+pub dedup_sorted-returns-clause-rearranges {𝓁} : needs.dedup_sorted-returns-clause-rearranges-goal {𝓁}
+dedup_sorted-returns-clause-rearranges known =
+    ∣ subst (λ l. Permᴰ l known.args.items.old) (sym known.end-items) known.loop-i.invariant.3 ∣₁
+
+pub dedup-loop-i-init {𝓁} : needs.dedup-loop-i-init-goal {𝓁}
+dedup-loop-i-init known = (omega, omega, refl, refl, λ none. absurd (omega only none), Permᴰ.refl _)
+
+pub dedup_sorted-loop-i-init {𝓁} : needs.dedup_sorted-loop-i-init-goal {𝓁}
+dedup_sorted-loop-i-init known = (omega, omega, refl, Permᴰ.refl _)

@@ -1,0 +1,222 @@
+-- What the loops of `encode`, `decode` and `total_within` need of the specs: how a list of pairs reads from a place
+-- on, and how `Encode` grows a run or ends it.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.rle.specs use Encode, EncodeRun, Expand, IsPairs, IsValid
+from native.Bool use eqb, eqb-eq-true_iff, ltb, ltb-eq-true_iff
+from native.List use
+    drop, drop-eq-get_or-cons, drop-length, elements, ext_get_or, get_elem?, get_or, length,
+    length-replicate, lengths, replicate, replicate-append-replicate, set, take, take-take, take_left
+from native.Nat use min-eq_left
+from native.Numerals use add-one, add-two
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- Whole pairs
+
+pub pairs_of_even : (l : List ℕ) → length l % 2 ≡ 0 → IsPairs l ≡ true
+pairs_of_even [] _ = refl
+pairs_of_even (_ ∷ []) even = absurd (omega only even)
+pairs_of_even (_ ∷ _ ∷ rest) even = pairs_of_even rest (omega only even)
+
+pub not_pairs_of_odd : (l : List ℕ) → ¬ (length l % 2 ≡ 0) → IsPairs l ≡ false
+not_pairs_of_odd [] odd = absurd (odd refl)
+not_pairs_of_odd (_ ∷ []) _ = refl
+not_pairs_of_odd (_ ∷ _ ∷ rest) odd = not_pairs_of_odd rest (λ even. odd (omega only even))
+
+-- ---- Reading a list at a place
+
+pub get_or_found : (l : List ℕ) (i v : ℕ) → get_elem? l i ≡ some v → get_or l i 0 ≡ v
+get_or_found [] _ _ found = absurd (grind only found)
+get_or_found (_ ∷ _) zero _ found = grind only found
+get_or_found (_ ∷ rest) (suc i) v found = get_or_found rest i v found
+
+pub inside_found : (l : List ℕ) (i v : ℕ) → get_elem? l i ≡ some v → i < length l
+inside_found [] _ _ found = absurd (grind only found)
+inside_found (_ ∷ _) zero _ _ = omega
+inside_found (_ ∷ rest) (suc i) v found = omega only (inside_found rest i v found)
+
+pub drop_found : (l : List ℕ) (i v : ℕ) → get_elem? l i ≡ some v → drop i l ≡ v ∷ drop (i + 1) l
+drop_found l i v found =
+    rw (add-one i, ← get_or_found l i v found) (drop-eq-get_or-cons l i 0 (inside_found l i v found))
+
+-- The pair at `i`, and then the pairs after it.
+pub expand_drop : (l : List ℕ) (i : ℕ) → i + 1 < length l
+    → Expand (drop i l) ≡ replicate (get_or l i 0) (get_or l (i + 1) 0) ++ Expand (drop (i + 2) l)
+expand_drop l i inside =
+    rw (add-one i, add-two i)
+      (ap Expand
+        (drop-eq-get_or-cons l i 0 (omega only inside)
+          ∙ ap (λ (rest : List ℕ). get_or l i 0 ∷ rest) (drop-eq-get_or-cons l (suc i) 0 (omega only inside))))
+
+pub expand_drop-length : (l : List ℕ) (i : ℕ) → i + 1 < length l
+    → length (Expand (drop i l)) ≡ get_or l i 0 + length (Expand (drop (i + 2) l))
+expand_drop-length l i inside = ap length (expand_drop l i inside) ∙ omega lengths
+
+pub expand_end : (l : List ℕ) → Expand (drop (length l) l) ≡ []
+expand_end l = ap Expand (drop-length l)
+
+pub replicate_none : (byte : ℕ) (rest : List ℕ) → replicate 0 byte ++ rest ≡ rest
+unfolding replicate
+replicate_none _ _ = refl
+
+-- ---- Writing into a buffer
+
+-- A run filled in at `at` ends what is written so far.
+pub filled : (out new : List ℕ) (at count : ℕ) → at + count ≤ length out → length new ≡ count
+    → take (at + count) ((take at (take (at + count) out) ++ new) ++ drop (at + count) out) ≡ take at out ++ new
+filled out new at count fits long =
+    let front : take at (take (at + count) out) ≡ take at out =
+        take-take at (at + count) out ∙ ap (λ k. take k out) (min-eq_left (omega only fits)) in
+    let written : at + count ≡ length (take at (take (at + count) out) ++ new) = omega (lengths, fits, long) in
+    ap (λ k. take k ((take at (take (at + count) out) ++ new) ++ drop (at + count) out)) written
+    ∙ take_left (take at (take (at + count) out) ++ new) (drop (at + count) out)
+    ∙ ap (λ front'. front' ++ new) front
+
+-- A pair written at `at` ends what is written so far.
+pub pair_written : (out : List ℕ) (at count byte : ℕ) → at + 1 < length out
+    → take (at + 2) (set (set out at count) (at + 1) byte) ≡ take at out ++ count ∷ byte ∷ []
+pair_written out at count byte fits =
+    ext_get_or 0 _ _ (omega (lengths, fits)) (λ i _. grind (lengths, elements))
+
+-- ---- Runs
+
+pub run_grows : (byte count next : ℕ) (rest : List ℕ) → next ≡ byte → count < 255
+    → EncodeRun byte count (next ∷ rest) ≡ EncodeRun byte (count + 1) rest
+run_grows byte count next rest same below =
+    rw ((eqb-eq-true_iff next byte).1 same, (ltb-eq-true_iff count 255).1 below)
+
+pub run_ends : (byte count next : ℕ) (rest : List ℕ) → (next ≡ byte → 255 ≤ count)
+    → EncodeRun byte count (next ∷ rest) ≡ count ∷ byte ∷ EncodeRun next 1 rest
+run_ends byte count next rest full = grind_qf
+
+pub run_starts : (l : List ℕ) (byte : ℕ) → get_elem? l 0 ≡ some byte → EncodeRun byte 1 (drop 1 l) ≡ Encode l
+run_starts [] _ found = absurd (grind only found)
+run_starts (first ∷ rest) byte found =
+    let same : first ≡ byte = grind only found in
+    ap (λ b. EncodeRun b 1 rest) (sym same)
+
+replicate_one : (byte : ℕ) (rest : List ℕ) → replicate 1 byte ++ rest ≡ byte ∷ rest
+unfolding replicate
+replicate_one _ _ = refl
+
+expand_run : (byte count : ℕ) (rest : List ℕ) → Expand (EncodeRun byte count rest) ≡ replicate count byte ++ rest
+expand_run byte count [] = refl
+expand_run byte count (next ∷ rest) =
+    step (eqb next byte && ltb count 255) refl (expand_run byte (count + 1) rest) (expand_run next 1 rest)
+  where
+    step : (b : Bool) → (eqb next byte && ltb count 255) ≡ b
+        → Expand (EncodeRun byte (count + 1) rest) ≡ replicate (count + 1) byte ++ rest
+        → Expand (EncodeRun next 1 rest) ≡ replicate 1 next ++ rest
+        → Expand (cond b (EncodeRun byte (count + 1) rest) (count ∷ byte ∷ EncodeRun next 1 rest))
+          ≡ replicate count byte ++ next ∷ rest
+    step true test longer _ =
+        let same : next ≡ byte = grind_qf only test in
+        longer
+        ∙ ap (λ (front : List ℕ). front ++ rest) (sym (replicate-append-replicate count 1 byte))
+        ∙ append_assoc (replicate count byte) (replicate 1 byte) rest
+        ∙ ap (λ (back : List ℕ). replicate count byte ++ back) (replicate_one byte rest)
+        ∙ ap (λ (b : ℕ). replicate count byte ++ b ∷ rest) (sym same)
+    step false _ _ after =
+        ap (λ (back : List ℕ). replicate count byte ++ back) (after ∙ replicate_one next rest)
+
+valid_run : (byte count : ℕ) (rest : List ℕ) → 0 < count → IsValid (EncodeRun byte count rest) ≡ true
+valid_run byte count [] pos = grind only pos
+valid_run byte count (next ∷ rest) pos =
+    step (eqb next byte && ltb count 255) (valid_run byte (count + 1) rest (omega only pos)) (valid_run next 1 rest omega)
+  where
+    step : (b : Bool) → IsValid (EncodeRun byte (count + 1) rest) ≡ true → IsValid (EncodeRun next 1 rest) ≡ true
+        → IsValid (cond b (EncodeRun byte (count + 1) rest) (count ∷ byte ∷ EncodeRun next 1 rest)) ≡ true
+    step true longer _ = longer
+    step false _ after = grind only (pos, after)
+
+pub expand_encode : (l : List ℕ) → Expand (Encode l) ≡ l
+expand_encode [] = refl
+expand_encode (first ∷ rest) = expand_run first 1 rest ∙ replicate_one first rest
+
+pub valid_encode : (l : List ℕ) → IsValid (Encode l) ≡ true
+valid_encode [] = refl
+valid_encode (first ∷ rest) = valid_run first 1 rest omega
+
+-- ---- The steps of `decode`'s writing loop
+
+pub run_fits : (out input : List ℕ) (at i : ℕ) → i + 1 < length input → at ≤ length out
+    → length (Expand input) ≤ length out
+    → take at out ++ Expand (drop i input) ≡ Expand input
+    → at + get_or input i 0 + length (Expand (drop (i + 2) input)) ≤ length out
+run_fits out input at i inside below most before =
+    let sizes : length (take at out ++ Expand (drop i input)) ≡ length (Expand input) = ap length before in
+    omega (lengths, sizes, expand_drop-length input i inside, below, most)
+
+pub run_written : (out whole part input : List ℕ) (at count i byte : ℕ)
+    → i + 1 < length input → get_or input i 0 ≡ count → get_or input (i + 1) 0 ≡ byte
+    → at + count ≤ length out
+    → whole ≡ (take at (take (at + count) out) ++ part) ++ drop (at + count) out
+    → part ≡ replicate count byte
+    → take at out ++ Expand (drop i input) ≡ Expand input
+    → take (at + count) whole ++ Expand (drop (i + 2) input) ≡ Expand input
+run_written out whole part input at count i byte inside c b fits w p before =
+    let rest = Expand (drop (i + 2) input) in
+    let pair : Expand (drop i input) ≡ replicate count byte ++ rest = rw (c, b) at (expand_drop input i inside) in
+    ap (λ (o : List ℕ). take (at + count) o ++ rest) w
+    ∙ ap (λ (front : List ℕ). front ++ rest) (filled out part at count fits (ap length p ∙ length-replicate count byte))
+    ∙ append_assoc (take at out) part rest
+    ∙ ap (λ (r : List ℕ). take at out ++ (r ++ rest)) p
+    ∙ ap (λ (r : List ℕ). take at out ++ r) (sym pair)
+    ∙ before
+
+pub run_skipped : (out input : List ℕ) (at i : ℕ) → i + 1 < length input → get_or input i 0 ≡ 0
+    → take at out ++ Expand (drop i input) ≡ Expand input
+    → take at out ++ Expand (drop (i + 2) input) ≡ Expand input
+run_skipped out input at i inside none before =
+    let rest = Expand (drop (i + 2) input) in
+    let pair : Expand (drop i input) ≡ rest =
+        rw none at (expand_drop input i inside) ∙ replicate_none (get_or input (i + 1) 0) rest in
+    ap (λ (r : List ℕ). take at out ++ r) (sym pair) ∙ before
+
+pub decoded : (out input : List ℕ) (at i total : ℕ) → i ≡ length input → at ≤ length out
+    → total ≡ length (Expand input)
+    → take at out ++ Expand (drop i input) ≡ Expand input
+    → take total out ≡ Expand input
+decoded out input at i total end below is_total before =
+    let whole : take at out ≡ Expand input =
+        sym (append-nil (take at out))
+        ∙ ap (λ (r : List ℕ). take at out ++ r) (sym (ap (λ (k : ℕ). Expand (drop k input)) end ∙ expand_end input))
+        ∙ before in
+    let same : total ≡ at = omega (lengths, ap length whole, is_total, below) in
+    ap (λ (k : ℕ). take k out) same ∙ whole
+
+-- ---- The steps of `encode`'s loop
+
+pub grown : (out input : List ℕ) (at byte count i next : ℕ) → get_elem? input i ≡ some next → next ≡ byte
+    → count < 255
+    → take at out ++ EncodeRun byte count (drop i input) ≡ Encode input
+    → take at out ++ EncodeRun byte (count + 1) (drop (i + 1) input) ≡ Encode input
+grown out input at byte count i next found same below before =
+    ap (λ (r : List ℕ). take at out ++ r)
+      (sym (ap (EncodeRun byte count) (drop_found input i next found)
+        ∙ run_grows byte count next (drop (i + 1) input) same below))
+    ∙ before
+
+pub flushed : (out input : List ℕ) (at byte count i next : ℕ) → get_elem? input i ≡ some next
+    → (next ≡ byte → 255 ≤ count) → at + 1 < length out
+    → take at out ++ EncodeRun byte count (drop i input) ≡ Encode input
+    → take (at + 2) (set (set out at count) (at + 1) byte) ++ EncodeRun next 1 (drop (i + 1) input) ≡ Encode input
+flushed out input at byte count i next found full fits before =
+    let rest = EncodeRun next 1 (drop (i + 1) input) in
+    ap (λ (front : List ℕ). front ++ rest) (pair_written out at count byte fits)
+    ∙ append_assoc (take at out) (count ∷ byte ∷ []) rest
+    ∙ ap (λ (r : List ℕ). take at out ++ r)
+        (sym (ap (EncodeRun byte count) (drop_found input i next found)
+          ∙ run_ends byte count next (drop (i + 1) input) full))
+    ∙ before
+
+pub finished : (out input : List ℕ) (at byte count i : ℕ) → i ≡ length input → at + 1 < length out
+    → take at out ++ EncodeRun byte count (drop i input) ≡ Encode input
+    → take (at + 2) (set (set out at count) (at + 1) byte) ≡ Encode input
+finished out input at byte count i end fits before =
+    pair_written out at count byte fits
+    ∙ ap (λ (r : List ℕ). take at out ++ EncodeRun byte count r)
+        (sym (ap (λ (k : ℕ). drop k input) end ∙ drop-length input))
+    ∙ before

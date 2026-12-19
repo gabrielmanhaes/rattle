@@ -1,0 +1,34 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleGenerated.Prelude use length
+from Rattle.parse.crate.given use parse_prefix-given, parse_u32-given
+from Rattle.parse.specs use AreDigits, StartsWithDigit, lead_count, lead_value, lead_value_after, value_after
+from native.List use drop
+from std.Logic use ◌↔◌
+from std.Path use ◌≡◌
+
+abbrev pub parse_u32 {𝓁} : parse_u32-given {𝓁, _}
+parse_u32 = record {
+  loop-i = λ now.
+      now.i ≤ now.len
+      × (now.len ≡ length now.text.now)
+      × now.len ≤ 10
+      × now.value < 10 ^ now.i
+      × (AreDigits (drop now.i now.text.now) ↔ AreDigits now.text.now)
+      × (value_after now.value (drop now.i now.text.now) ≡ value_after 0 now.text.now);
+  loop-i-measure = λ now. now.len - now.i;
+}
+
+abbrev pub parse_prefix {𝓁} : parse_prefix-given {𝓁, _}
+parse_prefix = record {
+  loop-i = λ now.
+      now.i ≤ now.len
+      × (now.len ≡ length now.text.now)
+      × StartsWithDigit now.text.now
+      × now.value ≤ 4294967295
+      × (lead_value_after now.value (drop now.i now.text.now) ≡ lead_value now.text.now)
+      × (now.i + lead_count (drop now.i now.text.now) ≡ lead_count now.text.now);
+  loop-i-measure = λ now. now.len - now.i;
+}

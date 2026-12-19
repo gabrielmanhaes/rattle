@@ -1,0 +1,84 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+mod Merging
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.merge.crate.needs as needs
+from Rattle.merge.crate.invariants.Steps use AtMostAt
+from Merging use at-is, progress-eq, sorted-extend, sorted-take, step-a, step-b, take-prefix
+from native.List use get_or, length, set
+from std.Bool use false≢true
+from std.Logic use inl, inr
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+pub is_sorted-returns-then-xs-xs {𝓁} : needs.is_sorted-returns-then-xs-xs-goal {𝓁}
+is_sorted-returns-then-xs-xs known =
+    let xs = known.args.xs.now in
+    let i = known.loop-i.i in
+    let cur = at-is xs i _ known.element-xs.is in
+    let prev = at-is xs (i - 1) _ known.element-xs-2.is in
+    (λ e. absurd (false≢true e), λ s. let pair = s (i - 1) i omega omega in absurd omega)
+
+pub is_sorted-loop-i-preserved {𝓁} : needs.is_sorted-loop-i-preserved-goal {𝓁}
+is_sorted-loop-i-preserved known =
+    let xs = known.args.xs.now in
+    let i = known.loop-i.i in
+    let inv = known.loop-i.invariant in
+    let cur = at-is xs i _ known.element-xs.is in
+    let prev = at-is xs (i - 1) _ known.element-xs-2.is in
+    let step : get_or xs (i - 1) 0 ≤ get_or xs i 0 = omega in
+    (omega, sorted-extend xs i known.i.result known.i.is inv.0 inv.1 step)
+
+pub merge-loop-k-preserved {𝓁} : needs.merge-loop-k-preserved-goal {𝓁}
+merge-loop-k-preserved known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let out = known.loop-k.out in
+    let i = known.loop-k.i in
+    let j = known.loop-k.j in
+    let k = known.loop-k.k in
+    let after = known.after-if-i-len in
+    let kl : k < length out = omega in
+    elim after.branch [
+      inl way ↦
+        let il : i < length a = omega in
+        let x = at-is a i _ way.element-a.is in
+        let h : AtMostAt (get_or a i 0) b j =
+            elim way.after-if-j-len.branch [
+              inl w ↦ λ jl. absurd omega
+            | inr w ↦ λ jl.
+                let xa = at-is a i _ w.element-a.is in
+                let yb = at-is b j _ w.element-b.is in
+                omega
+            ] in
+        progress-eq a b (set out k (get_or a i 0)) after.out (i + 1) j (k + 1) after.i after.j known.k.result
+          (ap (λ v. set out k v) x ∙ sym way.out-is) (sym (way.i-is ∙ way.i.is)) (sym way.j-is) (sym known.k.is)
+          (step-a a b out i j k known.requires.sorted_a known.loop-k.invariant kl il h)
+    | inr way ↦
+        let jl : j < length b = omega in
+        let y = at-is b j _ way.element-b.is in
+        let h : i < length a → get_or b j 0 < get_or a i 0 =
+            elim way.not-then-i-len.branch [
+              inl w ↦ λ il. absurd omega
+            | inr w ↦ λ il.
+                let xa = at-is a i _ w.element-a.is in
+                let yb = at-is b j _ w.element-b.is in
+                omega
+            ] in
+        progress-eq a b (set out k (get_or b j 0)) after.out i (j + 1) (k + 1) after.i after.j known.k.result
+          (ap (λ v. set out k v) y ∙ sym way.out-is) (sym way.i-is) (sym (way.j-is ∙ way.j.is)) (sym known.k.is)
+          (step-b a b out i j k known.requires.sorted_b known.loop-k.invariant kl jl h)
+    ]
+
+pub merge-returns-clause-merged {𝓁} : needs.merge-returns-clause-merged-goal {𝓁}
+merge-returns-clause-merged known =
+    let inv = known.loop-k.invariant in
+    rw known.end-out (take-prefix known.loop-k.k known.loop-k.out _ _ inv.3 inv.4)
+
+pub merge-returns-clause-sorted {𝓁} : needs.merge-returns-clause-sorted-goal {𝓁}
+merge-returns-clause-sorted known =
+    rw known.end-out (sorted-take known.loop-k.out known.loop-k.k known.loop-k.invariant.5)

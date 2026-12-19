@@ -1,0 +1,13 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Lists
+pub mod Answers
+from Rattle.core.specs.Lemmas.Auto use auto
+pub from Rattle.dedup.crate.proofs.Answers use
+    dedup-returns-clause-distinct, dedup-returns-clause-rearranged, dedup-returns-clause-within,
+    dedup_sorted-loop-index-init, dedup_sorted-loop-index-preserved,
+    dedup_sorted-returns-then-len-eq0-clause-rearranged, keep_runs-loop-index-init,
+    keep_runs-loop-index-preserved
+
+pub ruleset default_tactic = (auto)

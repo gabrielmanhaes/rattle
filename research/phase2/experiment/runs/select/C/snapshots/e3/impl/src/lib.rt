@@ -1,0 +1,90 @@
+//! Picking items out of a list of numbers: a largest one, the best fit within a limit, and the k-th smallest.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// The position of a largest item, or `None` if there are no items.
+pub fn max_index(items: &[u32]) -> Option<usize>
+    ensures empty { result ≡ None → length items.now ≡ 0 }
+    ensures largest { (at : ℕ) → result ≡ Some at → specs.IsMaxAt items.now at }
+{
+    let len = items.len();
+    if len == 0 {
+        return None;
+    }
+    let (mut best, mut top, mut i) = (0, items[0], 1);
+    'scan: while i < len {
+        let x = items[i];
+        if x > top {
+            best = i;
+            top = x;
+        }
+        i += 1;
+    }
+    Some(best)
+}
+
+/// The position of the largest item that fits within `limit` (is at most `limit`), or `None` if no item fits.
+///
+/// `items` must be sorted by size, smallest first: on such a list this takes time logarithmic in its length (see
+/// README.md). On an unsorted list it still returns, without panicking, either `None` or a position within the
+/// list, but which one is unspecified.
+pub fn best_fit(items: &[u32], limit: u32) -> Option<usize>
+    ensures in_bounds { (at : ℕ) → result ≡ Some at → at < length items.now }
+    ensures none_fit { specs.IsSorted items.now → result ≡ None → specs.NoneFits items.now limit }
+    ensures best { specs.IsSorted items.now → (at : ℕ) → result ≡ Some at → specs.IsBestFitAt items.now limit at }
+{
+    let (mut lo, mut hi) = (0, items.len());
+    'search: while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if items[mid] <= limit {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if lo == 0 {
+        None
+    } else {
+        Some(lo - 1)
+    }
+}
+
+/// The k-th smallest item, counting from 0 and counting repeated values: the item that sorting would put at
+/// position `k`. If `k` is past the end (`k` is the number of items or more), the largest item, as for the last
+/// position. `None` exactly when there are no items.
+pub fn kth_smallest(items: &[u32], k: usize) -> Option<u32>
+    ensures past_end { result ≡ None → length items.now ≡ 0 }
+    ensures empty { length items.now ≡ 0 → result ≡ None }
+    ensures kth { (value : ℕ) → result ≡ Some value → specs.IsKthClamped items.now k value }
+{
+    let len = items.len();
+    if len == 0 {
+        return None;
+    }
+    let rank = if k < len { k } else { len - 1 };
+    let (mut lo, mut hi) = (0u32, u32::MAX);
+    'values: while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if count_at_most(items, mid) > rank {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    Some(lo)
+}
+
+/// How many items are at most `value`.
+fn count_at_most(items: &[u32], value: u32) -> usize
+    ensures { result ≡ specs.at_most value items.now }
+{
+    let mut count = 0;
+    for &x in items {
+        if x <= value {
+            count += 1;
+        }
+    }
+    count
+}

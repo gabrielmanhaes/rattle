@@ -1,0 +1,54 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Runs of bytes that agree at two places of a list, and how they join.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌≤◌
+from native.List use drop, drop-drop, drop-take, get_elem?, take, take-add, take-take
+from native.Nat use min-eq_left
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use none-ne-some, some, some-injective
+from std.Path use ap, ap₂, sym, ◌∙◌, ◌≡◌
+
+-- The n bytes at a are those at b.
+abbrev pub Same : (s : List ℕ) (a b n : ℕ) → Type 0
+Same s a b n = take n (drop a s) ≡ take n (drop b s)
+
+-- A shorter run of a run.
+pub within : (k n : ℕ) (l : List ℕ) → k ≤ n → take k l ≡ take k (take n l)
+within k n l h = sym (take-take k n l ∙ ap (λ (j : ℕ). take j l) (min-eq_left h))
+
+-- A run, and the run after it, make one run.
+pub joined : (s : List ℕ) (a b m r k : ℕ)
+    → k ≡ m + r
+    → Same s a b m
+    → take r (drop (a + m) s) ≡ take r (drop (b + m) s)
+    → Same s a b k
+joined s a b m r k sum first next =
+    ap (λ (j : ℕ). take j (drop a s)) sum
+    ∙ take-add m r (drop a s)
+    ∙ ap₂ (λ (p q : List ℕ). p ++ q) first
+        (ap (take r) (drop-drop m a s) ∙ next ∙ sym (ap (take r) (drop-drop m b s)))
+    ∙ sym (take-add m r (drop b s))
+    ∙ ap (λ (j : ℕ). take j (drop b s)) (sym sum)
+
+-- Each later part of a run is a run.
+pub later : (s : List ℕ) (a b m r k : ℕ)
+    → k ≡ m + r
+    → Same s a b k
+    → take r (drop (a + m) s) ≡ take r (drop (b + m) s)
+later s a b m r k sum same =
+    let rest : r ≡ k - m = omega only sum in
+    ap (take r) (sym (drop-drop m a s))
+    ∙ ap (λ (j : ℕ). take j (drop m (drop a s))) rest
+    ∙ sym (drop-take m k (drop a s))
+    ∙ ap (drop m) same
+    ∙ drop-take m k (drop b s)
+    ∙ ap (λ (j : ℕ). take j (drop m (drop b s))) (sym rest)
+    ∙ ap (take r) (drop-drop m b s)
+
+-- One byte, as a run.
+pub one_at : (s : List ℕ) (i x : ℕ) → get_elem? s i ≡ some x → take 1 (drop i s) ≡ x ∷ []
+one_at [] i x clash = absurd (none-ne-some x clash)
+one_at (y ∷ s) zero x is = ap (λ (z : ℕ). z ∷ []) (some-injective y x is)
+one_at (y ∷ s) (suc i) x is = one_at s i x is

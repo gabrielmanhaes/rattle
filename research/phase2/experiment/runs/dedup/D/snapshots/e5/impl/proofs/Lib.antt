@@ -1,0 +1,76 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Lists
+pub mod Firsts
+
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use swap_permutes
+use Rattle.dedup.crate.needs
+from Rattle.dedup.crate.proofs.Firsts use runs-firsts
+from Rattle.dedup.crate.proofs.Lists use step_kept, step_same
+from Rattle.dedup.specs use runs
+from native.List use length, take, take_of_length-le
+from std.List use List, Perm, [], ◌∷◌
+use std.List.Perm
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- dedup
+
+pub dedup-returns-clause-distinct {𝓁} : needs.dedup-returns-clause-distinct-goal {𝓁}
+dedup-returns-clause-distinct known =
+    rw (known.end-items, known.dedup_sorted.ensures.distinct)
+      (runs-firsts known.args.items.old known.borrow-sort_unstable.new known.sort_unstable.ensures.moves
+        known.sort_unstable.ensures.sorts)
+
+pub dedup-returns-clause-rearranged {𝓁} : needs.dedup-returns-clause-rearranged-goal {𝓁}
+dedup-returns-clause-rearranged known =
+    rw known.end-items
+      (Perm.trans known.dedup_sorted.ensures.rearranged (Perm.symm known.sort_unstable.ensures.permutes))
+
+-- ---- dedup_sorted
+
+pub dedup_sorted-returns-then-len-eq0-clause-rearranged {𝓁} :
+    needs.dedup_sorted-returns-then-len-eq0-clause-rearranged-goal {𝓁}
+dedup_sorted-returns-then-len-eq0-clause-rearranged known = rw known.end-items (Perm.refl _)
+
+-- The first item is a run of its own.
+first_run : (items : List ℕ) → take 1 items ≡ runs (take 1 items)
+first_run [] = refl
+first_run (_ ∷ _) = refl
+
+pub dedup_sorted-loop-i-init {𝓁} : needs.dedup_sorted-loop-i-init-goal {𝓁}
+dedup_sorted-loop-i-init known =
+    (omega, omega, omega only known.if-len-eq0.is, known.len-len.ensures.value,
+      first_run known.args.items.old, refl, Perm.refl _)
+
+pub dedup_sorted-loop-i-preserved {𝓁} : needs.dedup_sorted-loop-i-preserved-goal {𝓁}
+dedup_sorted-loop-i-preserved known =
+    let (least, below, within, len, runs_so_far, agree, moves) = known.loop-i.invariant in
+    elim known.if-items-items.branch [
+      | inl way ↦
+          let (x, y, at_kept, at_i, is) = way.swap.ensures.value in
+          let y_is : y ≡ known.element-items.value = grind only (at_i, known.element-items.is) in
+          let step = step_kept known.args.items.old known.loop-i.items known.loop-i.kept known.loop-i.i
+            least below runs_so_far agree at_kept at_i known.element-items-2.is
+            (λ e. way.if-items-items.is (sym y_is ∙ e)) in
+          rw (way.items-is, way.kept-is, way.kept.is, known.i.is, is)
+            (omega, omega only below, omega only known.loop-i-test.is, len, step.0, step.1,
+              Perm.trans (swap_permutes known.loop-i.items known.loop-i.kept known.loop-i.i at_kept at_i) moves)
+      | inr way ↦
+          let same = way.if-items-items.is in
+          let step = step_same known.args.items.old known.loop-i.items known.loop-i.kept known.loop-i.i
+            least runs_so_far agree known.element-items.is (rw same known.element-items-2.is) in
+          rw (way.items-is, way.kept-is, known.i.is)
+            (least, omega only below, omega only known.loop-i-test.is, len, step.0, step.1, moves)
+    ]
+
+pub dedup_sorted-returns-clause-distinct {𝓁} : needs.dedup_sorted-returns-clause-distinct-goal {𝓁}
+dedup_sorted-returns-clause-distinct known =
+    let (least, below, within, len, runs_so_far, agree, moves) = known.loop-i.invariant in
+    let whole : length known.args.items.old ≤ known.loop-i.i = omega only (len, known.loop-i-test.is) in
+    rw known.end-items (runs_so_far ∙ ap runs (take_of_length-le known.args.items.old whole))

@@ -1,0 +1,137 @@
+//! What the stakeholder requires of `bytes`, as callers whose contracts state it.
+//! Each public function here calls the API and states a required property in its `ensures`.
+//! A function in module `accepted` names an API function whose every allowed result is accepted.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from Rattle.format.specs.Bytes use little_endian };
+
+use bytes::{equal_bytes, extend_match, load16, load32, load64, match16, match32, match8, match_about};
+
+/// Requirement 1: the loads read the little-endian number at `at`.
+pub fn load32_example() -> u32
+    ensures { result ≡ 0x04030201 }
+{
+    load32(&[1, 2, 3, 4], 0)
+}
+
+pub fn load16_example() -> u16
+    ensures { result ≡ 0x0201 }
+{
+    load16(&[0, 1, 2], 1)
+}
+
+pub fn load64_example() -> u64
+    ensures { result ≡ 0x0807060504030201 }
+{
+    load64(&[1, 2, 3, 4, 5, 6, 7, 8], 0)
+}
+
+/// Change request 1: any two words may be given, and equal words have all 8 bytes equal.
+pub fn equal_bytes_of_equal_words(a: u64) -> usize
+    ensures { result ≡ 8 }
+{
+    equal_bytes(a, a)
+}
+
+/// Requirement 2: of two different words, fewer than 8 bytes are equal.
+pub fn equal_bytes_of_different_words(a: u64, b: u64) -> usize
+    requires { a ≢ b }
+    ensures { result < 8 }
+{
+    equal_bytes(a, b)
+}
+
+/// Requirement 2: it says how many of the low bytes are equal: all of them up to the first that differs.
+pub fn equal_bytes_counts(a: u64, b: u64) -> usize
+    ensures few { result ≤ 8 }
+    ensures equal { take result (little_endian 8 a) ≡ take result (little_endian 8 b) }
+    ensures longest { result < 8 → take (result + 1) (little_endian 8 a) ≢ take (result + 1) (little_endian 8 b) }
+{
+    equal_bytes(a, b)
+}
+
+/// Requirement 3: how many of the next 8 bytes match.
+pub fn match8_counts(s: &[u8], a: usize, b: usize) -> usize
+    requires a { a + 8 ≤ length s.now }
+    requires b { b + 8 ≤ length s.now }
+    ensures few { result ≤ 8 }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+    ensures longest { result < 8 → take (result + 1) (drop a s.now) ≢ take (result + 1) (drop b s.now) }
+{
+    match8(s, a, b)
+}
+
+/// Requirement 3: how many of the next 16 bytes match.
+pub fn match16_counts(s: &[u8], a: usize, b: usize) -> usize
+    requires a { a + 16 ≤ length s.now }
+    requires b { b + 16 ≤ length s.now }
+    ensures few { result ≤ 16 }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+    ensures longest { result < 16 → take (result + 1) (drop a s.now) ≢ take (result + 1) (drop b s.now) }
+{
+    match16(s, a, b)
+}
+
+/// Requirement 3: how many of the next 32 bytes match.
+pub fn match32_counts(s: &[u8], a: usize, b: usize) -> usize
+    requires a { a + 32 ≤ length s.now }
+    requires b { b + 32 ≤ length s.now }
+    ensures few { result ≤ 32 }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+    ensures longest { result < 32 → take (result + 1) (drop a s.now) ≢ take (result + 1) (drop b s.now) }
+{
+    match32(s, a, b)
+}
+
+/// Requirement 4: how many bytes match, if fewer than `most`; otherwise from `most` to `most + 32` matching bytes.
+pub fn match_about_counts(s: &[u8], a: usize, b: usize, most: usize) -> usize
+    requires a { a + most + 32 ≤ length s.now }
+    requires b { b + most + 32 ≤ length s.now }
+    ensures few { result ≤ most + 32 }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+    ensures longest { result < most → take (result + 1) (drop a s.now) ≢ take (result + 1) (drop b s.now) }
+{
+    match_about(s, a, b, most)
+}
+
+/// Requirement 5: extends a known match as far as it goes, up to `most`.
+pub fn extend_match_counts(s: &[u8], a: usize, b: usize, len: usize, most: usize) -> usize
+    requires a { a + most ≤ length s.now }
+    requires b { b + most ≤ length s.now }
+    requires len { len ≤ most }
+    requires equal { take len (drop a s.now) ≡ take len (drop b s.now) }
+    ensures within { len ≤ result × result ≤ most }
+    ensures equal { take result (drop a s.now) ≡ take result (drop b s.now) }
+    ensures longest { result < most → take (result + 1) (drop a s.now) ≢ take (result + 1) (drop b s.now) }
+{
+    extend_match(s, a, b, len, most)
+}
+
+/// Requirement 6: positions may be equal; then every byte matches.
+pub fn match8_same_position(s: &[u8], a: usize) -> usize
+    requires { a + 8 ≤ length s.now }
+    ensures { result ≡ 8 }
+{
+    match8(s, a, a)
+}
+
+pub fn extend_match_same_position(s: &[u8], a: usize, most: usize) -> usize
+    requires { a + most ≤ length s.now }
+    ensures { result ≡ most }
+{
+    extend_match(s, a, a, 0, most)
+}
+
+pub mod accepted {
+    use bytes::match_about as about;
+
+    /// Requirement 4: when at least `most` bytes match, any matching length up to `most + 32` will do.
+    pub fn match_about(s: &[u8], a: usize, b: usize, most: usize) -> usize
+        requires a { a + most + 32 ≤ length s.now }
+        requires b { b + most + 32 ≤ length s.now }
+    {
+        about(s, a, b, most)
+    }
+}

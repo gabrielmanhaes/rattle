@@ -1,0 +1,166 @@
+-- Facts about runs and pairs.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, take_next, written_next
+from Rattle.rle.specs use Expand, WellFormed
+from native.List use
+    drop, drop_of_length-le, get_elem?, length, length-append, length-drop, length-replicate, length-set, length-take_of_le, replicate,
+    replicate-append-replicate, set, take
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- The pair at `i`, and what follows it.
+pub drop_pair : (l : List ℕ) (i c b : ℕ) → get_elem? l i ≡ some c → get_elem? l (i + 1) ≡ some b
+    → drop i l ≡ c ∷ b ∷ drop (i + 2) l
+drop_pair l i c b at_c at_b =
+    let two : i + 1 + 1 ≡ i + 2 = omega in
+    drop_next l i at_c ∙ ap (λ rest. c ∷ rest) (drop_next l (i + 1) at_b ∙ ap (λ n. b ∷ drop n l) two)
+
+-- A pair after whole pairs adds its run.
+pub expand_pair : (front : List ℕ) (c b k : ℕ) → length front ≡ 2 * k
+    → Expand (front ++ c ∷ b ∷ []) ≡ Expand front ++ replicate c b
+expand_pair [] c b _ _ = append-nil (replicate c b)
+expand_pair (_ ∷ []) _ _ k odd = absurd (omega only odd)
+expand_pair (x ∷ y ∷ rest) c b k even =
+    ap (λ e. replicate x y ++ e) (expand_pair rest c b (k - 1) (omega only even))
+    ∙ sym (append_assoc (replicate x y) (Expand rest) (replicate c b))
+
+-- Fewer than two bytes stand for nothing.
+pub expand_short : (l : List ℕ) → length l ≤ 1 → Expand l ≡ []
+expand_short [] _ = refl
+expand_short (_ ∷ []) _ = refl
+expand_short (_ ∷ _ ∷ _) long = absurd (omega only long)
+
+-- Writing a pair at `o`.
+pub written_pair : (l : List ℕ) (o c b : ℕ) → o + 2 ≤ length l
+    → take (o + 2) (set (set l o c) (o + 1) b) ≡ take o l ++ c ∷ b ∷ []
+written_pair l o c b fits =
+    let two : o + 1 + 1 ≡ o + 2 = omega in
+    let longer : o + 1 < length (set l o c) = omega (length-set l o c) in
+    sym (ap (λ n. take n (set (set l o c) (o + 1) b)) two)
+    ∙ written_next (set l o c) (o + 1) b longer
+    ∙ ap (λ front. front ++ b ∷ []) (written_next l o c (omega only fits))
+    ∙ append_assoc (take o l) (c ∷ []) (b ∷ [])
+
+-- One more byte of a run, as decoding writes it.
+pub wrote_one : (front rest : List ℕ) (b n : ℕ)
+    → (front ++ b ∷ []) ++ (replicate n b ++ rest) ≡ front ++ (replicate (suc n) b ++ rest)
+unfolding replicate
+wrote_one front rest b n = append_assoc front (b ∷ []) (replicate n b ++ rest)
+
+-- A run of one byte.
+pub run_start : (l : List ℕ) (i b : ℕ) → get_elem? l i ≡ some b → take (i + 1) l ≡ take i l ++ replicate 1 b
+unfolding replicate
+run_start l i b at_b = take_next l i at_b
+
+-- One more byte of a run, as encoding reads it.
+pub run_next : (l : List ℕ) (i r b : ℕ) → take (i + r) l ≡ take i l ++ replicate r b → get_elem? l (i + r) ≡ some b
+    → take (i + (r + 1)) l ≡ take i l ++ replicate (r + 1) b
+unfolding replicate
+run_next l i r b so_far at_b =
+    let more : i + r + 1 ≡ i + (r + 1) = omega in
+    sym (ap (λ n. take n l) more)
+    ∙ take_next l (i + r) at_b
+    ∙ ap (λ front. front ++ replicate 1 b) so_far
+    ∙ append_assoc (take i l) (replicate r b) (replicate 1 b)
+    ∙ ap (λ run. take i l ++ run) (replicate-append-replicate r 1 b)
+
+-- ---- Steps of `encode`
+
+pub run_grows : (l : List ℕ) (i r r' b v : ℕ) → r' ≡ r + 1
+    → take (i + r) l ≡ take i l ++ replicate r b → get_elem? l (i + r) ≡ some v → v ≡ b
+    → take (i + r') l ≡ take i l ++ replicate r' b
+run_grows l i r r' b v is so_far at_v same =
+    ap (λ n. take (i + n) l) is
+    ∙ run_next l i r b so_far (at_v ∙ ap some same)
+    ∙ ap (λ n. take i l ++ replicate n b) (sym is)
+
+pub encode_step : (out input : List ℕ) (o i run b o' i' k : ℕ) → o' ≡ o + 2 → i' ≡ i + run → o + 2 ≤ length out
+    → o ≡ 2 * k → Expand (take o out) ≡ take i input → take (i + run) input ≡ take i input ++ replicate run b
+    → Expand (take o' (set (set out o run) (o + 1) b)) ≡ take i' input
+encode_step out input o i run b o' i' k is_o is_i fits even so_far runs =
+    let whole : length (take o out) ≡ 2 * k = length-take_of_le o out (omega only fits) ∙ even in
+    ap (λ n. Expand (take n (set (set out o run) (o + 1) b))) is_o
+    ∙ ap Expand (written_pair out o run b fits)
+    ∙ expand_pair (take o out) run b k whole
+    ∙ ap (λ e. e ++ replicate run b) so_far
+    ∙ sym runs
+    ∙ ap (λ n. take n input) (sym is_i)
+
+-- ---- Steps of `decode`
+
+pub decode_start : (out input whole : List ℕ) (o i c b count : ℕ) → count ≡ c
+    → get_elem? input i ≡ some c → get_elem? input (i + 1) ≡ some b
+    → take o out ++ Expand (drop i input) ≡ whole
+    → take o out ++ (replicate (count - 0) b ++ Expand (drop (i + 2) input)) ≡ whole
+decode_start out input whole o i c b count is at_c at_b so_far =
+    let all : count - 0 ≡ c = omega only is in
+    ap (λ n. take o out ++ (replicate n b ++ Expand (drop (i + 2) input))) all
+    ∙ ap (λ d. take o out ++ Expand d) (sym (drop_pair input i c b at_c at_b))
+    ∙ so_far
+
+pub decode_step : (out rest whole : List ℕ) (o k count b o' k' : ℕ) → o' ≡ o + 1 → k' ≡ k + 1 → k < count
+    → o < length out → take o out ++ (replicate (count - k) b ++ rest) ≡ whole
+    → take o' (set out o b) ++ (replicate (count - k') b ++ rest) ≡ whole
+decode_step out rest whole o k count b o' k' is_o is_k below fits so_far =
+    let left : suc (count - k') ≡ count - k = omega only (is_k, below) in
+    ap (λ n. take n (set out o b) ++ (replicate (count - k') b ++ rest)) is_o
+    ∙ ap (λ front. front ++ (replicate (count - k') b ++ rest)) (written_next out o b fits)
+    ∙ wrote_one (take o out) rest b (count - k')
+    ∙ ap (λ n. take o out ++ (replicate n b ++ rest)) left
+    ∙ so_far
+
+pub decode_next : (out input whole : List ℕ) (o i i' k count b : ℕ) → i' ≡ i + 2 → count ≤ k → k ≤ count
+    → take o out ++ (replicate (count - k) b ++ Expand (drop (i + 2) input)) ≡ whole
+    → take o out ++ Expand (drop i' input) ≡ whole
+unfolding replicate
+decode_next out input whole o i i' k count b is_i done most so_far =
+    let none : 0 ≡ count - k = omega only (done, most) in
+    ap (λ n. take o out ++ Expand (drop n input)) is_i
+    ∙ ap (λ n. take o out ++ (replicate n b ++ Expand (drop (i + 2) input))) none
+    ∙ so_far
+
+pub decode_end : (out input whole : List ℕ) (o i : ℕ) → length input - i ≤ 1
+    → take o out ++ Expand (drop i input) ≡ whole → take o out ≡ whole
+decode_end out input whole o i short so_far =
+    let nothing : Expand (drop i input) ≡ [] = expand_short (drop i input) (omega (length-drop i input, short)) in
+    sym (append-nil (take o out)) ∙ ap (λ e. take o out ++ e) (sym nothing) ∙ so_far
+
+pub decode_too_long : (out input whole : List ℕ) (o i c b : ℕ)
+    → get_elem? input i ≡ some c → get_elem? input (i + 1) ≡ some b → o ≤ length out
+    → take o out ++ Expand (drop i input) ≡ whole → o + c ≤ length whole
+decode_too_long out input whole o i c b at_c at_b fits so_far =
+    let rest = Expand (drop (i + 2) input) in
+    let all : take o out ++ (replicate c b ++ rest) ≡ whole =
+      ap (λ d. take o out ++ Expand d) (sym (drop_pair input i c b at_c at_b)) ∙ so_far in
+    omega (ap length all, length-append (take o out) (replicate c b ++ rest), length-append (replicate c b) rest,
+      length-replicate c b, length-take_of_le o out fits)
+
+-- ---- Well formed encodings
+
+pub wf_even : (l : List ℕ) → WellFormed l → length l ≡ 2 * (length l / 2)
+wf_even [] _ = omega
+wf_even (_ ∷ []) bad = absurd bad
+wf_even (_ ∷ _ ∷ rest) w = let r = wf_even rest w.1 in omega only r
+
+pub wf_first : (l : List ℕ) (i c b : ℕ) → get_elem? l i ≡ some c → get_elem? l (i + 1) ≡ some b
+    → WellFormed (drop i l) → (0 < c) × WellFormed (drop (i + 2) l)
+wf_first l i c b at_c at_b w = subst WellFormed (drop_pair l i c b at_c at_b) w
+
+pub wf_back : (l : List ℕ) (i c b : ℕ) → get_elem? l i ≡ some c → get_elem? l (i + 1) ≡ some b
+    → 0 < c → WellFormed (drop (i + 2) l) → WellFormed (drop i l)
+wf_back l i c b at_c at_b pos w = subst WellFormed (sym (drop_pair l i c b at_c at_b)) (pos, w)
+
+pub wf_end : (l : List ℕ) (i : ℕ) → length l ≤ i → WellFormed (drop i l)
+wf_end l i past = subst WellFormed (sym (drop_of_length-le l past)) tt
+
+pub expand_length_pair : (l : List ℕ) (i c b : ℕ) → get_elem? l i ≡ some c → get_elem? l (i + 1) ≡ some b
+    → length (Expand (drop i l)) ≡ c + length (Expand (drop (i + 2) l))
+expand_length_pair l i c b at_c at_b =
+    ap (λ d. length (Expand d)) (drop_pair l i c b at_c at_b)
+    ∙ length-append (replicate c b) (Expand (drop (i + 2) l))
+    ∙ ap (λ n. n + length (Expand (drop (i + 2) l))) (length-replicate c b)
+
+pub expand_length_end : (l : List ℕ) (i : ℕ) → length l ≤ i → length (Expand (drop i l)) ≡ 0
+expand_length_end l i past = ap (λ d. length (Expand d)) (drop_of_length-le l past)

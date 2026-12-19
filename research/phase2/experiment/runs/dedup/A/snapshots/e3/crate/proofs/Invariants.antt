@@ -1,0 +1,39 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.dedup.crate.given use dedup-given, dedup_sorted-given, seen-given
+from Rattle.dedup.specs use AtMost, Summarizes, firsts, firsts_after, has, runs, runs_after
+from native.List use drop, get_elem?, length, take
+from std.Bool use false
+from std.Option use some
+from std.Path use ◌≡◌
+
+abbrev pub dedup {𝓁} : dedup-given {𝓁, _}
+dedup = record {
+  loop-i = λ now. (now.kept ≤ now.i) × (now.i ≤ length now.items.old)
+      × (firsts_after (take now.kept now.items.old) (drop now.i now.items.old) ≡ firsts now.args.items.old)
+      × Summarizes now.items.old now.kept now.bounds now.lows now.highs now.blocks
+      × AtMost now.top now.kept now.items.old;
+  loop-i-measure = λ now. length now.items - now.i;
+}
+
+abbrev pub seen {𝓁} : seen-given {𝓁, _}
+seen = record {
+  loop-lo = λ now. (now.lo ≤ now.hi) × (now.hi ≤ now.blocks)
+      × ((s : ℕ) → get_elem? now.bounds.now now.lo ≡ some s → has now.x (take s now.items.now) ≡ false);
+  loop-lo-measure = λ now. now.hi - now.lo;
+  loop-b = λ now. (now.b ≤ now.blocks)
+      × ((s : ℕ) → get_elem? now.bounds.now now.b ≡ some s → has now.x (take s now.items.now) ≡ false);
+  loop-b-measure = λ now. now.blocks - now.b;
+  loop-p = λ now. ((e : ℕ) → get_elem? now.bounds.now (now.b + 1) ≡ some e → now.p ≤ e)
+      × (has now.x (take now.p now.items.now) ≡ false);
+  loop-p-measure = λ now. length now.items - now.p;
+}
+
+abbrev pub dedup_sorted {𝓁} : dedup_sorted-given {𝓁, _}
+dedup_sorted = record {
+  loop-i = λ now. (now.kept ≤ now.i) × (now.i ≤ length now.items.old)
+      × (runs_after (take now.kept now.items.old) (drop now.i now.items.old) ≡ runs now.args.items.old);
+  loop-i-measure = λ now. length now.items - now.i;
+}

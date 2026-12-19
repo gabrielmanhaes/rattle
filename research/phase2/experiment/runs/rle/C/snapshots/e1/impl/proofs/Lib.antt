@@ -1,0 +1,117 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Lists
+
+from Prim.Native.Nat use ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.rle.crate.needs as needs
+from Rattle.rle.crate.proofs.Lists use
+    decode-done, decode-finished, decode-starts, decode-valid, decode-writes, encoded-pair, run-grows,
+    run-starts, too-long, valid-finished, valid-pair, zero-count
+from Rattle.rle.specs use Expand
+from native.List use drop, length, length-set, set, take, take_of_length-le
+from std.Bool use false≢true
+from std.Logic use inl, inr
+from std.Option use some, some-injective
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- encode
+
+pub encode-run-init {𝓁} : needs.encode-run-init-goal {𝓁}
+encode-run-init known =
+    (omega, omega, omega,
+      run-starts known.args.input.now known.pairs.i known.element-input.value known.element-input.is)
+
+pub encode-run-preserved {𝓁} : needs.encode-run-preserved-goal {𝓁}
+encode-run-preserved known =
+    let run = known.run.invariant in
+    let found = known.element-input-2.is ∙ ap some known.if-input-byte.is in
+    rw known.count.is (omega, omega, omega,
+      run-grows known.args.input.now known.pairs.i known.run.count known.element-input.value found run.3)
+
+pub encode-pairs-preserved {𝓁} : needs.encode-pairs-preserved-goal {𝓁}
+encode-pairs-preserved known =
+    let inv = known.pairs.invariant in
+    let run = known.run.invariant in
+    let written = known.pairs.out in
+    let start = known.pairs.n in
+    let count = known.run.count in
+    let byte = known.element-input.value in
+    let fits : start + 2 ≤ length written = omega in
+    rw (known.n.is, known.i.is) (omega, omega,
+      omega (length-set (set written start count) (start + 1) byte, length-set written start count),
+      omega,
+      encoded-pair written known.args.input.now start known.pairs.i count byte fits inv.3 inv.4 run.3,
+      valid-pair written start count byte fits inv.3 run.0 inv.5)
+
+pub encode-returns-clause-decodes {𝓁} : needs.encode-returns-clause-decodes-goal {𝓁}
+encode-returns-clause-decodes known = λ m same.
+    let inv = known.pairs.invariant in
+    let is_n : known.pairs.n ≡ m = some-injective known.pairs.n m same in
+    let all : take known.pairs.i known.args.input.now ≡ known.args.input.now =
+      take_of_length-le known.args.input.now {i = known.pairs.i} omega in
+    rw (known.end-out, ← is_n) (inv.2, inv.4 ∙ all)
+
+-- ---- decode
+
+pub decode-copies-init {𝓁} : needs.decode-copies-init-goal {𝓁}
+decode-copies-init known =
+    let inv = known.pairs.invariant in
+    (omega, omega,
+      decode-starts known.pairs.out known.args.input.now known.pairs.n known.pairs.i
+        known.element-input.value known.element-input-2.value known.end.result
+        known.element-input.is known.element-input-2.is omega inv.2)
+
+pub decode-copies-preserved {𝓁} : needs.decode-copies-preserved-goal {𝓁}
+decode-copies-preserved known =
+    let inv = known.copies.invariant in
+    let written = known.copies.out in
+    let place = known.copies.n in
+    let byte = known.element-input-2.value in
+    let rest = Expand (drop (known.pairs.i + 2) known.args.input.now) in
+    rw known.n.is (omega,
+      omega (length-set written place byte),
+      decode-writes written rest place known.end.result byte known.copies-test.is omega ∙ inv.2)
+
+pub decode-pairs-preserved {𝓁} : needs.decode-pairs-preserved-goal {𝓁}
+decode-pairs-preserved known =
+    let inv = known.pairs.invariant in
+    let copies = known.copies.invariant in
+    let input = known.args.input.now in
+    rw known.i.is (omega, omega,
+      decode-done known.copies.out (Expand (drop (known.pairs.i + 2) input)) (Expand input) known.copies.n
+        known.end.result known.element-input-2.value known.copies-test.is copies.2,
+      decode-valid input known.pairs.i known.element-input.value known.element-input-2.value
+        known.element-input.is known.element-input-2.is omega inv.3)
+
+pub decode-returns-then-count-len-clause-fits {𝓁} : needs.decode-returns-then-count-len-clause-fits-goal {𝓁}
+decode-returns-then-count-len-clause-fits known = λ valid fits.
+    let inv = known.pairs.invariant in
+    let input = known.args.input.now in
+    let c = known.element-input.value in
+    let b = known.element-input-2.value in
+    absurd (elim known.after-if-count-eq0-2.branch [
+      inl way ↦
+        let invalid = zero-count input known.pairs.i c b known.element-input.is known.element-input-2.is
+          (sym known.count.is ∙ way.if-count-eq0.is) in
+        false≢true (sym invalid ∙ inv.3 ∙ valid)
+    | inr way ↦
+        omega (too-long known.pairs.out input known.pairs.n known.pairs.i c b inv.1
+          known.element-input.is known.element-input-2.is inv.2)
+    ])
+
+pub decode-returns-clause-decodes {𝓁} : needs.decode-returns-clause-decodes-goal {𝓁}
+decode-returns-clause-decodes known = λ m same.
+    let inv = known.pairs.invariant in
+    let is_n : known.pairs.n ≡ m = some-injective known.pairs.n m same in
+    let past : length known.args.input.now ≤ known.pairs.i = omega in
+    rw (known.end-out, ← is_n)
+      (inv.1, decode-finished known.pairs.out known.args.input.now known.pairs.n known.pairs.i past inv.2)
+
+pub decode-returns-clause-rejects {𝓁} : needs.decode-returns-clause-rejects-goal {𝓁}
+decode-returns-clause-rejects known = λ invalid.
+    let inv = known.pairs.invariant in
+    let past : length known.args.input.now ≤ known.pairs.i = omega in
+    absurd (false≢true (sym invalid ∙ valid-finished known.args.input.now known.pairs.i past inv.3))

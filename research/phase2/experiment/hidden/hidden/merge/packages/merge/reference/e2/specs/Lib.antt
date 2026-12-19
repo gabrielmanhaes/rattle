@@ -1,0 +1,21 @@
+-- What the contracts of `merge` mean.
+
+pub mod Order
+pub from Order use *
+
+from Prim.Native.Nat use ℕ, ◌<◌
+from RattleGenerated.Prelude use List, ◌⊎◌
+from native.List use get_or, length
+from std.Path use ◌≡◌
+
+-- `x` is one of the items of `xs`.
+abbrev pub In : ℕ → List ℕ → Type 0
+In x xs = (q : ℕ) × (q < length xs) × (get_or xs q 0 ≡ x)
+
+-- Each of the first `n` items of `out` is an item of `a` or of `b`.
+abbrev pub FromEither : List ℕ → ℕ → List ℕ → List ℕ → Type 0
+FromEither out n a b = (p : ℕ) → p < n → In (get_or out p 0) a ⊎ In (get_or out p 0) b
+
+-- Each of the first `n` items of `out` is an item of `a` and of `b`.
+abbrev pub FromBoth : List ℕ → ℕ → List ℕ → List ℕ → Type 0
+FromBoth out n a b = (p : ℕ) → p < n → In (get_or out p 0) a × In (get_or out p 0) b

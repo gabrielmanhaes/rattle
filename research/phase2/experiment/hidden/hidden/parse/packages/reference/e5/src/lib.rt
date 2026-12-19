@@ -1,0 +1,65 @@
+//! Reading unsigned decimal numbers from the fields of a text protocol.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// The number that `text` spells in ASCII decimal digits, or `None` if it isn't one.
+/// A number written with more than ten digits may be refused.
+pub fn parse_u32(text: &[u8]) -> Option<u32>
+    ensures reads {
+        specs.IsNumber text.now → length text.now ≤ 10 → specs.value text.now < 4294967296
+          → result ≡ Some (specs.value text.now)
+    }
+    ensures rejects { ¬ specs.IsNumber text.now → result ≡ None }
+    ensures exact { (n : ℕ) → result ≡ Some n → specs.IsNumeral text.now n }
+{
+    if text.len() == 0 || text.len() > 10 {
+        return None;
+    }
+    // At most ten digits, which can't overflow a `u64`, so the range is checked once, at the end.
+    let mut count: u32 = 0;
+    let mut value: u64 = 0;
+    for &byte in text {
+        if byte < b'0' || byte > b'9' {
+            return None;
+        }
+        value = value * 10 + (byte - b'0') as u64;
+        count += 1;
+    }
+    if value > 4_294_967_295 {
+        None
+    } else {
+        Some(value as u32)
+    }
+}
+
+/// The number that the ASCII digits at the start of `text` spell. `used[0]` gets how many there are.
+pub fn parse_prefix(text: &[u8], used: &mut [usize]) -> Option<u32>
+    requires { length used.old ≡ 1 }
+    ensures reads {
+        specs.StartsWithDigit text.now → specs.lead_value text.now < 4294967296
+          → (result ≡ Some (specs.lead_value text.now)) × (used.new ≡ [ specs.lead_count text.now ])
+    }
+    ensures rejects { ¬ specs.StartsWithDigit text.now → result ≡ None }
+    ensures exact {
+        (n : ℕ) → result ≡ Some n
+          → specs.StartsWithDigit text.now × (n ≡ specs.lead_value text.now) × (used.new ≡ [ specs.lead_count text.now ])
+    }
+{
+    let mut value: u32 = 0;
+    let mut count: usize = 0;
+    while count < text.len() && text[count] >= b'0' && text[count] <= b'9' {
+        let digit = (text[count] - b'0') as u32;
+        if value > 429_496_729 || (value == 429_496_729 && digit > 5) {
+            return None;
+        }
+        value = value * 10 + digit;
+        count += 1;
+    }
+    used[0] = count;
+    if count == 0 {
+        None
+    } else {
+        Some(value)
+    }
+}

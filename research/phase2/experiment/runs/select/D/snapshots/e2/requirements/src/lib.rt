@@ -1,0 +1,133 @@
+//! What the stakeholder requires of `select`, as callers whose contracts state it.
+//! Each public function here calls the API and states a required property in its `ensures`.
+//! A function in module `accepted` names an API function whose every allowed result is accepted.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use select::{best_fit, kth_smallest, max_index};
+
+/// Requirement 1: `max_index` returns `None` exactly when there are no items.
+pub fn max_index_none_exactly_when_empty(items: &[u32]) -> Option<usize>
+    ensures none_if_empty { length items.now ≡ 0 → result ≡ None }
+    ensures empty_if_none { result ≡ None → length items.now ≡ 0 }
+{
+    max_index(items)
+}
+
+/// Requirement 1: `max_index` returns the position of a largest item.
+pub fn max_index_is_largest(items: &[u32]) -> Option<usize>
+    ensures { (at : ℕ) → result ≡ Some at → specs.Largest items.now at }
+{
+    max_index(items)
+}
+
+/// Ties (stakeholder's answer): `max_index` returns the first of the largest items, the lowest position.
+pub fn max_index_takes_the_first_largest(items: &[u32]) -> Option<usize>
+    ensures { (at : ℕ) → result ≡ Some at → specs.FirstLargest items.now at }
+{
+    max_index(items)
+}
+
+/// Ties: of two equal largest items, `max_index` returns the first.
+pub fn max_index_takes_the_first_of_equals() -> Option<usize>
+    ensures { result ≡ Some 1 }
+{
+    max_index(&[2, 5, 5])
+}
+
+/// Requirement 2: `best_fit` returns `None` only when no item is at most `limit`.
+pub fn best_fit_none_when_nothing_fits(items: &[u32], limit: u32) -> Option<usize>
+    ensures { result ≡ None → specs.NoneAtMost items.now limit }
+{
+    best_fit(items, limit)
+}
+
+/// Requirement 2 and change request 1: an item fits when it is at most `limit`, an item equal to `limit` included;
+/// `best_fit` returns the position of an item that fits, and no item that fits is larger.
+pub fn best_fit_is_largest_fitting(items: &[u32], limit: u32) -> Option<usize>
+    ensures { (at : ℕ) → result ≡ Some at → specs.LargestAtMost items.now limit at }
+{
+    best_fit(items, limit)
+}
+
+/// Change request 1: the box of size 10 fits an order of size 10 exactly, and is the one wanted.
+pub fn best_fit_takes_an_exact_fit() -> Option<usize>
+    ensures { result ≡ Some 1 }
+{
+    best_fit(&[3, 10, 12], 10)
+}
+
+/// Ties (stakeholder's answer): `best_fit` returns the first of the items that fit best, the lowest position.
+pub fn best_fit_takes_the_first_best_fit(items: &[u32], limit: u32) -> Option<usize>
+    ensures { (at x : ℕ) → result ≡ Some at → specs.At items.now at x → specs.EarlierBelow items.now limit at x }
+{
+    best_fit(items, limit)
+}
+
+/// Ties: of two equal boxes that fit best, `best_fit` returns the first.
+pub fn best_fit_takes_the_first_of_equals() -> Option<usize>
+    ensures { result ≡ Some 0 }
+{
+    best_fit(&[7, 7], 10)
+}
+
+/// Change request 2: `kth_smallest` returns `None` exactly when there are no items, whatever `k` is.
+pub fn kth_smallest_none_exactly_when_empty(items: &[u32], k: usize) -> Option<u32>
+    ensures none_if_empty { length items.now ≡ 0 → result ≡ None }
+    ensures empty_if_none { result ≡ None → length items.now ≡ 0 }
+{
+    kth_smallest(items, k)
+}
+
+/// Requirement 3: for `k` within the list, `kth_smallest` returns what a sort would put at position `k`, counting
+/// repeats: at most `k` items are below it, and more than `k` are at most it.
+pub fn kth_smallest_is_kth(items: &[u32], k: usize) -> Option<u32>
+    ensures {
+        (value : ℕ) → result ≡ Some value → k < length items.now
+            → (specs.below value items.now ≤ k) × (k < specs.at_most value items.now)
+    }
+{
+    kth_smallest(items, k)
+}
+
+/// Change request 2: for `k` past the end, `kth_smallest` returns the largest item, as for the last position: every
+/// item is at most it, and some item is not below it.
+pub fn kth_smallest_past_end_is_largest(items: &[u32], k: usize) -> Option<u32>
+    ensures {
+        (value : ℕ) → result ≡ Some value → length items.now ≤ k
+            → (specs.below value items.now < length items.now) × (specs.at_most value items.now ≡ length items.now)
+    }
+{
+    kth_smallest(items, k)
+}
+
+/// Change request 2's example: the 100th percentile asks for `k` equal to the number of items.
+pub fn kth_smallest_at_the_end() -> Option<u32>
+    ensures { result ≡ Some 5 }
+{
+    kth_smallest(&[5, 1, 4, 1], 4)
+}
+
+/// Change request 2: rounding may ask for `k` further past the end.
+pub fn kth_smallest_far_past_the_end() -> Option<u32>
+    ensures { result ≡ Some 5 }
+{
+    kth_smallest(&[5, 1, 4, 1], usize::MAX)
+}
+
+/// Requirement 3's first example: repeated values count separately.
+pub fn kth_smallest_counts_repeats() -> Option<u32>
+    ensures { result ≡ Some 1 }
+{
+    kth_smallest(&[5, 1, 4, 1], 1)
+}
+
+/// Requirement 3's second example.
+pub fn kth_smallest_past_repeats() -> Option<u32>
+    ensures { result ≡ Some 4 }
+{
+    kth_smallest(&[5, 1, 4, 1], 2)
+}
+
+pub mod accepted {}

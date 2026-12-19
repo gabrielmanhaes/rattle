@@ -1,0 +1,254 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, same_or_not
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use List, length, Some, ◌⊎◌
+from native.List use get_elem?, get_or, set, get_elem?-eq-get_or, get_or-set_same, get_or-set-ne, length-set, elements, lengths
+from std.Path use ◌≡◌, refl
+from std.Logic use inl, inr
+from Rattle.merge.specs use AllBelow, FromBoth, FromEither, In, NonDecreasing, Sorted
+use Rattle.merge.crate.needs as needs
+
+-- What an item `x` at `i` of `l` says.
+item_is : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ Some x → (i < length l) × (get_or l i 0 ≡ x)
+item_is l i x h = (at_bound l i h, grind (get_elem?-eq-get_or l 0 (at_bound l i h), h))
+
+-- A strictly increasing list is non-decreasing.
+increasing_nondecreasing : (xs : List ℕ) → Sorted xs → NonDecreasing xs
+increasing_nondecreasing xs s p q pq ql = elim (same_or_not p q) [
+  | inl e ↦ grind (e)
+  | inr ne ↦ grind (s p q (omega) ql)
+  ]
+
+-- Writing `x` at `k`, after a sorted front of `k` items that are all at most `x`, keeps the front sorted.
+write_sorted : (out : List ℕ) (k x : ℕ) → k < length out
+  → ((p q : ℕ) → p ≤ q → q < k → get_or out p 0 ≤ get_or out q 0)
+  → ((p : ℕ) → p < k → get_or out p 0 ≤ x)
+  → (p q : ℕ) → p ≤ q → q < k + 1 → get_or (set out k x) p 0 ≤ get_or (set out k x) q 0
+write_sorted out k x room sorted below p q pq qk = grind (get_or-set_same, get_or-set-ne, sorted, below)
+
+-- Writing `x` at `k` keeps a bound `y` on the front if `x` is at most `y`.
+write_below : (out : List ℕ) (k x y : ℕ) → k < length out
+  → ((p : ℕ) → p < k → get_or out p 0 ≤ y) → x ≤ y
+  → (p : ℕ) → p < k + 1 → get_or (set out k x) p 0 ≤ y
+write_below out k x y room below xy p pk = grind (get_or-set_same, get_or-set-ne, below, xy)
+
+-- Writing an item of `a` or `b` at `k` keeps the front made of their items.
+write_from : (out a b : List ℕ) (k x : ℕ) → k < length out
+  → FromEither out k a b → In x a ⊎ In x b → FromEither (set out k x) (k + 1) a b
+write_from out a b k x room from hx p pk = elim (same_or_not k p) [
+  | inl e ↦ rw (← e, get_or-set_same out k x 0 room) hx
+  | inr ne ↦ rw (get_or-set-ne out k p x 0 ne) (from p (omega))
+  ]
+
+-- Writing `x` at `k`, after a strictly increasing front of `k` items that are all below `x`, keeps the front
+-- strictly increasing.
+write_increasing : (out : List ℕ) (k x : ℕ) → k < length out
+  → ((p q : ℕ) → p < q → q < k → get_or out p 0 < get_or out q 0)
+  → ((p : ℕ) → p < k → get_or out p 0 < x)
+  → (p q : ℕ) → p < q → q < k + 1 → get_or (set out k x) p 0 < get_or (set out k x) q 0
+write_increasing out k x room sorted below p q pq qk = grind (get_or-set_same, get_or-set-ne, sorted, below)
+
+-- Writing `x` at `k` keeps a strict bound `y` on the front if `x` is below `y`.
+write_under : (out : List ℕ) (k x y : ℕ) → k < length out
+  → ((p : ℕ) → p < k → get_or out p 0 < y) → x < y
+  → (p : ℕ) → p < k + 1 → get_or (set out k x) p 0 < y
+write_under out k x y room below xy p pk = grind (get_or-set_same, get_or-set-ne, below, xy)
+
+-- Writing an item of both `a` and `b` at `k` keeps the front made of their common items.
+write_both : (out a b : List ℕ) (k x : ℕ) → k < length out
+  → FromBoth out k a b → In x a → In x b → FromBoth (set out k x) (k + 1) a b
+write_both out a b k x room from xa xb p pk = elim (same_or_not k p) [
+  | inl e ↦ rw (← e, get_or-set_same out k x 0 room) (xa, xb)
+  | inr ne ↦ rw (get_or-set-ne out k p x 0 ne) (from p (omega))
+  ]
+
+-- The loop's step that takes the next item of `a`.
+took_a : (out a b : List ℕ) (i j k : ℕ)
+  → NonDecreasing a → k < length out → i < length a
+  → ((p q : ℕ) → p ≤ q → q < k → get_or out p 0 ≤ get_or out q 0)
+  → ((p : ℕ) → p < k → i < length a → get_or out p 0 ≤ get_or a i 0)
+  → ((p : ℕ) → p < k → j < length b → get_or out p 0 ≤ get_or b j 0)
+  → FromEither out k a b
+  → (j < length b → get_or a i 0 ≤ get_or b j 0)
+  → ((p q : ℕ) → p ≤ q → q < k + 1 → get_or (set out k (get_or a i 0)) p 0 ≤ get_or (set out k (get_or a i 0)) q 0)
+    × ((p : ℕ) → p < k + 1 → i + 1 < length a → get_or (set out k (get_or a i 0)) p 0 ≤ get_or a (i + 1) 0)
+    × ((p : ℕ) → p < k + 1 → j < length b → get_or (set out k (get_or a i 0)) p 0 ≤ get_or b j 0)
+    × FromEither (set out k (get_or a i 0)) (k + 1) a b
+took_a out a b i j k sa room ia sorted below_a below_b from xb =
+  ( write_sorted out k (get_or a i 0) room sorted (λ p pk. below_a p pk ia)
+  , λ p pk ia1. write_below out k (get_or a i 0) (get_or a (i + 1) 0) room
+      (λ p pk. grind (below_a p pk ia, sa i (i + 1) omega ia1)) (sa i (i + 1) omega ia1) p pk
+  , λ p pk jb. write_below out k (get_or a i 0) (get_or b j 0) room (λ p pk. below_b p pk jb) (xb jb) p pk
+  , write_from out a b k (get_or a i 0) room from (inl (i, ia, refl))
+  )
+
+-- The loop's step that takes the next item of `b`.
+took_b : (out a b : List ℕ) (i j k : ℕ)
+  → NonDecreasing b → k < length out → j < length b
+  → ((p q : ℕ) → p ≤ q → q < k → get_or out p 0 ≤ get_or out q 0)
+  → ((p : ℕ) → p < k → i < length a → get_or out p 0 ≤ get_or a i 0)
+  → ((p : ℕ) → p < k → j < length b → get_or out p 0 ≤ get_or b j 0)
+  → FromEither out k a b
+  → (i < length a → get_or b j 0 ≤ get_or a i 0)
+  → ((p q : ℕ) → p ≤ q → q < k + 1 → get_or (set out k (get_or b j 0)) p 0 ≤ get_or (set out k (get_or b j 0)) q 0)
+    × ((p : ℕ) → p < k + 1 → i < length a → get_or (set out k (get_or b j 0)) p 0 ≤ get_or a i 0)
+    × ((p : ℕ) → p < k + 1 → j + 1 < length b → get_or (set out k (get_or b j 0)) p 0 ≤ get_or b (j + 1) 0)
+    × FromEither (set out k (get_or b j 0)) (k + 1) a b
+took_b out a b i j k sb room jb sorted below_a below_b from xa =
+  ( write_sorted out k (get_or b j 0) room sorted (λ p pk. below_b p pk jb)
+  , λ p pk ia. write_below out k (get_or b j 0) (get_or a i 0) room (λ p pk. below_a p pk ia) (xa ia) p pk
+  , λ p pk jb1. write_below out k (get_or b j 0) (get_or b (j + 1) 0) room
+      (λ p pk. grind (below_b p pk jb, sb j (j + 1) omega jb1)) (sb j (j + 1) omega jb1) p pk
+  , write_from out a b k (get_or b j 0) room from (inr (j, jb, refl))
+  )
+
+pub ruleset default_tactic = (auto, at_bound, elements, lengths)
+
+pub merge-loop-k-preserved {𝓁} : needs.merge-loop-k-preserved-goal {𝓁}
+merge-loop-k-preserved known =
+  let (same_end, i_le, j_le, k_is, k_le, sorted, below_a, below_b, from) = known.loop-k.invariant in
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let out = known.loop-k.out in
+  let i = known.loop-k.i in
+  let j = known.loop-k.j in
+  let k = known.loop-k.k in
+  elim known.after-if-j-len.branch [
+  | inl way ↦
+      let (ia, xa) = item_is a i way.element-a.value way.element-a.is in
+      let room = at_bound out k way.element-out.is in
+      let xb : j < length b → get_or a i 0 ≤ get_or b j 0 = elim way.after-if-j-len-then-j-len.branch [
+        | inl w ↦ λ (jb : j < length b). absurd (grind (w.if-j-len-then-j-len.is, known.len-then-j-len.ensures.value, jb))
+        | inr w ↦ λ (jb : j < length b). grind (item_is a i w.element-a.value w.element-a.is, item_is b j w.element-b.value w.element-b.is, w.if-a-b.is, xa)
+        ] in
+      let (s, ba, bb, f) = took_a out a b i j k (increasing_nondecreasing a known.requires.sorted_a) room ia sorted below_a below_b from xb in
+      rw (way.out-is, way.i-is, way.j-is, way.i.is, known.k.is, ← xa)
+        (same_end, omega, j_le, omega, grind (length-set, room), s, ba, bb, f)
+  | inr way ↦
+      let (jb, xb) = item_is b j way.element-b.value way.element-b.is in
+      let room = at_bound out k way.element-out.is in
+      let xa : i < length a → get_or b j 0 ≤ get_or a i 0 = elim way.not-then-i-len-then-j-len.branch [
+        | inl w ↦ λ (ia : i < length a). absurd (grind (w.if-i-len-else-j-len.is, way.len-else-j-len.ensures.value, ia))
+        | inr w ↦ λ (ia : i < length a). grind (item_is a i w.element-a.value w.element-a.is, item_is b j w.element-b.value w.element-b.is, w.if-a-b.is, xb)
+        ] in
+      let (s, ba, bb, f) = took_b out a b i j k (increasing_nondecreasing b known.requires.sorted_b) room jb sorted below_a below_b from xa in
+      rw (way.out-is, way.i-is, way.j-is, way.j.is, known.k.is, ← xb)
+        (same_end, i_le, omega, omega, grind (length-set, room), s, ba, bb, f)
+  ]
+
+pub intersect-loop-k-preserved {𝓁} : needs.intersect-loop-k-preserved-goal {𝓁}
+intersect-loop-k-preserved known =
+  let (same_end, i_le, j_le, k_le, sorted, below_a, from) = known.loop-k.invariant in
+  let a = known.args.a.now in
+  let b = known.args.b.now in
+  let out = known.loop-k.out in
+  let i = known.loop-k.i in
+  let j = known.loop-k.j in
+  let k = known.loop-k.k in
+  let sa = known.requires.sorted_a in
+  let (ia, xa) = item_is a i known.element-a.value known.element-a.is in
+  let (jb, xb) = item_is b j known.element-b.value known.element-b.is in
+  -- Moving past `a`'s next item to any later one keeps the bound that it puts on the front.
+  let past : (r : ℕ) → i < r → (p : ℕ) → p < k → r < length a → get_or out p 0 < get_or a r 0 =
+    λ r ir p pk rl. grind (below_a p pk ia, sa i r ir rl) in
+  elim known.if-x-y.branch [
+  | inl way ↦
+      let r = way.advance-i.result in
+      let ir : i < r = grind (way.advance-i.ensures.after) in
+      let rl : r ≤ length a = way.advance-i.ensures.within in
+      rw (way.out-is, way.i-is, way.j-is, way.k-is) (same_end, rl, j_le, k_le, sorted, past r ir, from)
+  | inr way ↦ elim way.if-y-x.branch [
+    | inl w ↦
+        let r = w.advance-j.result in
+        let jr : j < r = grind (w.advance-j.ensures.after) in
+        let rl : r ≤ length b = w.advance-j.ensures.within in
+        rw (way.out-is, way.i-is, way.j-is, way.k-is, w.out-is, w.i-is, w.j-is, w.k-is)
+          (same_end, i_le, rl, k_le, sorted, below_a, from)
+    | inr w ↦
+        let room = at_bound out k w.element-out.is in
+        let same : get_or b j 0 ≡ get_or a i 0 = grind (xa, xb, way.if-x-y.is, w.if-y-x.is) in
+        rw (way.out-is, way.i-is, way.j-is, way.k-is, w.out-is, w.i-is, w.j-is, w.k-is, w.i.is, w.j.is, w.k.is, ← xa)
+          ( same_end, omega, omega, grind (length-set, room)
+          , write_increasing out k (get_or a i 0) room sorted (λ p pk. below_a p pk ia)
+          , λ p pk ia1. write_under out k (get_or a i 0) (get_or a (i + 1) 0) room
+              (λ p pk. past (i + 1) omega p pk ia1) (sa i (i + 1) omega ia1) p pk
+          , write_both out a b k (get_or a i 0) room from (i, ia, refl) (j, jb, same)
+          )
+    ]
+  ]
+
+-- Everything in `xs` from `from` up to and including index `hi` is below `t` if the item at `hi` is.
+below_up_to : (xs : List ℕ) (from hi t : ℕ) → Sorted xs → hi < length xs → get_or xs hi 0 < t
+  → AllBelow xs from (hi + 1) t
+below_up_to xs from hi t s hl ht p fp ph = elim (same_or_not p hi) [
+  | inl e ↦ rw e ht
+  | inr ne ↦ grind (s p hi (omega) hl, ht)
+  ]
+
+pub advance-loop-hi-preserved {𝓁} : needs.advance-loop-hi-preserved-goal {𝓁}
+advance-loop-hi-preserved known =
+  let (from_le, lo_le, hi_le, step1, below) = known.loop-hi.invariant in
+  let xs = known.args.xs.now in
+  let hi = known.loop-hi.hi in
+  let (hl, xv) = item_is xs hi known.element-xs.value known.element-xs.is in
+  let ht : get_or xs hi 0 < known.args.target = grind (xv, known.if-xs-target.is) in
+  let skipped = below_up_to xs known.args.from hi known.args.target known.requires.sorted hl ht in
+  elim known.if-step-len.branch [
+  | inl way ↦
+      rw (known.lo.is, way.hi-is, way.step-is, way.hi.is, way.step.is)
+        (omega, omega, grind (known.len-then-xs-target.ensures.value, way.if-step-len.is, hl), omega, skipped)
+  | inr way ↦
+      rw (known.lo.is, way.hi-is, way.step-is)
+        (omega, grind (way.len-hi.ensures.value, hl), grind (way.len-hi.ensures.value), step1, skipped)
+  ]
+
+pub advance-loop-lo-init {𝓁} : needs.advance-loop-lo-init-goal {𝓁}
+advance-loop-lo-init known =
+  let (from_le, lo_le, hi_le, step1, below) = known.loop-hi.invariant in
+  let xs = known.args.xs.now in
+  let hi = known.loop-hi.hi in
+  let reached : hi < length xs → known.args.target ≤ get_or xs hi 0 = elim known.not-then-hi-len.branch [
+    | inl way ↦ λ hl. absurd (grind (way.if-hi-len.is, known.len.ensures.value, hl))
+    | inr way ↦ λ hl. grind (item_is xs hi way.element-xs.value way.element-xs.is, way.if-xs-target.is)
+    ] in
+  (from_le, lo_le, hi_le, below, reached)
+
+pub advance-loop-lo-preserved {𝓁} : needs.advance-loop-lo-preserved-goal {𝓁}
+advance-loop-lo-preserved known =
+  let (from_le, lo_le, hi_le, below, reached) = known.loop-lo.invariant in
+  let xs = known.args.xs.now in
+  let mid = known.mid.result in
+  let mid_is = known.mid.is in
+  let test = known.loop-lo-test.is in
+  let (ml, xv) = item_is xs mid known.element-xs.value known.element-xs.is in
+  elim known.if-xs-target-2.branch [
+  | inl way ↦
+      let ht : get_or xs mid 0 < known.args.target = grind (xv, way.if-xs-target-2.is) in
+      rw (way.lo-is, way.hi-is, way.lo.is)
+        (omega, omega, hi_le, below_up_to xs known.args.from mid known.args.target known.requires.sorted ml ht, reached)
+  | inr way ↦
+      rw (way.lo-is, way.hi-is)
+        (from_le, omega, omega, below, λ ml2. grind (xv, way.if-xs-target-2.is))
+  ]
+
+pub is_sorted-returns-then-xs-xs {𝓁} : needs.is_sorted-returns-then-xs-xs-goal {𝓁}
+is_sorted-returns-then-xs-xs known =
+  let xs = known.args.xs.now in
+  let i = known.loop-i.i in
+  let (one, sorted) = known.loop-i.invariant in
+  let (_, x1) = item_is xs (i - 1) known.element-xs.value known.element-xs.is in
+  let (il, x2) = item_is xs i known.element-xs-2.value known.element-xs-2.is in
+  ( λ e p q pq ql. absurd (grind e)
+  , λ s. absurd (grind (s (i - 1) i omega il, x1, x2, known.if-xs-xs.is)) )
+
+pub is_sorted-loop-i-preserved {𝓁} : needs.is_sorted-loop-i-preserved-goal {𝓁}
+is_sorted-loop-i-preserved known =
+  let xs = known.args.xs.now in
+  let i = known.loop-i.i in
+  let (one, sorted) = known.loop-i.invariant in
+  let (_, x1) = item_is xs (i - 1) known.element-xs.value known.element-xs.is in
+  let (il, x2) = item_is xs i known.element-xs-2.value known.element-xs-2.is in
+  rw (known.i.is) (omega, λ p q pq qi ql. grind (sorted, x1, x2, known.if-xs-xs.is, il, one))

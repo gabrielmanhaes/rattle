@@ -1,0 +1,187 @@
+-- Reading a list's items by place, and counting them.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.select.specs use AllAtMost, IsBestFitAt, IsMaxAt, NoneFits, at_most, below
+from native.List use get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, length
+from native.Nat use eq-zero-or-pos, le_refl
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some, some-ne-none, some_inj
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Reading
+
+-- A place that holds an item is inside the list.
+pub inside_at : (xs : List ℕ) (i x : ℕ) → get_elem? xs i ≡ some x → i < length xs
+inside_at xs i x e = elim (eq-zero-or-pos (length xs - i)) [
+  | inl past ↦ absurd (cc only (e, get_elem?-eq-none xs {n = i} (omega only past)))
+  | inr within ↦ omega only within
+]
+
+-- What a place holds is what `get_or` reads there.
+pub read_at : (xs : List ℕ) (i : ℕ) {x : ℕ} → get_elem? xs i ≡ some x → get_or xs i 0 ≡ x
+read_at xs i there = grind only (there, get_elem?-eq-get_or, get_elem?-eq-none)
+
+-- Each place before `index + 1` is one before `index`, or `index` itself.
+upto_next : (P : ℕ → Type 0) (index next : ℕ) → next ≡ index + 1
+    → ((j : ℕ) → j < index → P j) → P index → (j : ℕ) → j < next → P j
+upto_next P index next is_next before last j inside = elim (eq-zero-or-pos (index - j)) [
+  | inl at_last ↦
+      let same : index ≡ j = omega only (at_last, inside, is_next) in
+      subst P same last
+  | inr earlier ↦ before j (omega only earlier)
+]
+
+-- ---- A largest item
+
+-- `new` holds a largest of the items before `next`, if `best` held one of those before `index`.
+pub max_step : (items : List ℕ) (best index next new : ℕ)
+    → best < index → index < length items → next ≡ index + 1
+    → ((j : ℕ) → j < index → get_or items j 0 ≤ get_or items best 0)
+    → ((get_or items best 0 < get_or items index 0) × (new ≡ index))
+      ⊎ ((get_or items index 0 ≤ get_or items best 0) × (new ≡ best))
+    → (new < next) × (next ≤ length items) × ((j : ℕ) → j < next → get_or items j 0 ≤ get_or items new 0)
+max_step items best index next new before inside is_next most choice = elim choice [
+  | inl way ↦
+      let more = way.0 in
+      let at_new : get_or items new 0 ≡ get_or items index 0 = ap (λ m. get_or items m 0) way.1 in
+      (omega only (way.1, is_next), omega only (inside, is_next),
+        upto_next (λ j. get_or items j 0 ≤ get_or items new 0) index next is_next
+          (λ j earlier. omega only (most j earlier, more, at_new)) (omega only at_new))
+  | inr way ↦
+      let less = way.0 in
+      let at_new : get_or items new 0 ≡ get_or items best 0 = ap (λ m. get_or items m 0) way.1 in
+      (omega only (way.1, before, is_next), omega only (inside, is_next),
+        upto_next (λ j. get_or items j 0 ≤ get_or items new 0) index next is_next
+          (λ j earlier. omega only (most j earlier, at_new)) (omega only (less, at_new)))
+]
+
+pub max_at : (items : List ℕ) (best : ℕ) → best < length items
+    → ((j : ℕ) → j < length items → get_or items j 0 ≤ get_or items best 0)
+    → IsMaxAt items best
+max_at items best within most =
+    (within, λ x at_best i y at_i.
+      omega only (most i (inside_at items i y at_i), read_at items i at_i, read_at items best at_best))
+
+-- ---- The best fit
+
+-- `b` holds the best fit among the items before `index`.
+abbrev pub Best : List ℕ → ℕ → ℕ → ℕ → Type 0
+Best items limit index b =
+    (b < index)
+    × (get_or items b 0 ≤ limit)
+    × ((j : ℕ) → j < index → get_or items j 0 ≤ limit → get_or items j 0 ≤ get_or items b 0)
+
+-- `found` holds the best fit among the items before `index`, if any of them fits.
+abbrev pub Fit : List ℕ → ℕ → ℕ → Option ℕ → Type 0
+Fit items limit index found =
+    (found ≡ none → (j : ℕ) → j < index → get_or items j 0 ≤ limit → ⊥)
+    × ((b : ℕ) → found ≡ some b → Best items limit index b)
+
+-- An item that doesn't fit changes nothing.
+pub fit_skip : (items : List ℕ) (limit index next : ℕ) (found new : Option ℕ)
+    → next ≡ index + 1 → limit < get_or items index 0 → new ≡ found
+    → Fit items limit index found → Fit items limit next new
+fit_skip items limit index next found new is_next big same fit =
+    (λ empty.
+      upto_next (λ j. get_or items j 0 ≤ limit → ⊥) index next is_next
+        (fit.0 (sym same ∙ empty)) (λ fits. omega only (big, fits)),
+     λ b chosen.
+      let best = fit.1 b (sym same ∙ chosen) in
+      (omega only (best.0, is_next), best.1,
+        upto_next (λ j. get_or items j 0 ≤ limit → get_or items j 0 ≤ get_or items b 0) index next is_next
+          best.2 (λ fits. absurd (omega only (big, fits)))))
+
+-- The first item that fits.
+pub fit_first : (items : List ℕ) (limit index next : ℕ) (found new : Option ℕ)
+    → next ≡ index + 1 → get_or items index 0 ≤ limit → found ≡ none → new ≡ some index
+    → Fit items limit index found → Fit items limit next new
+fit_first items limit index next found new is_next fits empty chosen fit =
+    (λ e. absurd (some-ne-none index (sym chosen ∙ e)),
+     λ b e.
+      let same : index ≡ b = (some_inj).0 (sym chosen ∙ e) in
+      subst (Best items limit next) same
+        (omega only is_next, fits,
+          upto_next (λ j. get_or items j 0 ≤ limit → get_or items j 0 ≤ get_or items index 0) index next is_next
+            (λ j earlier fits'. absurd (fit.0 empty j earlier fits')) (λ _. le_refl _)))
+
+-- An item that fits better than the best so far.
+pub fit_better : (items : List ℕ) (limit index next : ℕ) (found new : Option ℕ) (b0 : ℕ)
+    → next ≡ index + 1 → get_or items index 0 ≤ limit → found ≡ some b0
+    → get_or items b0 0 < get_or items index 0 → new ≡ some index
+    → Fit items limit index found → Fit items limit next new
+fit_better items limit index next found new b0 is_next fits had better chosen fit =
+    let most = (fit.1 b0 had).2 in
+    (λ e. absurd (some-ne-none index (sym chosen ∙ e)),
+     λ b e.
+      let same : index ≡ b = (some_inj).0 (sym chosen ∙ e) in
+      subst (Best items limit next) same
+        (omega only is_next, fits,
+          upto_next (λ j. get_or items j 0 ≤ limit → get_or items j 0 ≤ get_or items index 0) index next is_next
+            (λ j earlier fits'. omega only (most j earlier fits', better)) (λ _. le_refl _)))
+
+-- An item that fits, but no better than the best so far.
+pub fit_worse : (items : List ℕ) (limit index next : ℕ) (found new : Option ℕ) (b0 : ℕ)
+    → next ≡ index + 1 → found ≡ some b0
+    → get_or items index 0 ≤ get_or items b0 0 → new ≡ some b0
+    → Fit items limit index found → Fit items limit next new
+fit_worse items limit index next found new b0 is_next had worse chosen fit =
+    let best = fit.1 b0 had in
+    (λ e. absurd (some-ne-none b0 (sym chosen ∙ e)),
+     λ b e.
+      let same : b0 ≡ b = (some_inj).0 (sym chosen ∙ e) in
+      subst (Best items limit next) same
+        (omega only (best.0, is_next), best.1,
+          upto_next (λ j. get_or items j 0 ≤ limit → get_or items j 0 ≤ get_or items b0 0) index next is_next
+            best.2 (λ _. worse)))
+
+pub none_fits : (items : List ℕ) (limit : ℕ)
+    → ((j : ℕ) → j < length items → get_or items j 0 ≤ limit → ⊥) → NoneFits items limit
+none_fits items limit none_yet i x at_i fits =
+    none_yet i (inside_at items i x at_i) (omega only (fits, read_at items i at_i))
+
+pub best_fit_at : (items : List ℕ) (limit b : ℕ) → b < length items → get_or items b 0 ≤ limit
+    → ((j : ℕ) → j < length items → get_or items j 0 ≤ limit → get_or items j 0 ≤ get_or items b 0)
+    → IsBestFitAt items limit b
+best_fit_at items limit b within fits most =
+    (within, λ x at_b.
+      (omega only (fits, read_at items b at_b),
+        λ i y at_i y_fits.
+          let at_y = read_at items i at_i in
+          omega only (most i (inside_at items i y at_i) (omega only (y_fits, at_y)), at_y, read_at items b at_b)))
+
+-- ---- Counting
+
+pub below-zero : (xs : List ℕ) → below 0 xs ≡ 0
+below-zero [] = refl
+below-zero (x ∷ rest) = grind_qf (below-zero rest)
+
+-- Below `value + 1` is at most `value`.
+pub below-suc : (value : ℕ) (xs : List ℕ) → below (value + 1) xs ≡ at_most value xs
+below-suc value [] = refl
+below-suc value (x ∷ rest) = grind_qf (below-suc value rest)
+
+-- If no item is above `top`, each is at most `top`.
+pub at_most-all : (top : ℕ) (xs : List ℕ) → AllAtMost xs top → at_most top xs ≡ length xs
+at_most-all top [] all = refl
+at_most-all top (x ∷ rest) all =
+    grind_qf (all 0 x refl, at_most-all top rest (λ i y e. all (suc i) y e))
+
+-- The answer is in the lower half.
+pub search_lower : (items : List ℕ) (target low high middle low' high' : ℕ)
+    → below low items ≤ target → low < high → middle ≡ low + (high - low) / 2
+    → target < at_most middle items → low' ≡ low → high' ≡ middle
+    → (low' ≤ high') × (below low' items ≤ target) × (target < at_most high' items)
+search_lower items target low high middle low' high' few inside is_middle many same_low same_high =
+    (omega only (inside, is_middle, same_low, same_high),
+     subst (λ n. below n items ≤ target) (sym same_low) few,
+     subst (λ n. target < at_most n items) (sym same_high) many)
+
+-- The answer is in the upper half.
+pub search_upper : (items : List ℕ) (target low high middle low' high' : ℕ)
+    → target < at_most high items → low < high → middle ≡ low + (high - low) / 2
+    → at_most middle items ≤ target → low' ≡ middle + 1 → high' ≡ high
+    → (low' ≤ high') × (below low' items ≤ target) × (target < at_most high' items)
+search_upper items target low high middle low' high' many inside is_middle few same_low same_high =
+    (omega only (inside, is_middle, same_low, same_high),
+     subst (λ n. below n items ≤ target) (sym same_low) (omega only (below-suc middle items, few)),
+     subst (λ n. target < at_most n items) (sym same_high) many)

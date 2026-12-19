@@ -1,0 +1,132 @@
+-- The goals that the default tactic leaves, from the laws of each loop.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Goals ⦃this_target : ThisTarget⦄ where
+
+from Rattle.merge.crate.needs use
+    intersect-items-preserved-goal, intersect-returns-clause-common-goal,
+    intersect-returns-clause-count-goal, intersect-returns-clause-sorted-goal,
+    is_sorted-pairs-preserved-goal, is_sorted-returns-then-xs-xs-goal, merge-items-preserved-goal,
+    merge-returns-clause-merged-goal, merge-returns-clause-sorted-goal
+from Rattle.merge.crate.proofs.Laws use
+    Checked, checked_next, checked_unsorted, meet_count, meet_keep, meet_moved, meet_prefix,
+    meet_skip_a, meet_skip_b, meet_sorted, merge_a, merge_b, merge_moved, merge_prefix,
+    merge_sorted, same_item
+from Rattle.merge.specs use NonDecreasing, Sorted
+from native.List use take
+from std.Bool use false≢true
+from std.Logic use inl, inr
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub is_sorted-pairs-preserved {𝓁} : is_sorted-pairs-preserved-goal {𝓁}
+is_sorted-pairs-preserved known =
+    subst (Checked known.args.xs.now) (sym known.i.is)
+      (checked_next known.args.xs.now known.pairs.i known.element-xs.value known.element-xs-2.value
+        known.pairs.invariant (omega (known.pairs-test.is, known.len.ensures.value))
+        known.element-xs.is known.element-xs-2.is known.if-xs-xs.is)
+
+pub is_sorted-returns-then-xs-xs {𝓁} : is_sorted-returns-then-xs-xs-goal {𝓁}
+is_sorted-returns-then-xs-xs known =
+    ( λ e. absurd (false≢true e)
+    , λ s. absurd
+        (checked_unsorted known.args.xs.now known.pairs.i known.element-xs.value
+          known.element-xs-2.value (omega (known.pairs-test.is, known.len.ensures.value))
+          known.element-xs.is known.element-xs-2.is known.if-xs-xs.is s) )
+
+pub merge-items-preserved {𝓁} : merge-items-preserved-goal {𝓁}
+merge-items-preserved known =
+    elim known.after-if-i-len.branch [
+        inl way ↦ merge_moved
+          (merge_a known.args.a.now known.args.b.now known.items.out known.items.i known.items.j
+            known.items.k way.element-a.value known.requires.sorted_a known.items.invariant
+            (omega (known.items-test.is, known.len.ensures.value))
+            way.element-a.is
+            λ w hb at_w. elim way.after-if-j-len.branch [
+                inl none_left ↦ absurd (omega (none_left.if-j-len.is, way.len-then-i-len.ensures.value, hb))
+              | inr took ↦ omega
+                  ( same_item known.args.a.now known.items.i way.element-a.value took.element-a.value
+                      way.element-a.is took.element-a.is
+                  , same_item known.args.b.now known.items.j took.element-b.value w took.element-b.is at_w
+                  , took.if-a-b.is )
+              ])
+          way.out-is (way.i-is ∙ way.i.is) way.j-is known.k.is
+      | inr way ↦ merge_moved
+          (merge_b known.args.a.now known.args.b.now known.items.out known.items.i known.items.j
+            known.items.k way.element-b.value known.requires.sorted_b known.items.invariant
+            (omega (known.items-test.is, known.len.ensures.value))
+            way.element-b.is
+            λ u ha at_u. elim way.not-then-i-len.branch [
+                inl none_left ↦ absurd (omega (none_left.if-i-len.is, known.len-2.ensures.value, ha))
+              | inr took ↦ omega
+                  ( same_item known.args.a.now known.items.i took.element-a.value u took.element-a.is at_u
+                  , same_item known.args.b.now known.items.j way.element-b.value took.element-b.value
+                      way.element-b.is took.element-b.is
+                  , took.if-a-b.is )
+              ])
+          way.out-is way.i-is (way.j-is ∙ way.j.is) known.k.is
+      ]
+
+pub merge-returns-clause-merged {𝓁} : merge-returns-clause-merged-goal {𝓁}
+merge-returns-clause-merged known =
+    ap (take known.items.k) known.end-out
+    ∙ merge_prefix known.args.a.now known.args.b.now known.items.out known.items.i known.items.j
+        known.items.k known.items.invariant
+
+pub merge-returns-clause-sorted {𝓁} : merge-returns-clause-sorted-goal {𝓁}
+merge-returns-clause-sorted known =
+    subst (λ o. NonDecreasing (take known.items.k o)) (sym known.end-out)
+      (merge_sorted known.args.a.now known.args.b.now known.items.out known.items.i known.items.j
+        known.items.k known.items.invariant)
+
+pub intersect-items-preserved {𝓁} : intersect-items-preserved-goal {𝓁}
+intersect-items-preserved known =
+    let a = known.args.a.now in
+    let b = known.args.b.now in
+    let m = known.items.invariant in
+    elim known.if-a-b.branch [
+        inl way ↦ meet_moved
+          (meet_skip_a a b known.items.out known.items.i known.items.j known.items.k
+            known.element-a.value known.element-b.value known.requires.sorted_a m known.element-a.is
+            known.element-b.is way.if-a-b.is)
+          way.out-is (way.i-is ∙ way.i.is) way.j-is way.k-is
+      | inr way ↦ elim way.if-b-a.branch [
+            inl skip ↦ meet_moved
+              (meet_skip_b a b known.items.out known.items.i known.items.j known.items.k
+                known.element-a.value known.element-b.value m known.element-a.is known.element-b.is
+                skip.if-b-a.is)
+              (way.out-is ∙ skip.out-is) (way.i-is ∙ skip.i-is) (way.j-is ∙ skip.j-is ∙ skip.j.is)
+              (way.k-is ∙ skip.k-is)
+          | inr keep ↦ meet_moved
+              (meet_keep a b known.items.out known.items.i known.items.j known.items.k
+                known.element-a.value known.element-b.value known.requires.sorted_a m
+                (omega (known.if-k-len.is, known.len-then-j-len.ensures.value)) known.element-a.is
+                known.element-b.is way.if-a-b.is keep.if-b-a.is)
+              (way.out-is ∙ keep.out-is) (way.i-is ∙ keep.i-is ∙ keep.i.is)
+              (way.j-is ∙ keep.j-is ∙ keep.j.is) (way.k-is ∙ keep.k-is ∙ keep.k.is)
+          ]
+      ]
+
+pub intersect-returns-clause-count {𝓁} : intersect-returns-clause-count-goal {𝓁}
+intersect-returns-clause-count known =
+    let ended = meet_count known.args.a.now known.args.b.now known.items.out known.items.i
+          known.items.j known.items.k known.items.invariant
+          (elim known.not-then-i-len.branch [
+              inl no_a ↦ inl (omega (no_a.if-i-len.is, known.len.ensures.value))
+            | inr more ↦ elim more [
+                  inl no_b ↦ inr (inl (omega (no_b.if-j-len.is, no_b.len-then-i-len.ensures.value)))
+                | inr full ↦ inr (inr (omega (full.if-k-len.is, full.len-then-j-len.ensures.value)))
+                ]
+            ]) in
+    omega (ended, known.items.out-keeps_length)
+
+pub intersect-returns-clause-common {𝓁} : intersect-returns-clause-common-goal {𝓁}
+intersect-returns-clause-common known =
+    ap (take known.items.k) known.end-out
+    ∙ meet_prefix known.args.a.now known.args.b.now known.items.out known.items.i known.items.j
+        known.items.k known.items.invariant
+
+pub intersect-returns-clause-sorted {𝓁} : intersect-returns-clause-sorted-goal {𝓁}
+intersect-returns-clause-sorted known =
+    subst (λ o. Sorted (take known.items.k o)) (sym known.end-out)
+      (meet_sorted known.args.a.now known.args.b.now known.items.out known.items.i known.items.j
+        known.items.k known.items.invariant)

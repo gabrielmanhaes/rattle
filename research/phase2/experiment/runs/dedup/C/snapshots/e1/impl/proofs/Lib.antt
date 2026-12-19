@@ -1,0 +1,130 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Lists
+
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.dedup.crate.needs as needs
+from Rattle.dedup.crate.proofs.Lists use
+    element, firsts-done, firsts-keep, firsts-skip, has-take-found, has-take-miss, runs-done,
+    runs-keep, runs-skip, runs-start
+from Rattle.dedup.specs use Perm, firsts, has, runs
+from native.List use get_or, length, take
+from std.Bool use false, true
+from std.List use List
+from std.Logic use inl, inr
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- ---- `dedup`
+
+pub dedup-loop-j-preserved {𝓁} : needs.dedup-loop-j-preserved-goal {𝓁}
+dedup-loop-j-preserved known =
+    let l = known.loop-i.items in
+    let x = known.element-items.value in
+    let j = known.loop-j.j in
+    let (n_is, k_le_i, i_le_n, _) = known.loop-i.invariant in
+    let (_, missing) = known.loop-j.invariant in
+    let at = element l j known.element-items-2.value known.element-items-2.is in
+    (omega only (known.if-j-kept.is, known.j.is),
+      subst (λ (it : ℕ). has x (take it l) ≡ false) (sym known.j.is)
+        (has-take-miss l j x
+          (omega only (known.if-j-kept.is, k_le_i, i_le_n, n_is))
+          (λ same. known.if-items-x.is (sym at ∙ same))
+          missing))
+
+pub dedup-loop-i-preserved {𝓁} : needs.dedup-loop-i-preserved-goal {𝓁}
+dedup-loop-i-preserved known =
+    let old = known.args.items.old in
+    let l = known.loop-i.items in
+    let k = known.loop-i.kept in
+    let i = known.loop-i.i in
+    let x = known.element-items.value in
+    let (n_is, k_le_i, i_le_n, so_far) = known.loop-i.invariant in
+    let (j_le, missing) = known.loop-j.invariant in
+    let x_at = element l i x known.element-items.is in
+    let below : i < length l = omega only (known.loop-i-test.is, n_is) in
+    let lengths = known.if-j-kept-2.items-keeps_length in
+    elim known.if-j-kept-2.branch [
+      | inl way ↦
+          let missing_all : has (get_or l i 0) (take k l) ≡ false =
+            subst (λ (it : ℕ). has (get_or l i 0) (take it l) ≡ false) way.if-j-kept-2.is
+              (subst (λ (y : ℕ). has y (take known.loop-j.j l) ≡ false) (sym x_at) missing) in
+          let step = firsts-keep old l k i k_le_i below missing_all so_far in
+          (omega only (n_is, lengths),
+            omega only (way.kept-is, way.kept.is, known.i.is, k_le_i),
+            omega only (known.i.is, known.loop-i-test.is),
+            grind only (step, way.items-is, way.kept-is, way.kept.is, known.i.is, x_at))
+      | inr way ↦
+          let found : has (get_or l i 0) (take k l) ≡ true =
+            elim known.not-then-j-kept.branch [
+              | inl stop ↦ absurd (way.if-j-kept-2.is (omega only (stop.if-j-kept.is, j_le)))
+              | inr stop ↦
+                  has-take-found l known.loop-j.j k (get_or l i 0) stop.if-j-kept.is
+                    (omega only (k_le_i, i_le_n, n_is))
+                    (element l known.loop-j.j stop.element-items-2.value stop.element-items-2.is
+                      ∙ stop.if-items-x.is ∙ sym x_at)
+            ] in
+          let step = firsts-skip old l k i below found so_far in
+          (omega only (n_is, lengths),
+            omega only (way.kept-is, known.i.is, k_le_i),
+            omega only (known.i.is, known.loop-i-test.is),
+            grind only (step, way.items-is, way.kept-is, known.i.is))
+    ]
+
+pub dedup-returns-clause-distinct {𝓁} : needs.dedup-returns-clause-distinct-goal {𝓁}
+dedup-returns-clause-distinct known =
+    let old = known.args.items.old in
+    let k = known.loop-i.kept in
+    let (n_is, _, _, so_far) = known.loop-i.invariant in
+    subst (λ (it : List ℕ). Perm (take k it) (firsts old)) (sym known.end-items)
+      (firsts-done old known.loop-i.items k known.loop-i.i (omega only (known.loop-i-test.is, n_is)) so_far)
+
+-- ---- `dedup_sorted`
+
+pub dedup_sorted-loop-i-init {𝓁} : needs.dedup_sorted-loop-i-init-goal {𝓁}
+dedup_sorted-loop-i-init known =
+    let n_is = known.len-n.ensures.value in
+    (n_is, omega, omega, omega only (known.if-n-eq0.is, n_is),
+      runs-start known.args.items.old (omega only (known.if-n-eq0.is, n_is)))
+
+pub dedup_sorted-loop-i-preserved {𝓁} : needs.dedup_sorted-loop-i-preserved-goal {𝓁}
+dedup_sorted-loop-i-preserved known =
+    let old = known.args.items.old in
+    let l = known.loop-i.items in
+    let k = known.loop-i.kept in
+    let i = known.loop-i.i in
+    let (n_is, some_kept, k_le_i, i_le_n, so_far) = known.loop-i.invariant in
+    let x_at = element l i known.element-items.value known.element-items.is in
+    let y_at = element l (k - 1) known.element-items-2.value known.element-items-2.is in
+    let below : i < length l = omega only (known.loop-i-test.is, n_is) in
+    let lengths = known.if-x-items.items-keeps_length in
+    elim known.if-x-items.branch [
+      | inl way ↦
+          let step =
+            runs-keep old l k i some_kept k_le_i below (λ same. way.if-x-items.is (sym x_at ∙ same ∙ y_at))
+              so_far in
+          (omega only (n_is, lengths),
+            omega only (way.kept-is, way.kept.is, some_kept),
+            omega only (way.kept-is, way.kept.is, known.i.is, k_le_i),
+            omega only (known.i.is, known.loop-i-test.is),
+            grind only (step, way.items-is, way.kept-is, way.kept.is, known.i.is, x_at))
+      | inr way ↦
+          let step =
+            runs-skip old l k i some_kept (omega only (k_le_i, i_le_n, n_is)) below
+              (x_at ∙ way.if-x-items.is ∙ sym y_at) so_far in
+          (omega only (n_is, lengths),
+            omega only (way.kept-is, some_kept),
+            omega only (way.kept-is, known.i.is, k_le_i),
+            omega only (known.i.is, known.loop-i-test.is),
+            grind only (step, way.items-is, way.kept-is, known.i.is))
+    ]
+
+pub dedup_sorted-returns-clause-runs {𝓁} : needs.dedup_sorted-returns-clause-runs-goal {𝓁}
+dedup_sorted-returns-clause-runs known =
+    let old = known.args.items.old in
+    let k = known.loop-i.kept in
+    let (n_is, _, _, _, so_far) = known.loop-i.invariant in
+    subst (λ (it : List ℕ). take k it ≡ runs old) (sym known.end-items)
+      (runs-done old known.loop-i.items k known.loop-i.i (omega only (known.loop-i-test.is, n_is)) so_far)

@@ -1,0 +1,38 @@
+-- What a run-length encoding means.
+
+from Prim.Native.Nat use ℕ, ◌+◌
+from native.Bool use eqb, ltb
+from native.List use replicate
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+
+-- The bytes that an encoding stands for: each pair `count, byte` stands for `count` copies of `byte`.
+abbrev pub Expand : List ℕ → List ℕ
+Expand [] = []
+Expand (_ ∷ []) = []
+Expand (count ∷ byte ∷ rest) = replicate count byte ++ Expand rest
+
+-- Whether a list is a well-formed encoding: it has an even length (whole pairs only), and every pair's count is at
+-- least 1. Damaged data breaks one of these: a lone byte left over at the end, or a pair whose count is 0.
+abbrev pub IsValid : List ℕ → Bool
+IsValid [] = true
+IsValid (_ ∷ []) = false
+IsValid (count ∷ _ ∷ rest) = ltb 0 count && IsValid rest
+
+-- The one encoding that `encode` writes for some bytes. Each maximal run of equal bytes becomes as few pairs as
+-- possible: pairs of 255 first, then one pair for what is left (1 to 255), so no count is 0, and two neighbouring
+-- pairs have the same byte only when the first one's count is 255. For example, 300 copies of 7 followed by 2 copies
+-- of 1 give `255, 7, 45, 7, 2, 1`.
+--
+-- `EncodeRun byte count rest`: the encoding of `count` copies of `byte` (1 ≤ count ≤ 255) followed by `rest`, with
+-- those copies in one pair that `rest` may still extend, up to 255.
+abbrev pub EncodeRun : (byte count : ℕ) → List ℕ → List ℕ
+EncodeRun byte count [] = count ∷ byte ∷ []
+EncodeRun byte count (next ∷ rest) =
+    cond (eqb next byte && ltb count 255)
+         (EncodeRun byte (count + 1) rest)
+         (count ∷ byte ∷ EncodeRun next 1 rest)
+
+abbrev pub Encode : List ℕ → List ℕ
+Encode [] = []
+Encode (first ∷ rest) = EncodeRun first 1 rest

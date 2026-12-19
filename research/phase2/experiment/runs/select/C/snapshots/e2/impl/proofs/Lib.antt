@@ -1,0 +1,13 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub mod Items
+pub mod Answers
+pub from Rattle.select.crate.proofs.Answers use
+    best_fit-loop-index-preserved, best_fit-returns-clause-best, best_fit-returns-clause-none_fit,
+    kth_smallest-loop-low-init, kth_smallest-loop-low-preserved, max_index-loop-index-preserved,
+    max_index-returns-clause-largest
+
+pub ruleset default_tactic = (auto)

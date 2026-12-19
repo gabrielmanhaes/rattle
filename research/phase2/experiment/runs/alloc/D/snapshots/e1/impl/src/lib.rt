@@ -1,0 +1,88 @@
+//! A block allocator over a free map. Cell `i` of the map is free when `free[i]` is `true`, and a block is a
+//! run of consecutive cells. See `README.md` for what the contracts don't say.
+
+#![targets("x86_64-linux")]
+#![total]
+
+
+/// Finds the first block of `size` consecutive free cells (the one that starts at the lowest index), marks its
+/// cells used, leaves every other cell alone, and returns the index of its first cell. The contract fixes both the
+/// result and the map after the call, so every implementation gives the same answer to the same request.
+///
+/// Returns `None`, and leaves the map alone, when `size` is 0 (a request for no cells is always a caller's
+/// mistake, and is reported rather than satisfied) or when the map has no such block.
+pub fn allocate(free: &mut [bool], size: usize) -> Option<usize>
+    ensures fits { (at : ℕ) → result ≡ Some at → specs.Fits free.old at size }
+    ensures marks { (at : ℕ) → result ≡ Some at → specs.AllAre free.new at size false }
+    ensures first { (at : ℕ) → result ≡ Some at → specs.NoFitBefore free.old at size }
+    ensures keeps { (at : ℕ) → result ≡ Some at → specs.SameOutside free.old free.new at size }
+    ensures none { result ≡ None → (size ≡ 0) ⊎ specs.NoFit free.old size }
+    ensures zero { size ≡ 0 → result ≡ None }
+    ensures unchanged { result ≡ None → free.new ≡ free.old }
+{
+    if size == 0 {
+        return None;
+    }
+    match first_fit(free, size) {
+        Some(at) => {
+            fill(free, at, size, false);
+            Some(at)
+        }
+        None => None,
+    }
+}
+
+/// Marks the `size` cells from `at` on free again, and leaves every other cell alone. With `size` 0 it does
+/// nothing.
+pub fn release(free: &mut [bool], at: usize, size: usize)
+    requires { at + size ≤ length free.old }
+    ensures frees { specs.AllAre free.new at size true }
+    ensures keeps { specs.SameOutside free.old free.new at size }
+    ensures zero { size ≡ 0 → free.new ≡ free.old }
+{
+    if size == 0 {
+        return;
+    }
+    fill(free, at, size, true);
+}
+
+/// The first block of `size` free cells, scanning the map once while counting the free cells of the current run.
+fn first_fit(free: &[bool], size: usize) -> Option<usize>
+    requires { 0 < size }
+    ensures fits { (at : ℕ) → result ≡ Some at → specs.Fits free.now at size }
+    ensures first { (at : ℕ) → result ≡ Some at → specs.NoFitBefore free.now at size }
+    ensures none { result ≡ None → specs.NoFit free.now size }
+{
+    let len = free.len();
+    // The run of free cells `start..index` is shorter than `size`, and no block fits before `start`.
+    let mut start = 0;
+    let mut run = 0;
+    let mut index = 0;
+    'scan: while index < len {
+        let cell = free[index];
+        index += 1;
+        if cell {
+            run += 1;
+            if run == size {
+                return Some(start);
+            }
+        } else {
+            start = index;
+            run = 0;
+        }
+    }
+    None
+}
+
+/// Sets each of the `size` cells from `at` on to `value`.
+fn fill(free: &mut [bool], at: usize, size: usize, value: bool)
+    requires { at + size ≤ length free.old }
+    ensures sets { specs.AllAre free.new at size value }
+    ensures keeps { specs.SameOutside free.old free.new at size }
+{
+    let mut done = 0;
+    'cells: while done < size {
+        free[at + done] = value;
+        done += 1;
+    }
+}

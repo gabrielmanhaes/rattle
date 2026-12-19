@@ -1,0 +1,156 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The goals that the default tactic leaves.
+from RattleGenerated.Prelude use ThisTarget
+mod Answers ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.bytes.crate.needs use
+    block32-returns-clause-equal-goal, block32-returns-clause-stops-goal,
+    extend_match-returns-then-more-lt8-clause-equal-goal, extend_match-tail-preserved-goal,
+    extend_match-words-preserved-goal, load16-returns-goal, load32-returns-goal, load64-returns-goal,
+    low_equal-returns-clause-all-goal, low_equal-returns-clause-equal-goal,
+    low_equal-returns-clause-few-goal, low_equal-returns-clause-stops-goal,
+    match16-returns-clause-equal-goal, match64-returns-clause-equal-goal,
+    match_about-blocks-preserved-goal, match_about-returns-then-more-lt32-clause-equal-goal,
+    match_about-returns-then-more-lt32-clause-stops-goal
+from Rattle.bytes.crate.proofs.Lanes use compared, unequal
+from Rattle.bytes.crate.proofs.Runs use Same, joined, later, one_at
+from Rattle.bytes.crate.proofs.Words use
+    loaded, same_little_endian, zeros-all, zeros-equal, zeros-few, zeros-stops
+from native.List use drop, take
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- loads
+
+pub load16-returns {𝓁} : load16-returns-goal {𝓁}
+load16-returns known =
+    loaded 2 known.from_le_bytes.result (drop known.args.at known.args.s.now) known.from_le_bytes.range
+      (sym (same_little_endian 2 known.from_le_bytes.result)
+        ∙ known.from_le_bytes.ensures.value.1
+        ∙ known.copy_chunk_at.ensures.value)
+
+pub load32-returns {𝓁} : load32-returns-goal {𝓁}
+load32-returns known =
+    loaded 4 known.from_le_bytes.result (drop known.args.at known.args.s.now) known.from_le_bytes.range
+      (sym (same_little_endian 4 known.from_le_bytes.result)
+        ∙ known.from_le_bytes.ensures.value.1
+        ∙ known.copy_chunk_at.ensures.value)
+
+pub load64-returns {𝓁} : load64-returns-goal {𝓁}
+load64-returns known =
+    loaded 8 known.from_le_bytes.result (drop known.args.at known.args.s.now) known.from_le_bytes.range
+      (sym (same_little_endian 8 known.from_le_bytes.result)
+        ∙ known.from_le_bytes.ensures.value.1
+        ∙ known.copy_chunk_at.ensures.value)
+
+-- ---- two words
+
+pub low_equal-returns-clause-few {𝓁} : low_equal-returns-clause-few-goal {𝓁}
+low_equal-returns-clause-few known = zeros-few known.trailing_zeros.ensures.value
+
+pub low_equal-returns-clause-all {𝓁} : low_equal-returns-clause-all-goal {𝓁}
+low_equal-returns-clause-all known = zeros-all known.trailing_zeros.ensures.value
+
+pub low_equal-returns-clause-equal {𝓁} : low_equal-returns-clause-equal-goal {𝓁}
+low_equal-returns-clause-equal known = zeros-equal known.trailing_zeros.ensures.value
+
+pub low_equal-returns-clause-stops {𝓁} : low_equal-returns-clause-stops-goal {𝓁}
+low_equal-returns-clause-stops known = zeros-stops known.trailing_zeros.ensures.value
+
+-- ---- vectors
+
+pub match16-returns-clause-equal {𝓁} : match16-returns-clause-equal-goal {𝓁}
+match16-returns-clause-equal known =
+    (compared 16 known.args.s.now known.args.a known.args.b _ _ _ known.requires.a known.requires.b
+      (known.simd_ne.ensures.value
+        ∙ ap₂ unequal
+            (known.from_array-x.ensures.value ∙ known.copy_chunk_at.ensures.value)
+            (known.from_array-y.ensures.value ∙ known.copy_chunk_at-2.ensures.value))
+      known.first_set.ensures.first
+      (elim known.match-first_set.branch [
+      | inl way ↦ inl (way.in-Some.is ∙ ap some (sym way.value-is))
+      | inr way ↦ inr (way.in-None.is, way.value-is)
+      ])).1
+
+pub block32-returns-clause-equal {𝓁} : block32-returns-clause-equal-goal {𝓁}
+block32-returns-clause-equal known =
+    (compared 32 known.args.s.now known.args.a known.args.b _ _ _ known.requires.a known.requires.b
+      (known.simd_ne.ensures.value
+        ∙ ap₂ unequal
+            (known.from_array-x.ensures.value ∙ known.copy_chunk_at.ensures.value)
+            (known.from_array-y.ensures.value ∙ known.copy_chunk_at-2.ensures.value))
+      known.first_set.ensures.first
+      (elim known.match-first_set.branch [
+      | inl way ↦ inl (way.in-Some.is ∙ ap some (sym way.value-is))
+      | inr way ↦ inr (way.in-None.is, way.value-is)
+      ])).1
+
+pub block32-returns-clause-stops {𝓁} : block32-returns-clause-stops-goal {𝓁}
+block32-returns-clause-stops known =
+    (compared 32 known.args.s.now known.args.a known.args.b _ _ _ known.requires.a known.requires.b
+      (known.simd_ne.ensures.value
+        ∙ ap₂ unequal
+            (known.from_array-x.ensures.value ∙ known.copy_chunk_at.ensures.value)
+            (known.from_array-y.ensures.value ∙ known.copy_chunk_at-2.ensures.value))
+      known.first_set.ensures.first
+      (elim known.match-first_set.branch [
+      | inl way ↦ inl (way.in-Some.is ∙ ap some (sym way.value-is))
+      | inr way ↦ inr (way.in-None.is, way.value-is)
+      ])).2
+
+-- ---- runs
+
+pub match64-returns-clause-equal {𝓁} : match64-returns-clause-equal-goal {𝓁}
+match64-returns-clause-equal known =
+    let whole : known.match32-first.result ≡ 32 = omega in
+    joined known.args.s.now known.args.a known.args.b 32 known.match32.result (32 + known.match32.result) refl
+      (subst (Same known.args.s.now known.args.a known.args.b) whole known.match32-first.ensures.equal)
+      known.match32.ensures.equal
+
+pub match_about-returns-then-more-lt32-clause-equal {𝓁} :
+    match_about-returns-then-more-lt32-clause-equal-goal {𝓁}
+match_about-returns-then-more-lt32-clause-equal known =
+    joined known.args.s.now known.args.a known.args.b known.blocks.len known.block32-more.result
+      known.len.result known.len.is known.blocks.invariant.1 known.block32-more.ensures.equal
+
+pub match_about-returns-then-more-lt32-clause-stops {𝓁} :
+    match_about-returns-then-more-lt32-clause-stops-goal {𝓁}
+match_about-returns-then-more-lt32-clause-stops known _ same =
+    let sum : known.len.result + 1 ≡ known.blocks.len + (known.block32-more.result + 1) = omega in
+    known.block32-more.ensures.stops known.if-more-lt32.is
+      (later known.args.s.now known.args.a known.args.b known.blocks.len (known.block32-more.result + 1)
+        (known.len.result + 1) sum same)
+
+pub match_about-blocks-preserved {𝓁} : match_about-blocks-preserved-goal {𝓁}
+match_about-blocks-preserved known =
+    (omega,
+      joined known.args.s.now known.args.a known.args.b known.blocks.len known.block32-more.result
+        known.len.result known.len.is known.blocks.invariant.1 known.block32-more.ensures.equal)
+
+pub extend_match-returns-then-more-lt8-clause-equal {𝓁} :
+    extend_match-returns-then-more-lt8-clause-equal-goal {𝓁}
+extend_match-returns-then-more-lt8-clause-equal known =
+    joined known.args.s.now known.args.a known.args.b known.words.len known.match8-more.result
+      known.len.result known.len.is known.words.invariant.2 known.match8-more.ensures.equal
+
+pub extend_match-words-preserved {𝓁} : extend_match-words-preserved-goal {𝓁}
+extend_match-words-preserved known =
+    (omega, omega,
+      joined known.args.s.now known.args.a known.args.b known.words.len known.match8-more.result
+        known.len.result known.len.is known.words.invariant.2 known.match8-more.ensures.equal)
+
+pub extend_match-tail-preserved {𝓁} : extend_match-tail-preserved-goal {𝓁}
+extend_match-tail-preserved known =
+    let s = known.args.s.now in
+    let next : take 1 (drop (known.args.a + known.tail.len) s) ≡ take 1 (drop (known.args.b + known.tail.len) s) =
+      one_at s (known.args.a + known.tail.len) known.element-s.value known.element-s.is
+      ∙ ap (λ (x : ℕ). x ∷ []) known.if-s-s.is
+      ∙ sym (one_at s (known.args.b + known.tail.len) known.element-s-2.value known.element-s-2.is) in
+    (omega, omega,
+      joined s known.args.a known.args.b known.tail.len 1 known.len.result known.len.is
+        known.tail.invariant.2 next)

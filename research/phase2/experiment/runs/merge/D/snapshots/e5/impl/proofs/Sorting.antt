@@ -1,0 +1,34 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Sorting ⦃this_target : ThisTarget⦄ where
+
+-- `is_sorted`'s goals.
+
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.merge.crate.needs use is_sorted-pairs-preserved-goal, is_sorted-returns-then-xs-xs-goal
+from Rattle.merge.crate.proofs.Lists use of_elem
+from Rattle.merge.crate.proofs.Steps use pairs_step
+from native.List use get_or
+from std.Bool use false≢true
+
+pub is_sorted-returns-then-xs-xs {𝓁} : is_sorted-returns-then-xs-xs-goal {𝓁}
+is_sorted-returns-then-xs-xs known =
+    let xs = known.args.xs.now in
+    let i = known.pairs.i in
+    let before = of_elem xs (i - 1) known.element-xs.value known.element-xs.is in
+    let here = of_elem xs i known.element-xs-2.value known.element-xs-2.is in
+    (λ e. absurd (false≢true e),
+      λ sorted.
+        let ordered : get_or xs (i - 1) 0 ≤ get_or xs i 0 = sorted (i - 1) i omega here.0 in
+        absurd omega)
+
+pub is_sorted-pairs-preserved {𝓁} : is_sorted-pairs-preserved-goal {𝓁}
+is_sorted-pairs-preserved known =
+    let xs = known.args.xs.now in
+    let i = known.pairs.i in
+    let inv = known.pairs.invariant in
+    let before = of_elem xs (i - 1) known.element-xs.value known.element-xs.is in
+    let here = of_elem xs i known.element-xs-2.value known.element-xs-2.is in
+    let step : get_or xs (i - 1) 0 ≤ get_or xs i 0 = omega in
+    (omega,
+      λ p q le lt within.
+        pairs_step xs i p q inv.1 inv.0 here.0 step le (rw known.i.is at lt) within)

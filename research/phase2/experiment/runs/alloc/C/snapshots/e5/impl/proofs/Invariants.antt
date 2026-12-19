@@ -1,0 +1,66 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.freemap.crate.given use best_fit-given, fill-given, first_fit-given
+from Rattle.freemap.specs use Fits, MaxRun
+from native.List use get_or, length
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- The `run` cells before `i` are free, and the one before them (if any) is used.
+abbrev pub RunBefore : List Bool → ℕ → ℕ → Type 0
+RunBefore cells i run =
+    (run ≤ i)
+    × ((k : ℕ) → i ≤ k + run → k < i → get_or cells k false ≡ true)
+    × ((j : ℕ) → j + run + 1 ≡ i → get_or cells j false ≡ false)
+
+-- What a best-fit scan knows at `i`, where the run of the `run` cells before `i` is still open. The maximal runs
+-- that end before `i` have been weighed, and the best of them starts at `at` and is `len` long. With `len` 0 none
+-- of them was long enough, and every block that ends by `i` lies in the open run.
+abbrev pub BestSoFar : List Bool → ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+BestSoFar cells size i run at len =
+    (0 < len
+      → MaxRun cells at (at + len) × (size ≤ len) × (at + len < i)
+        × ((s e : ℕ) → MaxRun cells s e → s + size ≤ e → e < i
+            → (at + len + s ≤ e + at) × (at + len + s ≡ e + at → at ≤ s)))
+    × (len ≡ 0 → (a : ℕ) → Fits cells a size → a + size ≤ i → i ≤ a + run)
+
+abbrev pub BestScan : List Bool → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+BestScan cells size n i run at len =
+    (n ≡ length cells) × (i ≤ n) × RunBefore cells i run × BestSoFar cells size i run at len
+
+-- What a first-fit scan from `from` knows at `i`: the `run` cells before `i`, from `from` on, are free, the one
+-- before them (if any, from `from` on) is used, and no block from `from` on ends by `i`.
+abbrev pub FirstScan : List Bool → ℕ → ℕ → ℕ → ℕ → Type 0
+FirstScan cells size from i run =
+    (from + run ≤ i) × (run < size)
+    × ((k : ℕ) → i ≤ k + run → k < i → get_or cells k false ≡ true)
+    × ((j : ℕ) → j + run + 1 ≡ i → from ≤ j → get_or cells j false ≡ false)
+    × ((a : ℕ) → from ≤ a → a + size ≤ i → Fits cells a size → ⊥)
+
+abbrev pub best_fit {𝓁} : best_fit-given {𝓁, _}
+best_fit = record {
+  scan = λ now. BestScan now.free.now now.size now.n now.i now.run now.best_at now.best_len;
+  scan-measure = λ now. now.n - now.i;
+}
+
+abbrev pub first_fit {𝓁} : first_fit-given {𝓁, _}
+first_fit = record {
+  scan = λ now. (now.stop ≤ length now.free.now) × FirstScan now.free.now now.size now.from now.i now.run;
+  scan-measure = λ now. now.stop - now.i;
+}
+
+abbrev pub fill {𝓁} : fill-given {𝓁, _}
+fill = record {
+  cells = λ now.
+      (now.args.at ≤ now.i) × (now.i ≤ now.stop) × (now.stop ≡ now.args.at + now.args.size)
+      × (now.free.new ≡ now.args.free.new)
+      × (length now.free.old ≡ length now.args.free.old)
+      × ((k : ℕ) → now.args.at ≤ k → k < now.i → get_or now.free.old k false ≡ now.args.value)
+      × ((k : ℕ) → (k < now.args.at) ⊎ (now.i ≤ k)
+          → get_or now.free.old k false ≡ get_or now.args.free.old k false);
+  cells-measure = λ now. now.stop - now.i;
+}

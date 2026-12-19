@@ -1,0 +1,37 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from Rattle.rle.crate.given {𝓁} use decode-given, encode-given
+from Rattle.rle.specs use Expand, IsEncoding
+from native.List use length, replicate, take
+from std.List use ◌++◌
+from std.Path use ◌≡◌
+
+-- `written` bytes of `out` encode what `rest` has passed, and at most two bytes were written for each byte passed.
+-- In `same`, the run so far is `count` copies of `byte`.
+abbrev pub encode : encode-given
+encode = record {
+  runs = λ now.
+      (now.written ≤ length now.out.old)
+      × (Expand (take now.written now.out.old) ++ now.rest.now ≡ now.input.now)
+      × IsEncoding (take now.written now.out.old)
+      × (now.written + 2 * length now.rest.now ≤ 2 * length now.input.now);
+  runs-measure = λ now. length now.rest;
+  same = λ now.
+      (1 ≤ now.count)
+      × (now.count ≤ length now.rest.now)
+      × (now.count ≤ 255)
+      × (take now.count now.rest.now ≡ replicate now.count now.byte);
+  same-measure = λ now. length now.rest - now.count;
+}
+
+-- The input expands to what has been written, then to what `rest` expands to, and it is an encoding just when `rest` is.
+abbrev pub decode : decode-given
+decode = record {
+  pairs = λ now.
+      (now.written ≤ length now.out.old)
+      × (Expand now.input.now ≡ take now.written now.out.old ++ Expand now.rest.now)
+      × (IsEncoding now.rest.now → IsEncoding now.input.now)
+      × (IsEncoding now.input.now → IsEncoding now.rest.now);
+  pairs-measure = λ now. length now.rest;
+}

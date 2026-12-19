@@ -1,0 +1,83 @@
+//! What the stakeholder requires of `merge`, as callers whose contracts state it.
+//! Each public function here calls the API and states a required property in its `ensures`.
+//! A function in module `accepted` names an API function whose every allowed result is accepted.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from Rattle.merge.specs use Sorted, Merged, BeginsMerge, Intersected, WritesFront };
+ghost { from std.List use Perm };
+
+/// Requirement 1: `is_sorted` says exactly whether its list is in the shared order.
+pub fn is_sorted_exactly(xs: &[u32]) -> bool
+    ensures { (result ≡ true) ↔ Sorted xs.now }
+{
+    merge::is_sorted(xs)
+}
+
+/// Requirement 4 and the change request: `merge` returns how many items it wrote, which is all of them when
+/// `out` has room for them, and otherwise as many as `out` holds.
+pub fn merge_counts(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { Sorted a.now }
+    requires sorted_b { Sorted b.now }
+    ensures { result ≡ min (length a.now + length b.now) (length out.old) }
+{
+    merge::merge(a, b, out)
+}
+
+/// Requirements 2 and 3: with room for everything, `merge` writes every item of `a` and `b`, as often as it
+/// occurs in them together, in sorted order, starting at `out[0]`.
+pub fn merge_writes_everything(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { Sorted a.now }
+    requires sorted_b { Sorted b.now }
+    requires room { length a.now + length b.now ≤ length out.old }
+    ensures {
+        (result ≡ length a.now + length b.now) × Sorted (take result out.new)
+            × Perm (take result out.new) (a.now ++ b.now)
+    }
+{
+    merge::merge(a, b, out)
+}
+
+/// The change request: whatever the length of `out`, what `merge` writes is the front of the merged list.
+pub fn merge_writes_the_front(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { Sorted a.now }
+    requires sorted_b { Sorted b.now }
+    ensures { BeginsMerge out.new result a.now b.now × Sorted (take result out.new) }
+{
+    merge::merge(a, b, out)
+}
+
+/// `merge` leaves the items of `out` after those it wrote as they were: callers keep other data there.
+pub fn merge_keeps_the_rest(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { Sorted a.now }
+    requires sorted_b { Sorted b.now }
+    ensures { drop result out.new ≡ drop result out.old }
+{
+    merge::merge(a, b, out)
+}
+
+/// Change request 2: `intersect` writes the front of what `a` and `b` have in common (an item `m` times in `a`
+/// and `n` times in `b` is there `min(m, n)` times, in sorted order), as much as fits in `out`, and returns how
+/// many items it wrote.
+pub fn intersect_writes_the_common_front(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { Sorted a.now }
+    requires sorted_b { Sorted b.now }
+    ensures {
+        (c : List ℕ) × Intersected a.now b.now c × (result ≡ min (length c) (length out.old))
+            × (take result out.new ≡ take result c) × Sorted (take result out.new)
+    }
+{
+    merge::intersect(a, b, out)
+}
+
+/// `intersect` treats `out` as `merge` does: it leaves the items after those it wrote as they were.
+pub fn intersect_keeps_the_rest(a: &[u32], b: &[u32], out: &mut [u32]) -> usize
+    requires sorted_a { Sorted a.now }
+    requires sorted_b { Sorted b.now }
+    ensures { drop result out.new ≡ drop result out.old }
+{
+    merge::intersect(a, b, out)
+}
+
+pub mod accepted {}
