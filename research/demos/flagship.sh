@@ -15,9 +15,8 @@ run git diff --no-index --shortstat tools/follows/demo/linear/proofs tools/follo
 say "What does a reviewer need to read? Ask whether every old contract follows from the new one"
 run tools/follows/follows.sh //tools/follows/demo/linear:search //tools/follows/demo/mixed:search
 
-say "A larger rewrite: zlib's faster codec replaced by lean-zip's (a different algorithm under the same spec)"
-git diff --no-index --shortstat examples/zlib/deflate third_party/lean-zip/lean_deflate
-run tools/follows/follows.sh //examples/zlib/variants/faster:codec //examples/zlib/variants/lean_zip:codec
+say "Another agent's rewrite quietly asked more of callers: find now needs a sorted slice"
+run tools/follows/follows.sh --one-way //tools/follows/demo/linear:search //tools/follows/demo/binary:search
 
 say "Now one character of spec regression: deflate asks for one more byte of room"
 rm -rf build/flagship; mkdir -p build/flagship

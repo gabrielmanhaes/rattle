@@ -104,12 +104,15 @@ any attack exits 0).
 | 1 | notes/adversarial-AdversaryMeaning.md, -AdversaryEvidence.md | 19 (ghost imports, Model impl moved, `impl Model for crate::X`, consts via alias, lemmas/, `#![dialect]`, `struct bool` shadowing, macro-written functions, root outside src, two deps with one name, unproved dependency, BUILD axioms, forged log via genrule, tactic shadowing hiding vacuity, pins name collision, …) | default-deny gate: crates may differ only in functions, proofs, body-only private imports, private function-only modules; rules read through `bazel query`; probes count only from passing builds |
 | 2 | notes/adversarial-round2.md | 12 (glob re-export hidden by a new `pub fn`; inherent method hiding a trait method; crate mark change reaching trait impls; `const fn` bodies read by constant evaluation; `[u8; size()]` in a header/struct; foreign code via `shims`; thread locals reached via allocation or a dependency; `#[cfg(test)]` on a module; `proves_on_build = False` dependency; impl inside a function body; dead file standing in for an inline module; new `use` shadowing a glob under a compared item) | new public functions fail the run; crate mark and module declarations compared; `const fn` and items in bodies refused; `shims`/`proves_on_build` flagged; an `alive` probe (`total_if { AreAlive [] this-call }`) makes thread-local needs UNKNOWN; files must be declared modules; use-exemption checks all compared items' words |
 
-Two lessons. (1) Every name-based or allow-list rule we wrote was broken within one round; the default-deny rule held
-better, but round 2 still found holes *outside* the restated contracts (constant evaluation, thread-local lists read
-from bodies, name resolution). The contract is not the whole interface a caller relies on in Rattle: constant
-evaluation and the inferred thread-local list are parts of it that no header states. (2) The tool's checks are an
-unproved trusted component; its soundness rests on review and these regression cases, not on proof. A fourth round
-was not run; we expect it would find more.
+| 3 (against revision 3, artifact comparison) | notes/adversarial-round3.md | 6 (a `macro_rules!` defined after a function changes what a header at the module's end reads; a relative symlink read from the tool's copy; `export-subst` in `git archive`; `#[cfg(test)]` on a public function erased by the header swap; a `proves_on_build = False` dependency named `*.tests`; a dependency with a bare extern block) | restated functions written right after the function they restate (methods in the same impl block); `cfg` attributes refused and other attributes compared; symlinks refused; revisions read blob by blob with `git ls-tree`/`cat-file`; `.tests` filter removed; dependencies with extern blocks flagged |
+
+Lessons. (1) Every rule that judged meaning from source text (rounds 0–2) was broken within one round: 33 false
+certifications. Revision 3 lets the compiler judge it, by comparing the files dependents read; round 3 found no way
+to make those files lie, but 6 ways to make the tool compare the wrong crate or the wrong place (copying, swapping,
+placement) or miss an assumption below the crate. (2) Those six were fixed in under an hour, each locally; none
+needed a judgement about meaning. (3) The tool remains unproved; its soundness rests on two informal steps
+(ASSURANCE_MODEL.md) and on the 47 regression attacks, every one of which exits non-zero (three non-attacks exit 0).
+A fourth round was not run.
 
 ## E5. Costs
 | Item | Measured |

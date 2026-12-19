@@ -6,6 +6,9 @@ What `follows` and this study do not establish, and where they could mislead. Or
 - **Not behavioural equivalence.** Two implementations that each satisfy a contract may return different results
   where it is silent (`find`'s index; `clamp` above `high`; case `underspecified`). The pins probe says when a contract
   fixes a result; when it doesn't, behaviour may differ.
+- **A partial function may never return.** For a `#[partial]` function, a new body of `loop {}` meets any contract,
+  so it *follows* (and *fixes the result*); the vacuity probes catch contradictory contracts, not bodies that never
+  return.
 - **Only as strong as the old contract.** Every Rattle contract allows running out of stack, and of heap unless a
   limit bans it; an implementation that always aborts meets any such contract. Performance, memory, timing and side
   channels are outside contracts.
@@ -32,7 +35,7 @@ What `follows` and this study do not establish, and where they could mislead. Or
   provability, and that the five files `interface.bzl` exposes are all that a dependent's compile and proof steps
   read (checked with `bazel aquery` for one caller; true of Rattle's rules today, not guaranteed for future ones).
 - **The generator is unproved code**, trusted now only to put the old header at the right place; a wrong place gives
-  UNKNOWN. Revisions 1–2, which also trusted it to judge meaning from text, failed 33 times in three rounds.
+  UNKNOWN. Revisions 1–2, which also trusted it to judge meaning from text, failed 33 times in review rounds 0–2; revision 3 failed 6 times in round 3, in how it copied and placed things, not in judging meaning. All 39 are fixed; all but one are regression cases (the `export-subst` attack needs a commit, and was rerun by hand).
 - **It reads compiler error text.** A change in the compiler's wording makes results UNKNOWN (safe), not wrong.
 - **One crate at a time.** Changes that span crates are compared crate by crate, and a dependency that differs makes
   the result UNKNOWN in git mode.

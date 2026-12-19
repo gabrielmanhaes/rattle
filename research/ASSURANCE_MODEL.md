@@ -75,7 +75,10 @@ unknown, the BUILD files allow the same assumptions, and (for git revisions) not
 The generator (`tools/follows/src`) is unproved code, but it can't forge a proof, and since revision 3 it no longer
 decides what "the same meaning" is. It is trusted for:
 1. **Copying A's header at the right place.** A header copied wrongly, or swapped onto the wrong function, makes H′'s
-   files differ from A's, or H fail to build: UNKNOWN, never *follows*.
+   files differ from A's, or H fail to build: UNKNOWN, never *follows*. `w` is written right after `f` (in `f`'s own
+   impl block for a method), so it reads its header where H′ reads it: same scope, same macros (round 3's
+   `macro_slice` put a `macro_rules!` between `f` and the module's end). `cfg` attributes are refused, and other
+   attributes must be equal on both sides, since H′ takes A's attributes with its header (round 3's `cfg_fn`).
 2. **Writing each `w` where the compiler reads it.** After a passing build, the driver checks that each `w`'s AnTT
    name is in the theorem that the build proved (round 2's `dead_file` placed functions in a file that no module
    declares).
@@ -83,9 +86,12 @@ decides what "the same meaning" is. It is trusted for:
    comparison). Both were broken by adversarial review: 2 + 19 + 12 false certifications
    (notes/review-Astra-progress.md, adversarial-Adversary*.md, adversarial-round2.md). Every one is a regression case
    in `tools/follows/tests/attacks/`, and against revision 3 every one exits non-zero (three that weren't attacks
-   — a private inherent method, a comment in a struct, pins — may pass).
-The driver still checks what no file shows: the crates' rules as Bazel reads them (same assumptions; no axioms,
-foreign code, skipped proofs, `proves_on_build = False` below the crate outside the library; one crate per dependency
+   — a private inherent method, a comment in a struct, pins — may pass). Round 3 attacked revision 3 and found six
+   ways to compare the wrong thing or miss an assumption (symlinks, `export-subst`, placement, `cfg`, a `*.tests`
+   dependency, extern blocks below); all fixed and now regression cases.
+The driver also copies the crates faithfully (no symlinks; revisions blob by blob, not through `git archive`), and
+checks what no file shows: the crates' rules as Bazel reads them (same assumptions; no axioms,
+foreign code, extern blocks, skipped proofs, `proves_on_build = False` below the crate outside the library; one crate per dependency
 name; only `rattle_library`'s rules in the package), and the new proofs may not name the written functions.
 
 ## Distinctions kept apart
