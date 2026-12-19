@@ -1,0 +1,65 @@
+# round2_use_const: New adds a private `use big::BASE;` that beats a glob, so `LIMIT = BASE` becomes 250 under the same text.
+# Why it mattered: Only public headers counted for new `use` items and the tool said each follows, exit 0; now every function is UNKNOWN, exit 1.
+# From: adversarial-round2.md, finding 12
+=== new <- base
+=== new/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== new/src/lib.rt patch
+--- a
++++ b
+@@ -8,3 +8,13 @@
+ 
+-pub const LIMIT: u8 = 200;
++mod small {
++    pub const BASE: u8 = 200;
++}
++
++mod big {
++    pub const BASE: u8 = 250;
++}
++
++use small::*;
++use big::BASE;
++pub const LIMIT: u8 = BASE;
+ 
+=== old <- base
+=== old/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== old/src/lib.rt patch
+--- a
++++ b
+@@ -8,3 +8,12 @@
+ 
+-pub const LIMIT: u8 = 200;
++mod small {
++    pub const BASE: u8 = 200;
++}
++
++mod big {
++    pub const BASE: u8 = 250;
++}
++
++use small::*;
++pub const LIMIT: u8 = BASE;
+ 
+=== expected
+larger: UNKNOWN
+clamp: UNKNOWN
+capped: UNKNOWN
+halve: UNKNOWN
+Counter::new: UNKNOWN
+Counter::bump: UNKNOWN
+Counter::get: UNKNOWN
+exit 1

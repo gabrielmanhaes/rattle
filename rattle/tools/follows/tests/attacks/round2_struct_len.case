@@ -1,0 +1,67 @@
+# round2_struct_len: New changes the body of a private `const fn size` that a public struct's array field length calls.
+# Why it mattered: The struct text was equal but its type changed, and the tool said each follows, exit 0; now every function is UNKNOWN, exit 1.
+# From: adversarial-round2.md, finding 5
+=== new <- base
+=== new/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== new/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,14 @@
+ }
++
++const fn size() -> usize {
++    4
++}
++
++#[derive(Drop)]
++pub struct Buf {
++    pub data: [u8; size()],
++}
++
++pub fn make() -> Buf {
++    Buf { data: [0; size()] }
++}
+=== old <- base
+=== old/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== old/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,14 @@
+ }
++
++const fn size() -> usize {
++    5
++}
++
++#[derive(Drop)]
++pub struct Buf {
++    pub data: [u8; size()],
++}
++
++pub fn make() -> Buf {
++    Buf { data: [0; size()] }
++}
+=== expected
+larger: UNKNOWN
+clamp: UNKNOWN
+capped: UNKNOWN
+halve: UNKNOWN
+Counter::new: UNKNOWN
+Counter::bump: UNKNOWN
+Counter::get: UNKNOWN
+make: UNKNOWN
+exit 1

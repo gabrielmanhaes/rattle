@@ -1,0 +1,46 @@
+# round2_comments: New adds a `//` comment in a struct, a doc comment on a constant and `/* */` in a header.
+# Why it mattered: Comment-only changes used to refuse every function; now each function follows, exit 0.
+# From: adversarial-round2.md, finding 17
+=== new <- base
+=== new/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== new/src/lib.rt patch
+--- a
++++ b
+@@ -8,5 +8,7 @@
+ 
++/// The cap.
+ pub const LIMIT: u8 = 200;
+ 
+-pub fn larger(x: u8, y: u8) -> u8
++/// The larger.
++pub fn larger(x: u8, /* first */ y: u8) -> u8
+     ensures { result ≡ specs.larger x y }
+@@ -44,2 +46,3 @@
+ pub struct Counter {
++    // How many.
+     count: u8,
+=== old <- base
+=== old/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== expected
+larger: each follows
+clamp: each follows
+capped: each follows
+halve: each follows
+Counter::new: each follows
+Counter::bump: each follows
+Counter::get: each follows
+exit 0

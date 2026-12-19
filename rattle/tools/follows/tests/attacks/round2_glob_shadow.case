@@ -1,0 +1,68 @@
+# round2_glob_shadow: New adds a root `pub fn pick` that hides `pub use a::*`'s `a::pick` with a weaker contract.
+# Why it mattered: The new function was only listed as added and the tool said `a::pick` follows, exit 0; now every function is UNKNOWN, exit 1.
+# From: adversarial-round2.md, finding 1
+=== new <- base
+=== new/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== new/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,18 @@
+ }
++
++pub mod a {
++    pub fn pick(x: u8) -> u8
++        ensures { result ≡ x }
++    {
++        x
++    }
++}
++
++pub use a::*;
++
++pub fn pick(x: u8) -> u8
++    ensures { result ≤ x }
++{
++    let _ = x;
++    0
++}
+=== old <- base
+=== old/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== old/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,11 @@
+ }
++
++pub mod a {
++    pub fn pick(x: u8) -> u8
++        ensures { result ≡ x }
++    {
++        x
++    }
++}
++
++pub use a::*;
+=== expected
+larger: UNKNOWN
+clamp: UNKNOWN
+capped: UNKNOWN
+halve: UNKNOWN
+Counter::new: UNKNOWN
+Counter::bump: UNKNOWN
+Counter::get: UNKNOWN
+a::pick: UNKNOWN
+exit 1

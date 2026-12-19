@@ -1,0 +1,50 @@
+# meaning_C: `LIMIT = h()` with `use self::helper as h`, and new's `helper` returns 250 instead of 200.
+# Why it mattered: The alias hid the call from the computed-constant check and `capped` was said to follow, exit 0; now `capped` is UNKNOWN, exit 1.
+# From: adversarial-AdversaryMeaning.md, finding C
+=== new <- base
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+use self::helper as h;
+
+const fn helper() -> u8 {
+    250
+}
+
+pub const LIMIT: u8 = h();
+
+pub fn capped(value: u8) -> u8
+    ensures { result ≤ types.LIMIT }
+{
+    if value > LIMIT { LIMIT } else { value }
+}
+=== old <- base
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+use self::helper as h;
+
+const fn helper() -> u8 {
+    200
+}
+
+pub const LIMIT: u8 = h();
+
+pub fn capped(value: u8) -> u8
+    ensures { result ≤ types.LIMIT }
+{
+    if value > LIMIT { LIMIT } else { value }
+}
+=== expected
+capped: UNKNOWN
+exit 1

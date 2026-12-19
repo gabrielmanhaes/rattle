@@ -1,0 +1,63 @@
+# evidence_unconf: New's crate is unconfined (`#![dialect(Rust)]`, `main` without a clause) and its `same` prints.
+# Why it mattered: The IO change went unnoticed and the tool said each follows, exit 0; now `same` is REFUSED, exit 1.
+# From: adversarial-AdversaryEvidence.md, finding 5
+=== new <- base
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "x",
+    deps = ["//library/std"],
+)
+=== new/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== new/specs/Lib.antt
+-- empty
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+pub fn same(x: u8) -> u8
+    ensures { result ≡ x }
+{
+    println!("side effect");
+    x
+}
+
+fn main() {}
+=== old <- base
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "x",
+    deps = ["//library/std"],
+)
+=== old/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== old/specs/Lib.antt
+-- empty
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+pub fn same(x: u8) -> u8
+    ensures { result ≡ x }
+{
+
+    x
+}
+
+fn main()
+    ensures { ⊤ }
+{
+}
+=== expected
+same: REFUSED
+exit 1

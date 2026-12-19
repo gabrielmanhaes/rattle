@@ -1,0 +1,79 @@
+# round4_vac_abs: New names its `proofs/` by a whole label with `exports_files`, giving the probes a weaker tactic under an old `requires` that can't hold.
+# Why it mattered: The generator read no proofs, so vacuity was hidden as "new is stronger", exit 0; now `same` is UNKNOWN, exit 1.
+# From: adversarial-round4.md, finding 5
+=== new <- base
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+exports_files(["proofs/Lib.antt"])
+
+# The package's own proofs, by a whole label.
+rattle_library(name = "x", proofs = ["//build/follows/attacks/round4_vac_abs/new:proofs/Lib.antt"])
+=== new/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use ℕ, suc, zero
+from Rattle.x.specs use never
+
+pub never-false : (x : ℕ) → never x → ⊥
+unfolding never
+never-false x p = grind only (p)
+
+pub ruleset default_tactic = (auto)
+pub ruleset same__restated-default_tactic = (auto, never-false)
+pub ruleset same__restated__requires-default_tactic = (auto)
+pub ruleset same__restated__returns-default_tactic = (auto)
+=== new/specs/Lib.antt
+from Prim.Native.Nat use ℕ, suc
+from std.Path use ◌≡◌
+
+unfoldable pub never : ℕ → Type 0
+never x = suc x ≡ x
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn same(x: u8) -> u8
+    ensures { result ≡ x }
+{
+    x
+}
+=== old <- base
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, suc, zero
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.x.specs use never
+
+pub never-false : (x : ℕ) → never x → ⊥
+unfolding never
+never-false x p = grind only (p)
+
+pub ruleset default_tactic = (auto, never-false)
+=== old/specs/Lib.antt
+from Prim.Native.Nat use ℕ, suc
+from std.Path use ◌≡◌
+
+unfoldable pub never : ℕ → Type 0
+never x = suc x ≡ x
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn same(x: u8) -> u8
+    requires { specs.never x }
+    ensures { result ≡ 9 }
+{
+    x
+}
+=== expected
+same: UNKNOWN
+exit 1

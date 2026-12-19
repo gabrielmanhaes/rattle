@@ -1,0 +1,64 @@
+# meaning_B: The model in `impl core::marker::Model for crate::Counter` changes, with the owner written as a path.
+# Why it mattered: The impl tainted only the word `crate` and every function was said to follow, exit 0; now all are UNKNOWN, exit 1.
+# From: adversarial-AdversaryMeaning.md, finding B
+=== new <- base
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== new/src/lib.rt patch
+--- a
++++ b
+@@ -44,8 +44,8 @@
+ pub struct Counter {
+-    count: u8,
++    pub count: u8,
+ }
+ 
+-impl core::marker::Model for Counter {
++impl core::marker::Model for crate::Counter {
+     ghost Value = { ℕ };
+-    ghost Counter = { λ count. count };
++    ghost Counter = { λ count. 255 - count };
+ }
+@@ -56,3 +56,3 @@
+     {
+-        Counter { count: 0 }
++        Counter { count: 255 }
+     }
+@@ -63,3 +63,3 @@
+     {
+-        self.count += 1;
++        self.count -= 1;
+     }
+@@ -69,3 +69,3 @@
+     {
+-        self.count
++        255 - self.count
+     }
+=== old <- base
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/src/lib.rt patch
+--- a
++++ b
+@@ -44,6 +44,6 @@
+ pub struct Counter {
+-    count: u8,
++    pub count: u8,
+ }
+ 
+-impl core::marker::Model for Counter {
++impl core::marker::Model for crate::Counter {
+     ghost Value = { ℕ };
+=== expected
+larger: UNKNOWN
+clamp: UNKNOWN
+capped: UNKNOWN
+halve: UNKNOWN
+Counter::new: UNKNOWN
+Counter::bump: UNKNOWN
+Counter::get: UNKNOWN
+exit 1

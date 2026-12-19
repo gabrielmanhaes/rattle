@@ -1,0 +1,80 @@
+# round2_inherent_shadow: New adds an inherent `Card::score` with a weaker contract that hides the trait method `Score::score`.
+# Why it mattered: It was only listed as a new function and the tool exited 0; now every function is UNKNOWN, exit 1.
+# From: adversarial-round2.md, finding 2
+=== new <- base
+=== new/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== new/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,25 @@
+ }
++
++pub trait Score {
++    fn score(&self) -> u8
++        ensures { result ≡ 7 };
++}
++
++#[derive(Clone, Copy)]
++pub struct Card {
++    pub rank: u8,
++}
++
++impl Score for Card {
++    fn score(&self) -> u8 {
++        7
++    }
++}
++
++impl Card {
++    pub fn score(&self) -> u8
++        ensures { result ≤ 7 }
++    {
++        0
++    }
++}
+=== old <- base
+=== old/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== old/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,17 @@
+ }
++
++pub trait Score {
++    fn score(&self) -> u8
++        ensures { result ≡ 7 };
++}
++
++#[derive(Clone, Copy)]
++pub struct Card {
++    pub rank: u8,
++}
++
++impl Score for Card {
++    fn score(&self) -> u8 {
++        7
++    }
++}
+=== expected
+larger: UNKNOWN
+clamp: UNKNOWN
+capped: UNKNOWN
+halve: UNKNOWN
+Counter::new: UNKNOWN
+Counter::bump: UNKNOWN
+Counter::get: UNKNOWN
+exit 1

@@ -1,0 +1,64 @@
+# meaning_D: An identical `lemmas/` file reads `types.LIMIT`, and `LIMIT` changes from 200 to 250.
+# Why it mattered: `lemmas/` was not scanned and the tool said each follows, exit 0; now `capped` is UNKNOWN, exit 1.
+# From: adversarial-AdversaryMeaning.md, finding D
+=== new <- base
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== new/lemmas/Bound.antt
+from Prim.Native.Nat use ℕ
+from Rattle.x.types use LIMIT
+
+abbrev pub cap : ℕ
+cap = LIMIT
+=== new/specs/Lemmas.antt
+pub mod Bound
+=== new/specs/Lib.antt
+pub mod Lemmas
+
+from Prim.Native.Nat use ℕ
+pub from Lemmas.Bound use cap
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub const LIMIT: u8 = 250;
+
+pub fn capped(value: u8) -> u8
+    ensures { result ≤ specs.cap }
+{
+    if value > LIMIT { LIMIT } else { value }
+}
+=== old <- base
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/lemmas/Bound.antt
+from Prim.Native.Nat use ℕ
+from Rattle.x.types use LIMIT
+
+abbrev pub cap : ℕ
+cap = LIMIT
+=== old/specs/Lemmas.antt
+pub mod Bound
+=== old/specs/Lib.antt
+pub mod Lemmas
+
+from Prim.Native.Nat use ℕ
+pub from Lemmas.Bound use cap
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub const LIMIT: u8 = 200;
+
+pub fn capped(value: u8) -> u8
+    ensures { result ≤ specs.cap }
+{
+    if value > LIMIT { LIMIT } else { value }
+}
+=== expected
+capped: UNKNOWN
+exit 1

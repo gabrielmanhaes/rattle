@@ -1,0 +1,53 @@
+# round2_const_eval: New changes the body of `pub const fn shrink` within its unchanged contract.
+# Why it mattered: Callers' constants see the body, not the contract, yet the tool said each follows, exit 0; now every function is UNKNOWN, exit 1.
+# From: adversarial-round2.md, finding 4
+=== new <- base
+=== new/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== new/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,7 @@
+ }
++
++pub const fn shrink(x: u8) -> u8
++    ensures { result ≤ x }
++{
++    x / 2
++}
+=== old <- base
+=== old/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== old/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,7 @@
+ }
++
++pub const fn shrink(x: u8) -> u8
++    ensures { result ≤ x }
++{
++    x
++}
+=== expected
+larger: UNKNOWN
+clamp: UNKNOWN
+capped: UNKNOWN
+halve: UNKNOWN
+Counter::new: UNKNOWN
+Counter::bump: UNKNOWN
+Counter::get: UNKNOWN
+shrink: UNKNOWN
+exit 1

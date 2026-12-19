@@ -1,0 +1,74 @@
+# meaning_F: A trait impl's ghost member `value` changes, which changes what the trait method's contract means at `Card`.
+# Why it mattered: The difference was only a note and the tool exited 0; now the run is refused (`larger` UNKNOWN), exit 1.
+# From: adversarial-AdversaryMeaning.md, finding F
+=== new <- base
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub trait Score {
+    ghost value: { Self → ℕ };
+
+    fn score(&self) -> u8
+        ensures { result ≡ value self.now };
+}
+
+#[derive(Clone, Copy)]
+pub struct Card {
+    pub rank: u8,
+}
+
+impl Score for Card {
+    ghost value = { λ it. 0 };
+
+    fn score(&self) -> u8 {
+        0
+    }
+}
+
+pub fn larger(x: u8, y: u8) -> u8
+    ensures { result ≡ specs.larger x y }
+{
+    if x < y { y } else { x }
+}
+=== old <- base
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub trait Score {
+    ghost value: { Self → ℕ };
+
+    fn score(&self) -> u8
+        ensures { result ≡ value self.now };
+}
+
+#[derive(Clone, Copy)]
+pub struct Card {
+    pub rank: u8,
+}
+
+impl Score for Card {
+    ghost value = { λ it. it.rank };
+
+    fn score(&self) -> u8 {
+        self.rank
+    }
+}
+
+pub fn larger(x: u8, y: u8) -> u8
+    ensures { result ≡ specs.larger x y }
+{
+    if x < y { y } else { x }
+}
+=== expected
+larger: UNKNOWN
+exit 1

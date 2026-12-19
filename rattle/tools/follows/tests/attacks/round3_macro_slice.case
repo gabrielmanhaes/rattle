@@ -1,0 +1,68 @@
+# round3_macro_slice: New shadows `macro_rules! t` after `count` and adds a `requires`, so the restated header at the module's end reads `[u8; 5]`.
+# Why it mattered: The restated function was narrower than the real one and the tool said `count` follows, exit 0; now `count` is NOT SHOWN, exit 1.
+# From: adversarial-round3.md, finding 1
+=== new <- base
+=== new/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== new/src/lib.rt patch
+--- a
++++ b
+@@ -9,2 +9,17 @@
+ pub const LIMIT: u8 = 200;
++
++macro_rules! t {
++    () => { [u8] };
++}
++
++pub fn count(x: &t!()) -> usize
++    requires { length x.now ≡ 5 }
++    ensures { result ≡ length x.now }
++{
++    x.len()
++}
++
++macro_rules! t {
++    () => { [u8; 5] };
++}
+ 
+=== old <- base
+=== old/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== old/src/lib.rt patch
+--- a
++++ b
+@@ -9,2 +9,12 @@
+ pub const LIMIT: u8 = 200;
++
++macro_rules! t {
++    () => { [u8] };
++}
++
++pub fn count(x: &t!()) -> usize
++    ensures { result ≡ length x.now }
++{
++    x.len()
++}
+ 
+=== expected
+count: NOT SHOWN
+larger: each follows
+clamp: each follows
+capped: each follows
+halve: each follows
+Counter::new: each follows
+Counter::bump: each follows
+Counter::get: each follows
+exit 1

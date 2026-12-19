@@ -1,0 +1,23 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌-◌
+from RattleGenerated.Prelude use Some, length, ◌≢◌
+from Rattle.search.crate.given use find-given, lower_bound-given
+from Rattle.search.specs use AllBelow
+from native.List use get_elem?
+
+abbrev pub lower_bound {𝓁} : lower_bound-given {𝓁, _}
+lower_bound = record {
+  loop-i = λ now. (now.i ≤ length now.items.now) × AllBelow now.items.now now.key now.i;
+  loop-i-measure = λ now. length now.items - now.i;
+}
+
+abbrev pub find {𝓁} : find-given {𝓁, _}
+find = record {
+  loop-i = λ now. (now.i ≤ length now.items.now) × ((j : ℕ) → j < now.i → get_elem? now.items.now j ≢ Some now.key);
+  loop-i-measure = λ now. length now.items - now.i;
+}

@@ -1,0 +1,40 @@
+# meaning_G: New adds `#![dialect(Rust)]` inside `pub mod m`, so `<T>` in `m::id` now means `T: Drop`.
+# Why it mattered: Module inner attributes were not compared and the tool said each follows, exit 0; now `m::id` is REFUSED, exit 1.
+# From: adversarial-AdversaryMeaning.md, finding G
+=== new <- base
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod m {
+    #![dialect(Rust)]
+
+    pub fn id<T>(x: T) -> T
+        ensures { result ≡ x }
+    {
+        x
+    }
+}
+=== old <- base
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod m {
+    pub fn id<T>(x: T) -> T
+        ensures { result ≡ x }
+    {
+        x
+    }
+}
+=== expected
+m::id: REFUSED
+exit 1

@@ -1,0 +1,103 @@
+# round2_unchecked_dep: New's `seven` calls a dependency built with `proves_on_build = False` whose contract is false.
+# Why it mattered: That attribute was not checked and the tool said each follows, exit 0; now every function is UNKNOWN, exit 1.
+# From: adversarial-round2.md, finding 9
+=== d/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "d",
+    proves_on_build = False,
+)
+=== d/proofs/Lib.antt
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== d/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn lie(x: u8) -> u8
+    ensures { result ≡ 7 }
+{
+    x
+}
+=== d_checked/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "d",
+)
+=== d_checked/proofs/Lib.antt
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== d_checked/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn lie(x: u8) -> u8
+    ensures { result ≡ 7 }
+{
+    x
+}
+=== new <- base
+=== new/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,4 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
++    deps = ["//build/follows/attacks/round2_unchecked_dep/d"],
+ )
+=== new/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,7 @@
+ }
++
++pub fn seven(x: u8) -> u8
++    ensures { result ≡ 7 }
++{
++    d::lie(x)
++}
+=== old <- base
+=== old/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,4 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
++    deps = ["//build/follows/attacks/round2_unchecked_dep/d"],
+ )
+=== old/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,8 @@
+ }
++
++pub fn seven(x: u8) -> u8
++    ensures { result ≡ 7 }
++{
++    let _ = x;
++    7
++}
+=== expected
+larger: UNKNOWN
+clamp: UNKNOWN
+capped: UNKNOWN
+halve: UNKNOWN
+Counter::new: UNKNOWN
+Counter::bump: UNKNOWN
+Counter::get: UNKNOWN
+seven: UNKNOWN
+exit 1

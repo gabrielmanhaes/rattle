@@ -1,0 +1,81 @@
+# round3_cfg_fn: New puts `#[cfg(test)]` on the root `pub fn twice`, so a private glob's `hidden::twice` answers the restated call.
+# Why it mattered: `--headers` erased the `cfg` and the tool said `twice` follows, exit 0; now `twice` is REFUSED and the rest UNKNOWN, exit 1.
+# From: adversarial-round3.md, finding 4
+=== new <- base
+=== new/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== new/src/lib.rt patch
+--- a
++++ b
+@@ -9,2 +9,21 @@
+ pub const LIMIT: u8 = 200;
++
++mod hidden {
++    pub fn twice(x: u8) -> u8
++        requires { x < 100 }
++        ensures { result ≡ 2 * x }
++    {
++        x * 2
++    }
++}
++
++use hidden::*;
++
++#[cfg(test)]
++pub fn twice(x: u8) -> u8
++    requires { x < 100 }
++    ensures { result ≡ 2 * x }
++{
++    x + x
++}
+ 
+=== old <- base
+=== old/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== old/src/lib.rt patch
+--- a
++++ b
+@@ -9,2 +9,20 @@
+ pub const LIMIT: u8 = 200;
++
++mod hidden {
++    pub fn twice(x: u8) -> u8
++        requires { x < 100 }
++        ensures { result ≡ 2 * x }
++    {
++        x * 2
++    }
++}
++
++use hidden::*;
++
++pub fn twice(x: u8) -> u8
++    requires { x < 100 }
++    ensures { result ≡ 2 * x }
++{
++    x + x
++}
+ 
+=== expected
+hidden::twice: UNKNOWN
+twice: REFUSED
+larger: UNKNOWN
+clamp: UNKNOWN
+capped: UNKNOWN
+halve: UNKNOWN
+Counter::new: UNKNOWN
+Counter::bump: UNKNOWN
+Counter::get: UNKNOWN
+exit 1

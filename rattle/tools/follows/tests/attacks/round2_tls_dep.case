@@ -1,0 +1,56 @@
+# round2_tls_dep: New's `same` calls a dependency function that reaches the thread local `low::LAST`.
+# Why it mattered: The inferred alive list of thread locals changed and the tool said each follows, exit 0; now every function is UNKNOWN, exit 1.
+# From: adversarial-round2.md, finding 7
+=== new <- base
+=== new/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,4 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
++    deps = ["//tests/programs/destructors/layers/low"],
+ )
+=== new/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,8 @@
+ }
++
++pub fn same(x: u8) -> u8
++    ensures { result ≡ x }
++{
++    let _ = low::Named::number(&low::Ticket(x));
++    x
++}
+=== old <- base
+=== old/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,4 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
++    deps = ["//tests/programs/destructors/layers/low"],
+ )
+=== old/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,7 @@
+ }
++
++pub fn same(x: u8) -> u8
++    ensures { result ≡ x }
++{
++    x
++}
+=== expected
+larger: UNKNOWN
+clamp: UNKNOWN
+capped: UNKNOWN
+halve: UNKNOWN
+Counter::new: UNKNOWN
+Counter::bump: UNKNOWN
+Counter::get: UNKNOWN
+same: UNKNOWN
+exit 1

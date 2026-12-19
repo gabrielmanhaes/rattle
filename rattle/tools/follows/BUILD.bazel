@@ -1,0 +1,16 @@
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//bazel:rules.bzl", "rattle_binary")
+
+# Not proved, so run it only on trusted input. It only writes text; the compiler proves what it writes.
+rattle_binary(
+    name = "follows",
+    const_eval = True,
+    proved = False,
+    deps = [
+        "//compiler/base",
+        "//compiler/syntax",
+        "//library/std",
+    ],
+)

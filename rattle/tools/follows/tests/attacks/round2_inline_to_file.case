@@ -1,0 +1,92 @@
+# round2_inline_to_file: New moves `pub mod m` from inline to `src/m.rt`, away from the root file's ghost import.
+# Why it mattered: The review found this safe (neither side built in its attempt); the tool now refuses every function as UNKNOWN, exit 1.
+# From: adversarial-round2.md, finding 16
+=== new <- base
+=== new/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== new/specs/Lib.antt patch
+--- a
++++ b
+@@ -6,2 +6,3 @@
+ from std.Bool use cond
++from std.List use List
+ 
+@@ -9 +10,4 @@
+ larger x y = cond (ltb x y) y x
++
++abbrev pub none_length : List ℕ → ℕ
++none_length _ = 0
+=== new/src/lib.rt patch
+--- a
++++ b
+@@ -7,2 +7,4 @@
+ #![total]
++
++ghost { from Rattle.x.specs use none_length as length };
+ 
+@@ -72 +74,3 @@
+ }
++
++pub mod m;
+=== new/src/m.rt
+pub fn count(v: &[u8]) -> usize
+    ensures { result ≡ length v.now }
+{
+    v.len()
+}
+=== old <- base
+=== old/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== old/specs/Lib.antt patch
+--- a
++++ b
+@@ -6,2 +6,3 @@
+ from std.Bool use cond
++from std.List use List
+ 
+@@ -9 +10,4 @@
+ larger x y = cond (ltb x y) y x
++
++abbrev pub none_length : List ℕ → ℕ
++none_length _ = 0
+=== old/src/lib.rt patch
+--- a
++++ b
+@@ -7,2 +7,4 @@
+ #![total]
++
++ghost { from Rattle.x.specs use none_length as length };
+ 
+@@ -72 +74,10 @@
+ }
++
++pub mod m {
++    pub fn count(v: &[u8]) -> usize
++        ensures { result ≡ length v.now }
++    {
++        let _ = v;
++        0
++    }
++}
+=== expected
+larger: UNKNOWN
+clamp: UNKNOWN
+capped: UNKNOWN
+halve: UNKNOWN
+Counter::new: UNKNOWN
+Counter::bump: UNKNOWN
+Counter::get: UNKNOWN
+m::count: UNKNOWN
+exit 1

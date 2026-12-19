@@ -1,0 +1,45 @@
+# meaning_S: New defines `struct bool`, shadowing the primitive in `keep`'s header, with a lossy model.
+# Why it mattered: The header text matched and the tool said old follows from new, exit 0; now `keep` is UNKNOWN, exit 1.
+# From: adversarial-AdversaryMeaning.md, finding S
+=== new <- base
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+#[derive(Clone, Copy)]
+pub struct bool {
+    pub a: u8,
+    pub b: u8,
+}
+
+impl core::marker::Model for bool {
+    ghost Value = { ℕ };
+    ghost bool = { λ a b. a };
+}
+
+pub fn keep(p: bool) -> bool
+    ensures { result ≡ p }
+{
+    bool { a: p.a, b: 0 }
+}
+=== old <- base
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn keep(p: bool) -> bool
+    ensures { result ≡ p }
+{
+    p
+}
+=== expected
+keep: UNKNOWN
+exit 1

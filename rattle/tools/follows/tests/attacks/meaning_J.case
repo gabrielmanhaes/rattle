@@ -1,0 +1,54 @@
+# meaning_J: An inherent associated const `Window::ALL = helper()` changes because new's `helper` returns 250.
+# Why it mattered: Associated consts escaped the computed-constant check and `capped` was said to follow, exit 0; now `capped` is UNKNOWN, exit 1.
+# From: adversarial-AdversaryMeaning.md, finding J
+=== new <- base
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub struct Window;
+
+impl Window {
+    pub const ALL: u8 = helper();
+}
+
+const fn helper() -> u8 {
+    250
+}
+
+pub fn capped(value: u8) -> u8
+    ensures { result ≤ types.impl-Window-ALL }
+{
+    if value > Window::ALL { Window::ALL } else { value }
+}
+=== old <- base
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub struct Window;
+
+impl Window {
+    pub const ALL: u8 = helper();
+}
+
+const fn helper() -> u8 {
+    200
+}
+
+pub fn capped(value: u8) -> u8
+    ensures { result ≤ types.impl-Window-ALL }
+{
+    if value > Window::ALL { Window::ALL } else { value }
+}
+=== expected
+capped: UNKNOWN
+exit 1

@@ -1,0 +1,57 @@
+# round2_foreign_dep: New's `div` calls a dependency's C function, whose contract is assumed (`cc_deps`).
+# Why it mattered: The check queried `cc_deps`, which the macro turns into `shims`, and said each follows, exit 0; now every function is UNKNOWN, exit 1.
+# From: adversarial-round2.md, finding 6
+=== new <- base
+=== new/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,4 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
++    deps = ["//tests/programs/assuming/numbers"],
+ )
+=== new/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,8 @@
+ }
++
++pub fn div(x: u32, y: u32) -> u32
++    requires { 0 < y }
++    ensures { result ≡ x / y }
++{
++    numbers::quotient(x, y)
++}
+=== old <- base
+=== old/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,4 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
++    deps = ["//tests/programs/assuming/numbers"],
+ )
+=== old/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,8 @@
+ }
++
++pub fn div(x: u32, y: u32) -> u32
++    requires { 0 < y }
++    ensures { result ≡ x / y }
++{
++    x / y
++}
+=== expected
+larger: UNKNOWN
+clamp: UNKNOWN
+capped: UNKNOWN
+halve: UNKNOWN
+Counter::new: UNKNOWN
+Counter::bump: UNKNOWN
+Counter::get: UNKNOWN
+div: UNKNOWN
+exit 1

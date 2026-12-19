@@ -1,0 +1,58 @@
+# meaning_E: A `lemmas/` file behind a `specs.` name changes `cap` from 200 to 250, with `specs/` identical.
+# Why it mattered: `lemmas/` was not compared and the tool said each follows, exit 0; now `capped` is UNKNOWN, exit 1.
+# From: adversarial-AdversaryMeaning.md, finding E
+=== new <- base
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== new/lemmas/Bound.antt
+from Prim.Native.Nat use ℕ
+
+abbrev pub cap : ℕ
+cap = 250
+=== new/specs/Lemmas.antt
+pub mod Bound
+=== new/specs/Lib.antt
+pub mod Lemmas
+
+from Prim.Native.Nat use ℕ
+pub from Lemmas.Bound use cap
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn capped(value: u8) -> u8
+    ensures { result ≤ specs.cap }
+{
+    if value > 250 { 250 } else { value }
+}
+=== old <- base
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/lemmas/Bound.antt
+from Prim.Native.Nat use ℕ
+
+abbrev pub cap : ℕ
+cap = 200
+=== old/specs/Lemmas.antt
+pub mod Bound
+=== old/specs/Lib.antt
+pub mod Lemmas
+
+from Prim.Native.Nat use ℕ
+pub from Lemmas.Bound use cap
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn capped(value: u8) -> u8
+    ensures { result ≤ specs.cap }
+{
+    if value > 200 { 200 } else { value }
+}
+=== expected
+capped: UNKNOWN
+exit 1

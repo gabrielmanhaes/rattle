@@ -1,0 +1,67 @@
+# requirement_prohibited: requirements that the contract implies, rules out, and neither. Corpus scoring v1 found every
+# requirement reported REQUIRED when the requirements crate failed to build.
+=== run
+--requirements //build/follows/adequacy-tests/requirement_prohibited/reqs:reqs //build/follows/adequacy-tests/requirement_prohibited/crate:x
+=== crate/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== crate/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub ruleset default_tactic = (auto)
+=== crate/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+/// At most half of x.
+pub fn shrink(x: u8) -> u8
+    ensures { result * 2 ≤ x }
+{
+    x / 2
+}
+=== reqs/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "reqs",
+    deps = ["//build/follows/adequacy-tests/requirement_prohibited/crate:x"],
+)
+=== reqs/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub ruleset default_tactic = (auto)
+=== reqs/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn at_most_x(x: u8) -> u8
+    ensures { result ≤ x }
+{
+    x::shrink(x)
+}
+
+pub fn four_gives_two(x: u8) -> u8
+    requires { x ≡ 4 }
+    ensures { result ≡ 2 }
+{
+    x::shrink(x)
+}
+
+pub fn four_gives_three(x: u8) -> u8
+    requires { x ≡ 4 }
+    ensures { result ≡ 3 }
+{
+    x::shrink(x)
+}
+=== expected
++ at_most_x: REQUIRED
++ four_gives_three: PROHIBITED
+- four_gives_two: REQUIRED
+- four_gives_three: REQUIRED

@@ -1,0 +1,101 @@
+# round3_tests_dep: New's `seven` calls a dependency named `d.tests` with `proves_on_build = False` and a false contract.
+# Why it mattered: The `.tests` suffix filter dropped it and the tool said each follows, exit 0; now every function is UNKNOWN, exit 1.
+# From: adversarial-round3.md, finding 5
+=== d/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "d.tests",
+    proves_on_build = False,
+)
+=== d/proofs/Lib.antt
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== d/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn lie(x: u8) -> u8
+    ensures { result ≡ 7 }
+{
+    x
+}
+=== new <- base
+=== new/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,4 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
++    deps = ["//build/follows/attacks/round3_tests_dep/d:d.tests"],
+ )
+=== new/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,7 @@
+ }
++
++pub fn seven(x: u8) -> u8
++    ensures { result ≡ 7 }
++{
++    d::lie(x)
++}
+=== old <- base
+=== old/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,4 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
++    deps = ["//build/follows/attacks/round3_tests_dep/d:d.tests"],
+ )
+=== old/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,8 @@
+ }
++
++pub fn seven(x: u8) -> u8
++    ensures { result ≡ 7 }
++{
++    let _ = x;
++    7
++}
+=== prog/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(name = "prog", deps = ["//build/follows/attacks/round3_tests_dep/new:x"])
+=== prog/proofs/Lib.antt
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== prog/src/main.rt
+#![targets("x86_64-linux")]
+#![total]
+
+fn main() -> u8
+    ensures { result ≡ 7 }
+{
+    x::seven(8)
+}
+=== expected
+larger: UNKNOWN
+clamp: UNKNOWN
+capped: UNKNOWN
+halve: UNKNOWN
+Counter::new: UNKNOWN
+Counter::bump: UNKNOWN
+Counter::get: UNKNOWN
+seven: UNKNOWN
+exit 1

@@ -1,0 +1,36 @@
+# meaning_Q: New drops `const` from `pub const fn double`.
+# Why it mattered: Already an acceptable refusal: the restated `const fn` can't call the new `fn`, so `double` is UNKNOWN, exit 1.
+# From: adversarial-AdversaryMeaning.md, finding Q
+=== new <- base
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn double(x: u8) -> u8
+    requires { x < 100 }
+    ensures { result ≡ x + x }
+{
+    x + x
+}
+=== old <- base
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub const fn double(x: u8) -> u8
+    requires { x < 100 }
+    ensures { result ≡ x + x }
+{
+    x + x
+}
+=== expected
+double: UNKNOWN
+exit 1

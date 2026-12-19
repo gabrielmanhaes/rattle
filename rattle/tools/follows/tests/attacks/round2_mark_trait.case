@@ -1,0 +1,105 @@
+# round2_mark_trait: New changes the crate mark from `#![total]` to `#![never_panics]`, marks each `pub fn` `#[total]`, and makes a trait impl method loop.
+# Why it mattered: The mark change was only a note and the tool said each follows, exit 0; now every function is UNKNOWN, exit 1.
+# From: adversarial-round2.md, finding 3
+=== new <- base
+=== new/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== new/src/lib.rt patch
+--- a
++++ b
+@@ -6,3 +6,3 @@
+ #![targets("x86_64-linux")]
+-#![total]
++#![never_panics]
+ 
+@@ -10,2 +10,3 @@
+ 
++#[total]
+ pub fn larger(x: u8, y: u8) -> u8
+@@ -16,2 +17,3 @@
+ 
++#[total]
+ pub fn clamp(value: u8, low: u8, high: u8) -> u8
+@@ -30,2 +32,3 @@
+ 
++#[total]
+ pub fn capped(value: u8) -> u8
+@@ -36,2 +39,3 @@
+ 
++#[total]
+ pub fn halve(value: &mut u8)
+@@ -53,2 +57,3 @@
+ impl Counter {
++    #[total]
+     pub fn new() -> Counter
+@@ -59,2 +64,3 @@
+ 
++    #[total]
+     pub fn bump(&mut self)
+@@ -66,2 +72,3 @@
+ 
++    #[total]
+     pub fn get(&self) -> u8
+@@ -72 +79,17 @@
+ }
++
++pub trait Score {
++    fn score(&self) -> u8
++        ensures { result ≡ 7 };
++}
++
++#[derive(Clone, Copy)]
++pub struct Card {
++    pub rank: u8,
++}
++
++impl Score for Card {
++    fn score(&self) -> u8 {
++        loop {}
++    }
++}
+=== old <- base
+=== old/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== old/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,17 @@
+ }
++
++pub trait Score {
++    fn score(&self) -> u8
++        ensures { result ≡ 7 };
++}
++
++#[derive(Clone, Copy)]
++pub struct Card {
++    pub rank: u8,
++}
++
++impl Score for Card {
++    fn score(&self) -> u8 {
++        7
++    }
++}
+=== expected
+larger: UNKNOWN
+clamp: UNKNOWN
+capped: UNKNOWN
+halve: UNKNOWN
+Counter::new: UNKNOWN
+Counter::bump: UNKNOWN
+Counter::get: UNKNOWN
+exit 1

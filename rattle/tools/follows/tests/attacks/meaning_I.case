@@ -1,0 +1,66 @@
+# meaning_I: A new root `struct Pair` shadows the `Pair` brought by `pub use a::*`.
+# Why it mattered: Already an acceptable refusal: `keep` is UNKNOWN because `Pair` could mean more than one thing, exit 1.
+# From: adversarial-AdversaryMeaning.md, finding I
+=== new <- base
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+mod a {
+    #[derive(Drop)]
+    pub struct Pair {
+        pub a: u8,
+        pub b: u8,
+    }
+}
+
+pub use a::*;
+
+#[derive(Drop)]
+pub struct Pair {
+    pub a: u8,
+    pub b: u8,
+}
+
+impl core::marker::Model for Pair {
+    ghost Value = { ℕ };
+    ghost Pair = { λ a b. a };
+}
+
+pub fn keep(p: Pair) -> Pair
+    ensures { result ≡ p }
+{
+    let Pair { a, b: _ } = p;
+    Pair { a, b: 0 }
+}
+=== old <- base
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+mod a {
+    #[derive(Drop)]
+    pub struct Pair {
+        pub a: u8,
+        pub b: u8,
+    }
+}
+
+pub use a::*;
+
+pub fn keep(p: Pair) -> Pair
+    ensures { result ≡ p }
+{
+    p
+}
+=== expected
+keep: UNKNOWN
+exit 1

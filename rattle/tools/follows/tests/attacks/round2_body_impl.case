@@ -1,0 +1,73 @@
+# round2_body_impl: New adds `impl Model for Pair` inside a private function's body and drops `b` in `keep`.
+# Why it mattered: Items in function bodies were not inventoried and the tool said each follows, exit 0; now every function is UNKNOWN, exit 1.
+# From: adversarial-round2.md, finding 10
+=== new <- base
+=== new/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== new/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,21 @@
+ }
++
++#[derive(Drop)]
++pub struct Pair {
++    pub a: u8,
++    pub b: u8,
++}
++
++pub fn keep(p: Pair) -> Pair
++    ensures { result ≡ p }
++{
++    let Pair { a, b: _ } = p;
++    Pair { a, b: 0 }
++}
++
++fn hidden() {
++    impl core::marker::Model for Pair {
++        ghost Value = { ℕ };
++        ghost Pair = { λ a b. a };
++    }
++}
+=== old <- base
+=== old/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== old/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,13 @@
+ }
++
++#[derive(Drop)]
++pub struct Pair {
++    pub a: u8,
++    pub b: u8,
++}
++
++pub fn keep(p: Pair) -> Pair
++    ensures { result ≡ p }
++{
++    p
++}
+=== expected
+larger: UNKNOWN
+clamp: UNKNOWN
+capped: UNKNOWN
+halve: UNKNOWN
+Counter::new: UNKNOWN
+Counter::bump: UNKNOWN
+Counter::get: UNKNOWN
+keep: UNKNOWN
+exit 1

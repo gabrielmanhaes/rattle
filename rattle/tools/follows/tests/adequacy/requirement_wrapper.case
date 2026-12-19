@@ -1,0 +1,80 @@
+# requirement_wrapper: a requirement whose body calls a local function named like the API function. Its result is 0
+# whatever the API returns, so no implementation tells it apart; adversarial round A1 (7) got "tells apart two
+# verified implementations" from proved claims. The second requirement calls the API itself: a verified
+# implementation returning 1 at 0 breaks it, which has to be reported NOT REQUIRED (A1 13 lost that line).
+=== run
+--requirements //build/follows/adequacy-tests/requirement_wrapper/reqs:reqs //build/follows/adequacy-tests/requirement_wrapper/crate:x
+=== crate/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== crate/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub ruleset default_tactic = (auto)
+=== crate/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+/// From 2 on, the result is 0.
+pub fn f(x: u32) -> u32
+    requires { x ≤ 3 }
+    ensures { 2 ≤ x → result ≡ 0 }
+    ensures { result ≤ 1 }
+{
+    0
+}
+
+/// Nothing promised.
+pub fn even(x: u32) -> bool
+{
+    x % 2 == 0
+}
+=== reqs/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "reqs",
+    deps = ["//build/follows/adequacy-tests/requirement_wrapper/crate:x"],
+)
+=== reqs/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub ruleset default_tactic = (auto)
+=== reqs/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+/// A local helper with the API function's name: it calls `x::f` and gives 0 whatever that returns.
+fn f(x: u32) -> u32
+    requires { x ≤ 3 }
+{
+    let _y = x::f(x);
+    0
+}
+
+/// The result is 0, through the helper.
+pub fn zero(x: u32) -> u32
+    requires { x ≤ 3 }
+    ensures { result ≡ 0 }
+{
+    f(x)
+}
+
+/// The result is 0 at 0, from the API.
+pub fn direct_zero(x: u32) -> u32
+    requires { x ≡ 0 }
+    ensures { result ≡ 0 }
+{
+    x::f(x)
+}
+=== expected
+- zero: NOT SHOWN: it tells apart
+- zero: REQUIRED
++ direct_zero: NOT REQUIRED

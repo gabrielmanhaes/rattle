@@ -1,0 +1,57 @@
+# round2_header_call: New changes the body of a private `const fn size` that `make`'s return array length calls.
+# Why it mattered: The header text was equal but meant `[u8; 4]`, and the tool said each follows, exit 0; now every function is UNKNOWN, exit 1.
+# From: adversarial-round2.md, finding 5
+=== new <- base
+=== new/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== new/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,9 @@
+ }
++
++const fn size() -> usize {
++    4
++}
++
++pub fn make() -> [u8; size()] {
++    [0; size()]
++}
+=== old <- base
+=== old/BUILD.bazel patch
+--- a
++++ b
+@@ -7,3 +7,3 @@
+ rattle_library(
+-    name = "base",
++    name = "x",
+ )
+=== old/src/lib.rt patch
+--- a
++++ b
+@@ -72 +72,9 @@
+ }
++
++const fn size() -> usize {
++    5
++}
++
++pub fn make() -> [u8; size()] {
++    [0; size()]
++}
+=== expected
+larger: UNKNOWN
+clamp: UNKNOWN
+capped: UNKNOWN
+halve: UNKNOWN
+Counter::new: UNKNOWN
+Counter::bump: UNKNOWN
+Counter::get: UNKNOWN
+make: UNKNOWN
+exit 1

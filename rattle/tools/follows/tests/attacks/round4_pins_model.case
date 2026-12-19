@@ -1,0 +1,87 @@
+# round4_pins_model: New's `make` fills a field (`salt`) that `Token`'s model leaves out from a counter.
+# Why it mattered: The pins probe compares models, so it claimed "fixes the result" though two calls differ; both functions still follow, exit 0.
+# From: adversarial-round4.md, finding 3
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x", const_eval = True)
+=== new/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+use core::sync::atomic::{AtomicU8, Ordering};
+
+static CALLS: AtomicU8 = AtomicU8::new(0);
+
+/// A token: clauses see only its `id`.
+#[derive(Drop)]
+pub struct Token {
+    id: u8,
+    salt: u8,
+}
+
+impl core::marker::Model for Token {
+    ghost Value = { ℕ };
+    ghost Token = { λ id salt. id };
+}
+
+impl Token {
+    pub fn salt(&self) -> u8 {
+        self.salt
+    }
+}
+
+pub fn make(id: u8) -> Token
+    ensures { result ≡ id }
+{
+    Token { id, salt: CALLS.fetch_add(1, Ordering::Relaxed) }
+}
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x", const_eval = True)
+=== old/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+use core::sync::atomic::{AtomicU8, Ordering};
+
+static CALLS: AtomicU8 = AtomicU8::new(0);
+
+/// A token: clauses see only its `id`.
+#[derive(Drop)]
+pub struct Token {
+    id: u8,
+    salt: u8,
+}
+
+impl core::marker::Model for Token {
+    ghost Value = { ℕ };
+    ghost Token = { λ id salt. id };
+}
+
+impl Token {
+    pub fn salt(&self) -> u8 {
+        self.salt
+    }
+}
+
+pub fn make(id: u8) -> Token
+    ensures { result ≡ id }
+{
+    Token { id, salt: 0 }
+}
+=== expected
+Token::salt: each follows
+make: each follows
+exit 0

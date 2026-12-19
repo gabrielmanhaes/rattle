@@ -1,0 +1,61 @@
+# evidence_uncf: A function named `uses` gets a numbered AnTT name (`restated-uses-item-1`) and fails.
+# Why it mattered: Its failure was blamed on the implementation's own proofs and made unrelated `same` UNKNOWN; now `uses` is DOES NOT FOLLOW and `same` UNKNOWN, exit 1.
+# From: adversarial-AdversaryEvidence.md, finding 11
+=== new <- base
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== new/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== new/specs/Lib.antt
+-- empty
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+
+#[unconfined]
+pub fn same(x: u8) -> u8
+    ensures { result ≡ x }
+{
+    x
+}
+
+pub fn uses(x: u8) -> u8
+    ensures { result ≤ 255 }
+{
+    0
+}
+=== old <- base
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== old/specs/Lib.antt
+-- empty
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+
+#[unconfined]
+pub fn same(x: u8) -> u8
+    ensures { result ≡ x }
+{
+    x
+}
+
+pub fn uses(x: u8) -> u8
+    ensures { result ≡ x }
+{
+    x
+}
+=== expected
+same: UNKNOWN
+uses: DOES NOT FOLLOW
+exit 1

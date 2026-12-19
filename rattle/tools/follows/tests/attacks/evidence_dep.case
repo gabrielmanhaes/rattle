@@ -1,0 +1,106 @@
+# evidence_dep: Old and new depend on two different packages that both build a crate named `d`, whose `good` spec differs.
+# Why it mattered: The clause `good result` meant the new dependency's definition and the tool said each follows, exit 0; now `five` is UNKNOWN, exit 1.
+# From: adversarial-AdversaryEvidence.md, finding 3
+=== d1 <- base
+=== d1/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "d",
+    deps = [],
+)
+=== d1/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== d1/specs/Lib.antt
+from Prim.Native.Nat use ℕ
+from std.Path use ◌≡◌
+
+abbrev pub good : ℕ → Type 0
+good x = x ≡ 5
+=== d1/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn unused() {}
+=== d2 <- base
+=== d2/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "d",
+    deps = [],
+)
+=== d2/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== d2/specs/Lib.antt
+from Prim.Native.Nat use ℕ
+from std.Path use ◌≡◌
+
+abbrev pub good : ℕ → Type 0
+good x = x ≡ x
+=== d2/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn unused() {}
+=== new <- base
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "x",
+    deps = ["//build/follows/attacks/evidence_dep/d2:d"],
+)
+=== new/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== new/specs/Lib.antt
+-- empty
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from Rattle.d.specs use good };
+
+pub fn five() -> u8
+    ensures { good result }
+{
+    7
+}
+=== old <- base
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "x",
+    deps = ["//build/follows/attacks/evidence_dep/d1:d"],
+)
+=== old/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== old/specs/Lib.antt
+-- empty
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from Rattle.d.specs use good };
+
+pub fn five() -> u8
+    ensures { good result }
+{
+    5
+}
+=== expected
+five: UNKNOWN
+exit 1

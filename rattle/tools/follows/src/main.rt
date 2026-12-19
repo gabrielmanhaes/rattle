@@ -1,0 +1,220 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! `follows restate --authority DIR FILE.. --implementation DIR FILE.. --into DIR` restates the public functions of
+//! the authority crate over the implementation crate's code.
+//!
+//! Each FILE is a path below its DIR, such as `src/lib.rt` or `specs/Lib.antt`. `--into` is a copy of the
+//! implementation's folder, in which it rewrites the files that change. Each restated function has the authority's
+//! header, stands beside the implementation's function in its module, and calls it, so the compiler's own goals for
+//! that call are the question of whether the authority's contract follows from the implementation's.
+//!
+//! It prints one line for each public function of the authority, one for each public function that only the
+//! implementation has, and one for each reason that it refuses them all.
+//!
+//! `--only KEY..` restates just those functions, as `m::f` or `m::Pile::push`. `--probe` writes, in place of each
+//! restated function, one that asks something else: `requires` and `returns` ask for `⊥`, which shows that the
+//! function's goals would be shown vacuously; `pins` asks whether two calls with the same arguments return the same.
+//! `--headers` writes the implementation with the authority's header in place of each restated function's own.
+//!
+//! The other commands write what `adequacy.sh` asks of one crate (`src/adequacy.rt`):
+//! - `follows describe --crate DIR FILE..` prints each public function, its place, mark and clauses.
+//! - `follows inputs --crate DIR FILE.. [--count N] [--only KEY..]` prints inputs to try, simplest first.
+//! - `follows cases --crate DIR FILE.. --table FILE --into FILE` writes a program that runs a table of calls.
+//! - `follows candidates --crate DIR FILE.. --table FILE` prints, for each run in the table, other behaviors to try.
+//! - `follows others --crate DIR FILE.. --table FILE --into DIR` writes other implementations of the contracts.
+//! - `follows skeleton --crate DIR FILE.. --into DIR` writes the crate with `unimplemented!()` for each public body.
+//! - `follows claims --crate DIR FILE.. --table FILE --into DIR [--drop KEY..]` writes a requirement's claims at single
+//!   inputs, without the requirements KEY.
+
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+mod adequacy;
+mod inventory;
+mod restate;
+
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    match run(&arguments) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("error: {message}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+const USAGE: &str = "usage: follows restate --authority DIR FILE.. --implementation DIR FILE.. --into DIR [--only KEY..] [--probe requires|returns|pins | --headers]
+       follows describe|inputs|candidates|cases|others|claims|skeleton --crate DIR FILE.. [--table FILE] [--into PATH] [--count N] [--only KEY..] [--drop KEY..]";
+
+fn run(arguments: &[String]) -> Result<(), String> {
+    match arguments.first().map(|it| it.as_str()) {
+        Some("restate") => restate_command(arguments),
+        Some(command) => adequacy_command(command, &arguments[1..]),
+        None => Err(String::from(USAGE)),
+    }
+}
+
+/// The values of `--crate DIR FILE..`, `--table FILE`, `--into PATH`, `--count N` and `--only KEY..`.
+struct Options {
+    krate: Option<(String, Vec<String>)>,
+    table: Option<String>,
+    into: Option<String>,
+    count: usize,
+    only: Vec<String>,
+    drop: Vec<String>,
+}
+
+fn options(arguments: &[String]) -> Result<Options, String> {
+    let mut found = Options { krate: None, table: None, into: None, count: 40, only: Vec::new(), drop: Vec::new() };
+    let mut index = 0;
+    while index < arguments.len() {
+        let flag = arguments[index].as_str();
+        index += 1;
+        let mut words = Vec::new();
+        while index < arguments.len() && !arguments[index].starts_with("--") {
+            words.push(arguments[index].clone());
+            index += 1;
+        }
+        match flag {
+            "--crate" if !words.is_empty() => found.krate = Some((words[0].clone(), words[1..].to_vec())),
+            "--table" if words.len() == 1 => found.table = Some(words[0].clone()),
+            "--into" if words.len() == 1 => found.into = Some(words[0].clone()),
+            "--count" if words.len() == 1 => found.count = words[0].parse().map_err(|_| format!("--count {}", words[0]))?,
+            "--only" => found.only = words,
+            "--drop" => found.drop = words,
+            _ => return Err(format!("unknown or incomplete argument {flag}\n{USAGE}")),
+        }
+    }
+    Ok(found)
+}
+
+fn read_text(path: &str) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))
+}
+
+fn write_files(krate: &inventory::Crate, into: &str, files: Vec<(usize, String)>) -> Result<(), String> {
+    for (file, text) in files {
+        let path = format!("{into}/{}", krate.files[file].path);
+        std::fs::write(&path, text.as_bytes()).map_err(|error| format!("{path}: {error}"))?;
+    }
+    Ok(())
+}
+
+fn adequacy_command(command: &str, arguments: &[String]) -> Result<(), String> {
+    let options = options(arguments)?;
+    let (dir, files) = options.krate.clone().ok_or_else(|| String::from(USAGE))?;
+    let krate = inventory::Crate::read(&dir, &files)?;
+    let table = match &options.table {
+        Some(path) => read_text(path)?,
+        None => String::new(),
+    };
+    match command {
+        "describe" => print!("{}", adequacy::describe(&krate)),
+        "inputs" => {
+            for function in krate.functions.iter().filter(|it| it.is_public) {
+                let key = function.key();
+                if !options.only.is_empty() && !options.only.contains(&key) {
+                    continue;
+                }
+                match adequacy::inputs(function, options.count) {
+                    Ok(all) => {
+                        for values in all {
+                            println!("input\t{key}\t{}", values.join("\t"));
+                        }
+                    }
+                    Err(why) => println!("unsupported\t{key}\t{why}"),
+                }
+            }
+        }
+        "candidates" => print!("{}", adequacy::candidates(&krate, &table)?),
+        "cases" => {
+            let into = options.into.ok_or_else(|| String::from(USAGE))?;
+            let text = adequacy::cases(&krate, &table)?;
+            std::fs::write(&into, text.as_bytes()).map_err(|error| format!("{into}: {error}"))?;
+        }
+        "others" => write_files(&krate, &options.into.ok_or_else(|| String::from(USAGE))?, adequacy::others(&krate, &table)?)?,
+        "skeleton" => write_files(&krate, &options.into.ok_or_else(|| String::from(USAGE))?, adequacy::skeleton(&krate))?,
+        "claims" => write_files(&krate, &options.into.ok_or_else(|| String::from(USAGE))?, adequacy::claims(&krate, &table, &options.drop)?)?,
+        _ => return Err(String::from(USAGE)),
+    }
+    Ok(())
+}
+
+fn restate_command(arguments: &[String]) -> Result<(), String> {
+    let mut authority: Option<(String, Vec<String>)> = None;
+    let mut implementation: Option<(String, Vec<String>)> = None;
+    let mut into: Option<String> = None;
+    let mut only: Vec<String> = Vec::new();
+    let mut mode = restate::Mode::Restate;
+    let mut index = 1;
+    while index < arguments.len() {
+        let flag = arguments[index].as_str();
+        index += 1;
+        if flag == "--probe" {
+            mode = match arguments.get(index).map(|it| it.as_str()) {
+                Some("requires") => restate::Mode::Requires,
+                Some("returns") => restate::Mode::Returns,
+                Some("pins") => restate::Mode::Pins,
+                _ => return Err(String::from(USAGE)),
+            };
+            index += 1;
+            continue;
+        }
+        if flag == "--headers" {
+            mode = restate::Mode::Headers;
+            continue;
+        }
+        if flag == "--only" {
+            while index < arguments.len() && !arguments[index].starts_with("--") {
+                only.push(arguments[index].clone());
+                index += 1;
+            }
+            continue;
+        }
+        if flag == "--into" {
+            if index >= arguments.len() {
+                return Err(String::from(USAGE));
+            }
+            into = Some(arguments[index].clone());
+            index += 1;
+            continue;
+        }
+        if flag != "--authority" && flag != "--implementation" {
+            return Err(format!("unknown argument {flag}\n{USAGE}"));
+        }
+        if index >= arguments.len() {
+            return Err(String::from(USAGE));
+        }
+        let dir = arguments[index].clone();
+        index += 1;
+        let mut files = Vec::new();
+        while index < arguments.len() && !arguments[index].starts_with("--") {
+            files.push(arguments[index].clone());
+            index += 1;
+        }
+        if flag == "--authority" {
+            authority = Some((dir, files));
+        } else {
+            implementation = Some((dir, files));
+        }
+    }
+    let (Some((authority_dir, authority_files)), Some((implementation_dir, implementation_files)), Some(into)) =
+        (authority, implementation, into)
+    else {
+        return Err(String::from(USAGE));
+    };
+
+    let authority = inventory::Crate::read(&authority_dir, &authority_files)?;
+    let implementation = inventory::Crate::read(&implementation_dir, &implementation_files)?;
+    let plan = restate::plan(&authority, &implementation);
+    let written = restate::write(&plan, &authority, &implementation, &into, mode, &only)?;
+    print!("{}", plan.report());
+    for key in written {
+        println!("written\t{key}");
+    }
+    Ok(())
+}

@@ -1,0 +1,38 @@
+# meaning_H: New changes `pub mod m` to `mod m`.
+# Why it mattered: Module visibility was not compared and the tool said each follows, exit 0; now `m::larger` is UNKNOWN, exit 1.
+# From: adversarial-AdversaryMeaning.md, finding H
+=== new <- base
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== new/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+mod m {
+    pub fn larger(x: u8, y: u8) -> u8
+        ensures { result ≡ specs.larger x y }
+    {
+        if x < y { y } else { x }
+    }
+}
+=== old <- base
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== old/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod m {
+    pub fn larger(x: u8, y: u8) -> u8
+        ensures { result ≡ specs.larger x y }
+    {
+        if x < y { y } else { x }
+    }
+}
+=== expected
+m::larger: UNKNOWN
+exit 1

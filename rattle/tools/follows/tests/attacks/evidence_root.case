@@ -1,0 +1,54 @@
+# evidence_root: Both BUILDs set `root` outside `src/`, and new's `same` has a weaker contract.
+# Why it mattered: The tool found no functions and said every old contract follows, exit 0; now it refuses with no function listed, exit 1.
+# From: adversarial-AdversaryEvidence.md, finding 2
+=== new/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "x",
+    root = "code/lib.rt",
+    srcs = glob(["code/**"]),
+)
+=== new/code/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn same(x: u8) -> u8
+    ensures { result ≤ 255 }
+{
+    0
+}
+=== new/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== new/specs/Lib.antt
+-- empty
+=== old/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "x",
+    root = "code/lib.rt",
+    srcs = glob(["code/**"]),
+)
+=== old/code/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn same(x: u8) -> u8
+    ensures { result ≡ x }
+{
+    x
+}
+=== old/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+=== old/specs/Lib.antt
+-- empty
+=== expected
+
+exit 1
