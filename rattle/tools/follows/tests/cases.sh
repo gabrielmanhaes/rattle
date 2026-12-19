@@ -190,7 +190,8 @@ case_ unconfined
 edit new src/lib.rt 'pub fn capped(value: u8) -> u8' '#[unconfined]
 #[partial]
 pub fn capped(value: u8) -> u8'
-expect capped "UNKNOWN"
+# Was UNKNOWN; since round 3 of adversarial review, differing attributes other than marks refuse the function.
+expect capped "REFUSED"
 expect exit 1
 run
 

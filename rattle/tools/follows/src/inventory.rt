@@ -34,9 +34,14 @@ pub struct Function_ {
     pub is_public: bool,
     /// From the item's first attribute to the `{` of its body.
     pub header: String,
-    /// Which of `Crate::files` it is in, and where its header starts.
+    /// Which of `Crate::files` it is in, where its header starts, and where the item ends.
     pub file: usize,
     pub start: usize,
+    pub end: usize,
+    /// For a method, which of its module's inherent impls of that type holds it, from 1, as AnTT numbers them.
+    pub block: usize,
+    /// Its attributes as written, but for its mark and doc comments.
+    pub attributes: Vec<String>,
     /// Where the name starts in `header`.
     pub name_at: usize,
     /// What follows the name up to the first clause: generics, parameters, result and `where`.
@@ -152,17 +157,19 @@ impl Crate {
             let item = items.element(index);
             match item.kind() {
                 ItemKind::Function(function) => {
-                    self.functions.push(read_function(item, function, module, None, String::new(), file, text));
+                    self.functions.push(read_function(item, function, module, None, String::new(), 0, file, text));
                 }
                 ItemKind::Impl(imp) if imp.trait_path().is_none() => {
                     let header = impl_header(item, text);
                     let owner = String::from(span_text(text, imp.self_type().span()).trim());
-                    inherent_impls.push(squeeze(&owner).replace(' ', ""));
+                    let squeezed = squeeze(&owner).replace(' ', "");
+                    let block = inherent_impls.iter().filter(|it| **it == squeezed).count() + 1;
+                    inherent_impls.push(squeezed);
                     let members = imp.members();
                     for member in 0..members.len() {
                         let member = members.element(member);
                         if let ItemKind::Function(function) = member.kind() {
-                            let mut read = read_function(member, function, module, Some(owner.clone()), header.clone(), file, text);
+                            let mut read = read_function(member, function, module, Some(owner.clone()), header.clone(), block, file, text);
                             if imp.generics().len() > 0 && read.refusal.is_none() {
                                 read.refusal = Some(String::from("its impl is generic"));
                             }
@@ -209,7 +216,16 @@ impl Crate {
     }
 }
 
-fn read_function(item: Item<'_>, function: Function<'_>, module: &str, owner: Option<String>, owner_header: String, file: usize, text: &str) -> Function_ {
+fn read_function(
+    item: Item<'_>,
+    function: Function<'_>,
+    module: &str,
+    owner: Option<String>,
+    owner_header: String,
+    block: usize,
+    file: usize,
+    text: &str,
+) -> Function_ {
     let name = String::from(function.name().as_str());
     let start = item.span().start() as usize;
     let mut refusal = None;
@@ -315,15 +331,23 @@ fn read_function(item: Item<'_>, function: Function<'_>, module: &str, owner: Op
         signature.push_str(&squeeze(&text[rest_start..clauses_start]));
     }
 
-    let attributes = item.attributes();
+    let written = item.attributes();
     let mut mark = None;
-    for index in 0..attributes.len() {
-        let attribute = attributes.element(index);
-        if let Some(found) = mark_of(attribute.name().as_str(), "") {
+    let mut attributes = Vec::new();
+    for index in 0..written.len() {
+        let attribute = written.element(index);
+        let name = attribute.name().as_str();
+        if let Some(found) = mark_of(name, "") {
             mark = Some(found);
+        } else if name != "doc" {
+            attributes.push(String::from(span_text(text, attribute.span()).trim()));
         }
-        if attribute.name().as_str() == "test" {
+        if name == "test" {
             refuse("it is a test");
+        }
+        // Where it is compiled at all, the restated function and the comparison would see a different crate.
+        if name == "cfg" || name == "cfg_attr" {
+            refuse("it has a `cfg` attribute");
         }
     }
 
@@ -336,6 +360,9 @@ fn read_function(item: Item<'_>, function: Function<'_>, module: &str, owner: Op
         header,
         file,
         start,
+        end: start + item.span().len() as usize,
+        block,
+        attributes,
         name_at,
         after_name,
         preconditions,

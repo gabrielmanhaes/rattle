@@ -90,6 +90,8 @@ pub fn plan(authority: &Crate, implementation: &Crate) -> Plan {
                     Outcome::Refused(format!("its signature differs: `{}` against `{}`", function.signature, other.signature))
                 } else if function.owner.is_some() && function.owner_header != other.owner_header {
                     Outcome::Refused(String::from("its impl's header differs"))
+                } else if function.attributes != other.attributes {
+                    Outcome::Refused(String::from("its attributes, other than its mark, differ"))
                 } else {
                     Outcome::Restated(antt_name(function, implementation))
                 }
@@ -120,8 +122,8 @@ fn reachable(krate: &Crate, path: &str) -> bool {
     true
 }
 
-/// What AnTT calls the restated function: `m-f__restated`, or for a method `m-impl-Pile-2-restated_push`, in the
-/// impl block that follows the module's others of that type.
+/// What AnTT calls the restated function: `m-f__restated`, or for a method `m-impl-Pile-restated_push`, in the same
+/// impl block as the implementation's method (`impl-Pile-2-..` for the second block of `Pile`).
 fn antt_name(function: &Function_, implementation: &Crate) -> String {
     let mut name = String::new();
     for part in function.module.split("::").filter(|it| !it.is_empty()) {
@@ -132,8 +134,9 @@ fn antt_name(function: &Function_, implementation: &Crate) -> String {
         None => name.push_str(&format!("{}__restated", function.name)),
         Some(owner) => {
             let owner = squeeze(owner).replace(' ', "");
-            let blocks = implementation.module(&function.module).map(|it| it.inherent_impls.iter().filter(|it| **it == owner).count()).unwrap_or(0);
-            name.push_str(&format!("impl-{owner}-{}-restated_{}", blocks + 1, function.name));
+            let block = implementation.function(&function.key()).map(|it| it.block).unwrap_or(1);
+            let number = if block > 1 { format!("-{block}") } else { String::new() };
+            name.push_str(&format!("impl-{owner}{number}-restated_{}", function.name));
         }
     }
     name
@@ -221,52 +224,29 @@ pub fn write(plan: &Plan, authority: &Crate, implementation: &Crate, into: &str,
             written_for.push(theirs.key());
         }
     } else {
-        for module in &implementation.modules {
-            let here: Vec<&Function_> = restated.iter().map(|it| it.0).filter(|it| it.module == module.path).collect();
-            let mut text = String::new();
-            let mut owners: Vec<&str> = Vec::new();
-            let mut add = |function: &Function_, text: &mut String| {
-                let written = match mode {
-                    Mode::Restate => restated_text(function, authority, implementation),
-                    _ => probe_text(function, mode),
-                };
-                if !written.is_empty() {
-                    let mut name = match plan.outcomes.iter().find(|(key, _)| *key == function.key()) {
-                        Some((_, Outcome::Restated(name))) => name.clone(),
-                        _ => String::new(),
-                    };
-                    if mode != Mode::Restate {
-                        name.push_str(match mode {
-                            Mode::Requires => "__requires",
-                            Mode::Returns => "__returns",
-                            _ => "__pins",
-                        });
-                    }
-                    tactics.push(name);
-                    written_for.push(function.key());
-                    text.push('\n');
-                    text.push_str(&written);
-                }
+        // Each right after the implementation's function, in its impl block for a method, so that its header is read
+        // where that function's is: in the same scope, after the same macros.
+        for (theirs, ours) in &restated {
+            let written = match mode {
+                Mode::Restate => restated_text(theirs, authority, implementation),
+                _ => probe_text(theirs, mode),
             };
-            for function in &here {
-                match &function.owner {
-                    None => add(function, &mut text),
-                    Some(_) if !owners.contains(&function.owner_header.as_str()) => owners.push(&function.owner_header),
-                    Some(_) => {}
-                }
+            if written.is_empty() {
+                continue;
             }
-            // One impl block for each type, after the module's others, which AnTT numbers in order.
-            for owner in owners {
-                text.push_str(&format!("\n{owner} {{"));
-                for function in here.iter().filter(|it| it.owner.is_some() && it.owner_header == owner) {
-                    add(function, &mut text);
-                }
-                text.push_str("}\n");
-            }
-            if !text.is_empty() {
-                let text = format!("\n// Written by `follows`: the authority's contracts, over this crate's functions.{text}");
-                edits.push((module.file, module.end, module.end, text));
-            }
+            let mut name = match plan.outcomes.iter().find(|(key, _)| *key == theirs.key()) {
+                Some((_, Outcome::Restated(name))) => name.clone(),
+                _ => String::new(),
+            };
+            name.push_str(match mode {
+                Mode::Requires => "__requires",
+                Mode::Returns => "__returns",
+                Mode::Pins => "__pins",
+                _ => "",
+            });
+            tactics.push(name);
+            written_for.push(theirs.key());
+            edits.push((ours.file, ours.end, ours.end, format!("\n\n// Written by `follows`: the authority's contract.\n{written}")));
         }
     }
 

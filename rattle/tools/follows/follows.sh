@@ -79,10 +79,17 @@ materialize() {
     mkdir -p "$into"
     if [ "$revision" != - ]; then
         git rev-parse --verify --quiet "$revision^{commit}" > /dev/null || { echo "error: no revision $revision" >&2; exit 2; }
-        local path=$(git rev-parse --show-prefix)$package
-        git -C "$(git rev-parse --show-toplevel)" archive "$revision" "$path" | tar -x -C "$into" --strip-components=$(($(tr -cd / <<< "$path" | wc -c) + 1))
+        local path=$(git rev-parse --show-prefix)$package mode type object file
+        # Each file's blob as committed: `git archive` would apply .gitattributes, such as export-subst.
+        while IFS=$' \t' read -r mode type object file; do
+            [ "$type" = blob ] && [ "$mode" != 120000 ] || { echo "error: $file at $revision is a link or a submodule" >&2; exit 2; }
+            mkdir -p "$(dirname "$into/${file#"$path"/}")"
+            git cat-file blob "$object" > "$into/${file#"$path"/}"
+        done < <(git -C "$(git rev-parse --show-toplevel)" ls-tree -r "$revision" -- "$path")
     else
         [ -d "$package" ] || { echo "error: no package $package" >&2; exit 2; }
+        # A copy of a link would read something else from where the copy is.
+        [ -z "$(find "$package" -type l)" ] || { echo "error: $package has symbolic links: $(find "$package" -type l | head -3 | tr '\n' ' ')" >&2; exit 2; }
         cp -r "$package/." "$into"
     fi
     [ -f "$into/BUILD.bazel" ] || { echo "error: $package has no BUILD.bazel at $revision" >&2; exit 2; }
@@ -153,8 +160,14 @@ diff -q <(deps old) <(deps new) > /dev/null || accounted+=("the crates depend on
 for side in old new; do
     below="deps(//$run/$side:$name) except //$run/$side:*"
     query "$run/$side.flagged" "attr('unproved', '\[.+\]', $below) + attr('axioms', '\[.+\]', $below) + attr('shims', '.', $below) + attr('proved', 0, $below) + attr('proves_on_build', 0, $below)"
-    flagged=$(grep -vE '^//library/|\.tests$' "$run/$side.flagged" || true)
+    flagged=$(grep -v '^//library/' "$run/$side.flagged" || true)
     [ -z "$flagged" ] || outside+=("the $side crate depends on code that isn't proved or assumes more: $(tr '\n' ' ' <<< "$flagged")")
+    # An extern block's contracts are assumed, whatever the rules say.
+    query "$run/$side.sources" "labels(srcs, $below)" --output=label
+    externs=$(grep -v '^//library/' "$run/$side.sources" | sed -E 's#^//([^:]*):#\1/#' | while read -r source; do
+        [ -f "$source" ] && grep -lE '^\s*(pub\s+)?(unsafe\s+)?extern\s*("[^"]*"\s*)?\{' "$source" || true
+    done)
+    [ -z "$externs" ] || outside+=("the $side crate depends on code with extern blocks, whose contracts are assumed: $(tr '\n' ' ' <<< "$externs")")
 done
 if [ "$old_revision" != - ] || [ "$new_revision" != - ]; then
     # The crates below, the logic and the compiler are those of the working tree for both sides.

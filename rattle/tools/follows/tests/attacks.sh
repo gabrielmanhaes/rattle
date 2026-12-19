@@ -15,7 +15,10 @@ harmless=(evidence_pins round2_private_inherent round2_comments)
 for dir in tools/follows/tests/attacks/*/; do
     case=$(basename "$dir")
     (($#)) && [[ " $* " != *" $case "* ]] && continue
-    report=$(tools/follows/follows.sh "//${dir%/}/old:x" "//${dir%/}/new:x" 2> /dev/null)
+    # A case's `labels` may name the two crates, when they aren't `old` and `new`.
+    old=//${dir%/}/old:x new=//${dir%/}/new:x
+    [ ! -f "$dir/labels" ] || read -r old new < "$dir/labels"
+    report=$(tools/follows/follows.sh "$old" "$new" 2> /dev/null)
     status=$?
     # Each function with the first words of what is said of it, then the exit status.
     got="$(awk '/^Public functions of the old crate:$/ { inside = 1; next } /^[^ ]/ || /^$/ { inside = 0 } inside && /^  [^ ]/' <<< "$report" | sed -E 's/^  (.*): (REFUSED|UNKNOWN|NOT SHOWN|DOES NOT FOLLOW|VACUOUS|REMOVED|each follows|new is|old follows).*/\1: \2/')
