@@ -1,6 +1,7 @@
 # evidence_macro: A `macro_rules!` writes the public function `same`, and new's macro gives it a weaker contract and body.
 # Why it mattered: The macro-written function was never listed and the tool exited 0; now the run is refused (`other` is UNKNOWN), exit 1.
 # From: adversarial-AdversaryEvidence.md, finding 1
+=== new <- base
 === new/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 
@@ -35,6 +36,7 @@ pub fn other(x: u8) -> u8
 {
     x
 }
+=== old <- base
 === old/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 

@@ -1,6 +1,7 @@
 # meaning_D: An identical `lemmas/` file reads `types.LIMIT`, and `LIMIT` changes from 200 to 250.
 # Why it mattered: `lemmas/` was not scanned and the tool said each follows, exit 0; now `capped` is UNKNOWN, exit 1.
 # From: adversarial-AdversaryMeaning.md, finding D
+=== new <- base
 === new/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 
@@ -11,14 +12,6 @@ from Rattle.x.types use LIMIT
 
 abbrev pub cap : ℕ
 cap = LIMIT
-=== new/proofs/Lib.antt
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 === new/specs/Lemmas.antt
 pub mod Bound
 === new/specs/Lib.antt
@@ -37,6 +30,7 @@ pub fn capped(value: u8) -> u8
 {
     if value > LIMIT { LIMIT } else { value }
 }
+=== old <- base
 === old/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 
@@ -47,14 +41,6 @@ from Rattle.x.types use LIMIT
 
 abbrev pub cap : ℕ
 cap = LIMIT
-=== old/proofs/Lib.antt
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 === old/specs/Lemmas.antt
 pub mod Bound
 === old/specs/Lib.antt

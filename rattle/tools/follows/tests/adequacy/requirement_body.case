@@ -1,0 +1,82 @@
+# requirement_body: a requirement is REQUIRED only when its body is the API call, and never when no input meets its
+# requires. Persona review (formal verification) found `unrelated` (calls the API, drops the result, returns 0) and
+# `vacuous` (contradictory requires) both reported REQUIRED, though `honest`, with the same ensures, is NOT REQUIRED.
+=== run
+--requirements //build/follows/adequacy-tests/requirement_body/reqs:reqs //build/follows/adequacy-tests/requirement_body/crate:x
+=== crate/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== crate/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub ruleset default_tactic = (auto)
+=== crate/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+/// From 2 on, the result is 0.
+pub fn f(x: u32) -> u32
+    requires { x ≤ 3 }
+    ensures { 2 ≤ x → result ≡ 0 }
+    ensures { result ≤ 1 }
+{
+    0
+}
+
+/// Nothing promised.
+pub fn even(x: u32) -> bool
+{
+    x % 2 == 0
+}
+=== reqs/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "reqs",
+    deps = ["//build/follows/adequacy-tests/requirement_body/crate:x"],
+)
+=== reqs/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub ruleset default_tactic = (auto)
+=== reqs/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+/// The result is 0: not implied, since the contract allows 1 below 2.
+pub fn honest(x: u32) -> u32
+    requires { x ≤ 3 }
+    ensures { result ≡ 0 }
+{
+    x::f(x)
+}
+
+/// The same ensures, proved by the body's own 0.
+pub fn unrelated(x: u32) -> u32
+    requires { x ≤ 3 }
+    ensures { result ≡ 0 }
+{
+    let _y = x::f(x);
+    0
+}
+
+/// No input meets this requires.
+pub fn vacuous(x: u32) -> u32
+    requires { (x ≤ 3) × (3 < x) }
+    ensures { result ≡ 0 }
+{
+    x::f(x)
+}
+=== expected
++ honest: NOT REQUIRED
++ unrelated: HOLDS of its own body
++ vacuous: VACUOUS
+- unrelated: REQUIRED
+- vacuous: REQUIRED

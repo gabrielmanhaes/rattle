@@ -593,12 +593,17 @@ fn apply(krate: &Crate, mut edits: Vec<(usize, usize, usize, String)>) -> Vec<(u
 pub fn describe(krate: &Crate) -> String {
     let mut out = String::new();
     for function in krate.functions.iter().filter(|it| it.is_public) {
-        let mark = match function.mark.or(krate.mark) {
-            Some(Mark::Total) => "total",
-            Some(Mark::NeverPanics) => "never_panics",
-            Some(Mark::Partial) => "partial",
-            Some(Mark::TotalDerives) => "total(derives)",
-            None => "unmarked",
+        // A `total_if` or `panics_only_if` clause takes the place of any mark, the crate's included.
+        let mark = if function.says_when_it_ends {
+            "clauses"
+        } else {
+            match function.mark.or(krate.mark) {
+                Some(Mark::Total) => "total",
+                Some(Mark::NeverPanics) => "never_panics",
+                Some(Mark::Partial) => "partial",
+                Some(Mark::TotalDerives) => "total(derives)",
+                None => "unmarked",
+            }
         };
         let support = match shapes(function) {
             Ok(_) => String::from("yes"),
@@ -628,6 +633,9 @@ pub fn describe(krate: &Crate) -> String {
         }
         for condition in &function.postconditions {
             out.push_str(&format!("clause\t{}\tensures\t{}\n", function.key(), crate::inventory::squeeze(condition)));
+        }
+        for condition in &function.ending {
+            out.push_str(&format!("clause\t{}\tending\t{}\n", function.key(), crate::inventory::squeeze(condition)));
         }
     }
     out
@@ -696,7 +704,8 @@ pub fn candidates(krate: &Crate, table: &str) -> Result<String, String> {
             out.push_str(&format!("{}_{written}\t{}\tvalue\t{effect}\t{joined}\n", row.id, row.key));
             written += 1;
         }
-        let mark = function.mark.or(krate.mark);
+        // Under a `total_if` or `panics_only_if` clause, both are tried: the build keeps those that the clause allows.
+        let mark = if function.says_when_it_ends { None } else { function.mark.or(krate.mark) };
         if !matches!(mark, Some(Mark::Total) | Some(Mark::NeverPanics)) {
             out.push_str(&format!("{}_{written}\t{}\tpanic\t-\t{joined}\n", row.id, row.key));
             written += 1;

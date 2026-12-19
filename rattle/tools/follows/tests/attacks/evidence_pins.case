@@ -1,6 +1,7 @@
 # evidence_pins: Two functions named `get` live in different modules; the root one takes `&mut` and has no pins probe.
 # Why it mattered: The pins check matched on the last path segment and claimed "fixes the result" for the root `get`; now both report each follows, exit 0.
 # From: adversarial-AdversaryEvidence.md, finding 10
+=== new <- base
 === new/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 
@@ -29,6 +30,7 @@ pub mod m {
         x
     }
 }
+=== old <- base
 === old/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 

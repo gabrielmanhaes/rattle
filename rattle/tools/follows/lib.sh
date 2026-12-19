@@ -139,10 +139,19 @@ build() {
 }
 
 # built DIRECTION NAME: whether the theorem that the build just proved has a function of that name in it, so that a
-# function that the generator wrote somewhere the compiler never reads can't pass for one that was shown.
+# function that the generator wrote somewhere the compiler never reads can't pass for one that was shown. The name
+# must stand alone (in_theorem): `find__restated` is not found in `x_find__restated` or `find__restated__pins`.
 built() {
     local theorem=bazel-bin/$run/$1/$name.theorem
-    [ -f "$theorem" ] && grep -qaF -- "$2" "$theorem"
+    [ -f "$theorem" ] && in_theorem "$2" "$theorem"
+}
+
+# in_theorem NAME THEOREM: whether NAME stands alone in the theorem: not inside a longer identifier, and not as the
+# last part of a module path (`m-first` doesn't count for `first`).
+in_theorem() {
+    local pattern
+    pattern=$(sed 's/[][\.*^$+?(){}|/]/\\&/g' <<< "$1")
+    grep -qaE -- "(^|[^A-Za-z0-9_-])$pattern([^A-Za-z0-9_]|$)" "$2"
 }
 
 # ask DIRECTION AUTHORITY IMPLEMENTATION: fills $run/DIRECTION.results with lines `KEY STATUS DETAIL`.
@@ -423,7 +432,7 @@ requirements_rounds() {
         if bazel build --keep_going "//$copy:$req_name" > "$copy.log.all" 2>&1; then
             for key in "${!antt_of[@]}"; do
                 [ "${status[$key]:-}" ] && continue
-                if grep -qaF -- "${antt_of[$key]}" "bazel-bin/$copy/$req_name.theorem" 2> /dev/null; then status[$key]=implied; else status[$key]=unknown; fi
+                if in_theorem "${antt_of[$key]}" "bazel-bin/$copy/$req_name.theorem" 2> /dev/null; then status[$key]=implied; else status[$key]=unknown; fi
             done
             break
         fi

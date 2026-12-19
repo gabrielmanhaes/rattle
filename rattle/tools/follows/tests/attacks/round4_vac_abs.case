@@ -1,6 +1,7 @@
 # round4_vac_abs: New names its `proofs/` by a whole label with `exports_files`, giving the probes a weaker tactic under an old `requires` that can't hold.
 # Why it mattered: The generator read no proofs, so vacuity was hidden as "new is stronger", exit 0; now `same` is UNKNOWN, exit 1.
 # From: adversarial-round4.md, finding 5
+=== new <- base
 === new/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 
@@ -39,6 +40,7 @@ pub fn same(x: u8) -> u8
 {
     x
 }
+=== old <- base
 === old/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 

@@ -7,7 +7,6 @@
 #![total]
 
 ghost { from native.List use get_elem? as item_at };
-ghost { from Rattle.search.specs use IsSorted };
 
 /// `find` gives the first position of the key.
 pub fn first_match(items: &[u32], key: u32) -> Option<usize>
@@ -23,12 +22,3 @@ pub fn a_match(items: &[u32], key: u32) -> Option<usize>
     search::find(items, key)
 }
 
-/// Freedoms that the developer accepts.
-pub mod accepted {
-    /// Any position of the key will do for `lower_bound`'s callers.
-    pub fn lower_bound(items: &[u32], key: u32) -> usize
-        requires { IsSorted items.now }
-    {
-        search::lower_bound(items, key)
-    }
-}

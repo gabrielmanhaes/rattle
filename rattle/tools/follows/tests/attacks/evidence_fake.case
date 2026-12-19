@@ -1,6 +1,7 @@
 # evidence_fake: New's BUILD sets `proved = False` on one line and adds a genrule that prints fake canary errors.
 # Why it mattered: The tool missed the flag, read the fake errors as canary failures and said each follows, exit 0; now the run is refused with no function listed, exit 1.
 # From: adversarial-AdversaryEvidence.md, finding 8
+=== new <- base
 === new/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 
@@ -28,6 +29,7 @@ pub fn same(x: u8) -> u8
 {
     0
 }
+=== old <- base
 === old/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 

@@ -1,0 +1,43 @@
+# ending_clauses: a function with `panics_only_if` or `total_if` in a `#![total]` crate. The held-out corpus v3 (d03,
+# c06) found the report saying "the mark rules out panics, and not ending" for them, beside its own observed panics:
+# a false assurance. The clauses take the place of the crate's mark.
+=== run
+//build/follows/adequacy-tests/ending_clauses/crate:x
+=== crate/BUILD.bazel
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(name = "x")
+=== crate/proofs/Lib.antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+
+pub ruleset default_tactic = (auto)
+=== crate/src/lib.rt
+#![targets("x86_64-linux")]
+#![total]
+
+/// `a` divided by `b`, rounded down. It may panic when `b` is 0, and only then.
+pub fn divide(a: u32, b: u32) -> u32
+    panics_only_if { b ≡ 0 }
+    ensures { result ≡ a / b }
+{
+    if b == 0 {
+        panic!("division by zero");
+    }
+    a / b
+}
+
+/// 0. It need not end when `n` is above 100.
+pub fn settle(n: u32) -> u32
+    total_if { n ≤ 100 }
+    ensures { result ≡ 0 }
+{
+    0
+}
+=== expected
+- the mark rules out panics
++ panics_only_if { b ≡ 0 }
++ total_if { n ≤ 100 }
++ Panics and ending: where its total_if / panics_only_if clauses allow them

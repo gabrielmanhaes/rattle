@@ -13,7 +13,9 @@ tools/follows/follows.sh //examples/zlib/variants/faster:codec //examples/zlib/v
 Each side is `//PACKAGE[:NAME]` in the working tree, or `REV://PACKAGE[:NAME]` at a git revision. The two crates need
 one name. Run it from Rattle's folder, the one with `MODULE.bazel`, with the compiler built. `--one-way` asks only
 whether the old contracts follow from the new; `--json` prints the report as JSON; `--keep` leaves the generated crates
-in `build/follows/work`. One run at a time builds there; a second waits.
+in `build/follows/work`. One run at a time builds there; a second waits, unless `FOLLOWS_RUN=NAME` gives it its own
+folder, `build/follows/NAME`. A run that keeps every contract exits 0 even where the new code behaves differently
+within the contract's freedom; to gate an agent's rewrite on that too, use `--behavior` (below).
 
 ## How it works
 
@@ -77,15 +79,21 @@ For each public function, from builds that the compiler proves:
   and do what the function does everywhere else. Each that proves is a complete implementation of the contract that
   differs from this one at that input. Where the mark allows it, ones that panic or never return there too.
 
+It exits 0 when it could ask, whatever it found: an open result is information, not a failure. It exits 1 when
+something kept it from asking, and 2 when it failed. `--json` gives the same report as JSON.
+
 A **requirements crate** says what the developer needs that a contract may not: an ordinary crate whose public
-functions call the API, each stating a required property in its own `ensures`. Its build proves a requirement exactly
-when the contracts imply it. For one that isn't shown, the tool asks of each other implementation whether it breaks it
-there. A function in its module `accepted`, named like an API function, records that any result the contract allows is
-fine for that function.
+functions call the API, each stating a required property in its own `ensures`. When a requirement's body is just the
+call, with its own arguments, its build proves it exactly when the contract implies it. For one that isn't shown, the
+tool asks of each other implementation whether it breaks it there. A function in its module `accepted`, named like an
+API function, records that any result the contract allows is fine for that function.
 
 | Word | Means |
 |---|---|
-| *REQUIRED* | The contracts imply it: its build proves. |
+| *REQUIRED* | The contracts imply it: its body is the call, its build proves, and some input may meet its `requires`. |
+| *HOLDS of its own body* | Its build proves, but its body does more than the call, so the proof may not rest on the contract. |
+| *VACUOUS* | No input meets its own `requires` (proved): it says nothing. |
+| *REQUIRED OR VACUOUS* | As *REQUIRED*, but whether any input meets its `requires` couldn't be asked. |
 | *PROHIBITED* | The contracts imply that it never holds. |
 | *NOT REQUIRED* | A verified implementation breaks it, at an input it shows (proved). |
 | *NOT SHOWN: it tells apart two verified implementations* | It is proved of this implementation's result at an input where another verified implementation returns something else, and wasn't shown of that. |
@@ -126,7 +134,9 @@ integer. Finding nothing open among few inputs doesn't make a contract complete.
 - It covers direct calls. A function passed by name as a closure, or called through a pointer or a `dyn`, reads its
   clauses as bare predicates, which the restated function's goals may not match.
 - Values that refute a goal ignore type invariants that the clauses don't state.
-- It reads the compiler's errors, so a change to their wording can make it report *UNKNOWN*.
+- It reads the compiler's error text, private fields of its build outputs (`interface.bzl`) and the names in the
+  theorem file, so a change to any of them can make it report *UNKNOWN*. A structured report of the goals each build
+  discharged, from the compiler, would remove that coupling.
 - What dependents read includes more than headers. A body that uses `Vec` (whose allocator types the contracts then
   import), a private `const`, or a crate-level `ghost` import makes that differ, so a new implementation that uses one
   where the old didn't gets *UNKNOWN*, though its headers are the old ones word for word. Implementations written to
@@ -138,9 +148,10 @@ integer. Finding nothing open among few inputs doesn't make a contract complete.
 comments say which expectations changed after a run, and why.
 
 `tests/attacks.sh` runs the cases in `tests/attacks`, which adversarial reviews wrote to get a change that breaks a
-caller past the tool. Each `.case` file holds an old and a new crate (a line `=== PATH` starts a file), says why it
-mattered, and has the report it gives now, as reviewed. Each has to exit 1 or 2, except the few the script lists as
-no attack after all, which have to keep answering and exit 0.
+caller past the tool. Each `.case` file holds an old and a new crate (a line `=== PATH` starts a file; `=== DIR <- base`
+copies `tests/base` and `=== PATH patch` edits a copied file with a unified diff), says why it mattered, and has the
+report it gives now, as reviewed. Each has to exit 1 or 2, except the few the script lists as no attack after all,
+which have to keep answering and exit 0. `--write-only` writes the crates to `build/follows/attacks` and runs nothing.
 
 `tests/adequacy.sh` runs the cases in `tests/adequacy` through `adequacy.sh`. Each lists lines its report has to
 contain, and lines it must not, such as a requirement reported REQUIRED that a verified implementation breaks.

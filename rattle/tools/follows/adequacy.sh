@@ -180,22 +180,29 @@ if [ "$requirements" ] && ((${#outside[@]} == 0)); then
     if printf '%s\n' "${requirement_status[@]}" | grep -q unknown; then
         accounted+=("some requirements are unknown: a build of the requirements failed at what isn't a requirement")
     fi
-    # The requirements that weren't shown: their claims at each input where another implementation ran, for this
-    # implementation's result and the other's. A requirement is about the function whose signature it has.
+    # A requirement is about one function's result when its body only calls that function, with the same parameters
+    # in order, and the signatures agree. Only then is its proof a proof from that function's contract: a body that
+    # does more (drops the result, returns a constant) proves its own `ensures`.
+    : > "$run/req.about"
+    while IFS=$'\t' read -r key _; do
+        signature=$(awk -F'\t' -v key="$key" '$1 == "function" && $2 == key { s = $7; sub(/^[^(]*/, "", s); print s }' "$run/req.describe")
+        calls=$(awk -F'\t' -v key="$key" '$1 == "function" && $2 == key { print $8 }' "$run/req.describe")
+        about=$(awk -F'\t' -v s="$signature" -v calls="$calls" '$1 == "function" && $6 == "yes" { t = $7; sub(/^[^(]*/, "", t); n = $2; sub(/^.*::/, "", n); if (t == s && n == calls) print $2 }' "$run/describe")
+        [ "$(wc -w <<< "$about")" = 1 ] && echo "$key"$'\t'"$about" >> "$run/req.about"
+    done < "$run/req.table"
+    # Claims: for every requirement that proves, whether any input meets its `requires` (a proved `nocall` makes it
+    # VACUOUS); for the ones that weren't shown, also whether the contracts rule them out, and their claims at each
+    # input where another implementation ran, for this implementation's result and the other's.
     : > "$run/claims.table"
     never=0
     while IFS=$'\t' read -r key _; do
-        [ "${requirement_status[$key]}" = not-shown ] || continue
+        case ${requirement_status[$key]} in implied | not-shown) ;; *) continue ;; esac
         never=$((never + 1))
-        printf 'n%d\t%s\tnever\n' "$never" "$key" >> "$run/claims.table"
         printf 'v%d\t%s\tnocall\n' "$never" "$key" >> "$run/claims.table"
-        signature=$(awk -F'\t' -v key="$key" '$1 == "function" && $2 == key { s = $7; sub(/^[^(]*/, "", s); print s }' "$run/req.describe")
-        calls=$(awk -F'\t' -v key="$key" '$1 == "function" && $2 == key { print $8 }' "$run/req.describe")
-        # A requirement is about one function's result when its body only calls that function, with the same
-        # parameters in order, and the signatures agree.
-        about=$(awk -F'\t' -v s="$signature" -v calls="$calls" '$1 == "function" && $6 == "yes" { t = $7; sub(/^[^(]*/, "", t); n = $2; sub(/^.*::/, "", n); if (t == s && n == calls) print $2 }' "$run/describe")
-        [ "$(wc -w <<< "$about")" = 1 ] || continue
-        echo "$key"$'\t'"$about" >> "$run/req.about"
+        [ "${requirement_status[$key]}" = not-shown ] || continue
+        printf 'n%d\t%s\tnever\n' "$never" "$key" >> "$run/claims.table"
+        about=$(awk -F'\t' -v key="$key" '$1 == key { print $2; exit }' "$run/req.about")
+        [ "$about" ] || continue
         # This implementation's result at each input where another ran, and that other's.
         awk -F'\t' -v key="$key" -v about="$about" 'BEGIN { OFS = "\t" }
             FILENAME == ARGV[1] { if ($2 == about) { r = $3; sub(/^\(/, "", r); sub(/,\)$/, "", r); ran[$1] = r }; next }
@@ -211,13 +218,17 @@ if [ "$requirements" ] && ((${#outside[@]} == 0)); then
                 if (!(base in seen) && (base in ran)) { seen[base] = 1; print "k" id, key, "holds", ran[base] args }
             }' "$run/runs" "$run/others.out" "$run/others.table" >> "$run/claims.table" 2> /dev/null || true
     done < "$run/req.table"
-    if [ -s "$run/claims.table" ]; then
-        cp "$run/claims.table" "$run/claims.all"
+    # Each round writes the claims crate afresh from the requirements: the generator edits only the files that hold
+    # a row, so a file that held a dropped row last round would keep it.
+    write_claims() {
         rm -rf "$run/claims"
         cp -r "$run/req" "$run/claims"
+        "$generator" claims --crate "$run/req" $req_files --table "$run/claims.table" --into "$run/claims" "$@"
+    }
+    if [ -s "$run/claims.table" ]; then
+        cp "$run/claims.table" "$run/claims.all"
         prune "$run/claims.table" "//$run/claims:$req_name" "bazel-bin/$run/claims/$req_name.theorem" \
-            "$generator" claims --crate "$run/req" $req_files --table "$run/claims.table" --into "$run/claims" \
-            --drop $(for key in "${!requirement_status[@]}"; do [ "${requirement_status[$key]}" = implied ] || echo "$key"; done) || {
+            write_claims --drop $(for key in "${!requirement_status[@]}"; do [ "${requirement_status[$key]}" = implied ] || echo "$key"; done) || {
             accounted+=("no requirement's claims were asked: $(< "$run/claims.table.why")")
             mv "$run/claims.table" "$run/claims.unknown"
             : > "$run/claims.table"
@@ -238,11 +249,18 @@ claim_row() { awk -F'\t' -v k="$1" -v p="$2" '$2 == k && index($1, p) == 1 { pri
 # requirement_words KEY: what is known of the requirement, from its build and its claims.
 requirement_words() {
     local key=$1 row other mine at admitted
-    case ${requirement_status[$key]} in
-        implied) echo "REQUIRED by the contracts that it calls (proved)"; return ;;
-        unknown) echo "UNKNOWN: the requirements crate didn't build"; return ;;
-    esac
+    [ "${requirement_status[$key]}" = unknown ] && { echo "UNKNOWN: the requirements crate didn't build"; return; }
     if [ "$(claim_row "$key" v)" ]; then echo "VACUOUS: no input meets its own requires (proved), so nothing is known of it"; return; fi
+    if [ "${requirement_status[$key]}" = implied ]; then
+        if ! awk -F'\t' -v k="$key" '$1 == k { found = 1 } END { exit !found }' "$run/req.about"; then
+            echo "HOLDS of its own body (proved), which does more than call one function with its own arguments: not asked whether the contracts alone imply it"
+        elif [ -e "$run/claims.unknown" ]; then
+            echo "REQUIRED OR VACUOUS: the contracts that it calls imply it (proved), and whether any input meets its requires wasn't asked (see above)"
+        else
+            echo "REQUIRED by the contracts that it calls (proved)"
+        fi
+        return
+    fi
     if [ "$(claim_row "$key" n)" ]; then echo "PROHIBITED: the contracts that it calls imply that it never holds (proved)"; return; fi
     # A claim at an input counts only where the requirement's own requires was proved there (its `admits` row).
     row=$(awk -F'\t' -v k="$key" 'NR == FNR { if ($2 == k && $1 ~ /^a/) ok[substr($1, 2)] = 1; next } $2 == k && $1 ~ /^b/ && (substr($1, 2) in ok) { print $1; exit }' "$run/claims.table" "$run/claims.table" 2> /dev/null || true)
@@ -277,7 +295,7 @@ while IFS=$'\t' read -r kind key place mark repeat support signature calls; do
     [ "$kind" = function ] || continue
     lines=()
     j_vacuous= j_result=unknown j_others=() j_failure=
-    clauses=$(awk -F'\t' -v key="$key" '$1 == "clause" && $2 == key { print "    " ($3 == "requires" ? "" : $3 " ") $4 }' "$run/describe")
+    clauses=$(awk -F'\t' -v key="$key" '$1 == "clause" && $2 == key { print "    " ($3 == "requires" || $3 == "ending" ? "" : $3 " ") $4 }' "$run/describe")
     if ((${#outside[@]})); then
         lines+=("  not asked: see above")
     else
@@ -350,6 +368,7 @@ while IFS=$'\t' read -r kind key place mark repeat support signature calls; do
             requires:*) lines+=("  Panics and ending: nothing to ask, no call meets the requires") ;;
             *:total) lines+=("  Panics and ending: the mark rules out panics, and not ending (#[total])") ;;
             *:never_panics) lines+=("  Panics and ending: the mark rules out panics, but not never returning") ;;
+            *:clauses) lines+=("  Panics and ending: where its total_if / panics_only_if clauses allow them (listed below where a verified implementation does)") ;;
             *) lines+=("  Panics and ending: nothing rules out a panic or never returning ($mark)") ;;
         esac
         if ((${#failures[@]})); then
@@ -385,7 +404,7 @@ json_report() {
     for rkey in "${!requirement_status[@]}"; do
         [ $first = 1 ] || printf ', '; first=0
         words=$(requirement_words "$rkey")
-        verdict=$(sed -E 's/^(NOT REQUIRED|NOT SHOWN|REQUIRED|PROHIBITED|VACUOUS|UNKNOWN).*/\1/' <<< "$words" | tr 'A-Z ' 'a-z-')
+        verdict=$(sed -E 's/^(NOT REQUIRED|NOT SHOWN|REQUIRED OR VACUOUS|REQUIRED|PROHIBITED|VACUOUS|UNKNOWN|HOLDS).*/\1/' <<< "$words" | tr 'A-Z ' 'a-z-')
         printf '"%s": {"verdict": "%s", "words": "%s"}' "$(esc "$rkey")" "$verdict" "$(esc "$words")"
     done
     printf '}, "outside": ['
