@@ -1,0 +1,13 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.search.crate.given use lower_bound-given
+from Rattle.search.specs use AllBelow, NoneBelow
+from RattleGenerated.Prelude use length, ℕ, ◌-◌, ◌≤◌
+
+abbrev pub lower_bound {𝓁} : lower_bound-given {𝓁, _}
+lower_bound = record {
+  loop-lo = λ now. (now.lo ≤ now.hi) × (now.hi ≤ length now.items.now)
+    × AllBelow now.items.now now.key now.lo × NoneBelow now.items.now now.key now.hi;
+  loop-lo-measure = λ now. now.hi - now.lo;
+}

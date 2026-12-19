@@ -1,0 +1,10 @@
+#![targets("x86_64-linux")]
+#![total]
+
+pub mod m {
+    pub fn id<T>(x: T) -> T
+        ensures { result ≡ x }
+    {
+        x
+    }
+}

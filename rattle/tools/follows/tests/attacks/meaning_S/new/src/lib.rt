@@ -1,0 +1,19 @@
+#![targets("x86_64-linux")]
+#![total]
+
+#[derive(Clone, Copy)]
+pub struct bool {
+    pub a: u8,
+    pub b: u8,
+}
+
+impl core::marker::Model for bool {
+    ghost Value = { ℕ };
+    ghost bool = { λ a b. a };
+}
+
+pub fn keep(p: bool) -> bool
+    ensures { result ≡ p }
+{
+    bool { a: p.a, b: 0 }
+}

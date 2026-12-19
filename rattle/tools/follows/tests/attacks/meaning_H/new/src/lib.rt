@@ -1,0 +1,10 @@
+#![targets("x86_64-linux")]
+#![total]
+
+mod m {
+    pub fn larger(x: u8, y: u8) -> u8
+        ensures { result ≡ specs.larger x y }
+    {
+        if x < y { y } else { x }
+    }
+}

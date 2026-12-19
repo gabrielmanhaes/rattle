@@ -1,0 +1,8 @@
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn same(x: u8) -> u8
+    ensures { result ≡ x }
+{
+    d::m::lie(x)
+}

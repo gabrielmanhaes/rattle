@@ -1,0 +1,4 @@
+pub mod Lemmas
+
+from Prim.Native.Nat use ℕ
+pub from Lemmas.Bound use cap

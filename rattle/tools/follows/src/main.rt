@@ -1,0 +1,118 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! `follows restate --authority DIR FILE.. --implementation DIR FILE.. --into DIR` restates the public functions of
+//! the authority crate over the implementation crate's code.
+//!
+//! Each FILE is a path below its DIR, such as `src/lib.rt` or `specs/Lib.antt`. `--into` is a copy of the
+//! implementation's folder, in which it rewrites the files that change. Each restated function has the authority's
+//! header, stands beside the implementation's function in its module, and calls it, so the compiler's own goals for
+//! that call are the question of whether the authority's contract follows from the implementation's.
+//!
+//! It prints one line for each public function of the authority, one for each public function that only the
+//! implementation has, and one for each reason that it refuses them all.
+//!
+//! `--only KEY..` restates just those functions, as `m::f` or `m::Pile::push`. `--probe` writes, in place of each
+//! restated function, one that asks something else: `requires` and `returns` ask for `⊥`, which shows that the
+//! function's goals would be shown vacuously; `pins` asks whether two calls with the same arguments return the same.
+//! `--headers` writes the implementation with the authority's header in place of each restated function's own.
+
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+mod inventory;
+mod restate;
+
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    match run(&arguments) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("error: {message}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+const USAGE: &str =
+    "usage: follows restate --authority DIR FILE.. --implementation DIR FILE.. --into DIR [--only KEY..] [--probe requires|returns|pins | --headers]";
+
+fn run(arguments: &[String]) -> Result<(), String> {
+    if arguments.first().map(|it| it.as_str()) != Some("restate") {
+        return Err(String::from(USAGE));
+    }
+    let mut authority: Option<(String, Vec<String>)> = None;
+    let mut implementation: Option<(String, Vec<String>)> = None;
+    let mut into: Option<String> = None;
+    let mut only: Vec<String> = Vec::new();
+    let mut mode = restate::Mode::Restate;
+    let mut index = 1;
+    while index < arguments.len() {
+        let flag = arguments[index].as_str();
+        index += 1;
+        if flag == "--probe" {
+            mode = match arguments.get(index).map(|it| it.as_str()) {
+                Some("requires") => restate::Mode::Requires,
+                Some("returns") => restate::Mode::Returns,
+                Some("pins") => restate::Mode::Pins,
+                _ => return Err(String::from(USAGE)),
+            };
+            index += 1;
+            continue;
+        }
+        if flag == "--headers" {
+            mode = restate::Mode::Headers;
+            continue;
+        }
+        if flag == "--only" {
+            while index < arguments.len() && !arguments[index].starts_with("--") {
+                only.push(arguments[index].clone());
+                index += 1;
+            }
+            continue;
+        }
+        if flag == "--into" {
+            if index >= arguments.len() {
+                return Err(String::from(USAGE));
+            }
+            into = Some(arguments[index].clone());
+            index += 1;
+            continue;
+        }
+        if flag != "--authority" && flag != "--implementation" {
+            return Err(format!("unknown argument {flag}\n{USAGE}"));
+        }
+        if index >= arguments.len() {
+            return Err(String::from(USAGE));
+        }
+        let dir = arguments[index].clone();
+        index += 1;
+        let mut files = Vec::new();
+        while index < arguments.len() && !arguments[index].starts_with("--") {
+            files.push(arguments[index].clone());
+            index += 1;
+        }
+        if flag == "--authority" {
+            authority = Some((dir, files));
+        } else {
+            implementation = Some((dir, files));
+        }
+    }
+    let (Some((authority_dir, authority_files)), Some((implementation_dir, implementation_files)), Some(into)) =
+        (authority, implementation, into)
+    else {
+        return Err(String::from(USAGE));
+    };
+
+    let authority = inventory::Crate::read(&authority_dir, &authority_files)?;
+    let implementation = inventory::Crate::read(&implementation_dir, &implementation_files)?;
+    let plan = restate::plan(&authority, &implementation);
+    let written = restate::write(&plan, &authority, &implementation, &into, mode, &only)?;
+    print!("{}", plan.report());
+    for key in written {
+        println!("written\t{key}");
+    }
+    Ok(())
+}

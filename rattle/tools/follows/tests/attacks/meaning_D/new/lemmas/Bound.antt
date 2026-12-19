@@ -1,0 +1,5 @@
+from Prim.Native.Nat use ℕ
+from Rattle.x.types use LIMIT
+
+abbrev pub cap : ℕ
+cap = LIMIT

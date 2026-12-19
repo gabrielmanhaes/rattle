@@ -1,0 +1,18 @@
+#![targets("x86_64-linux")]
+#![total]
+
+pub struct Window;
+
+impl Window {
+    pub const ALL: u8 = helper();
+}
+
+const fn helper() -> u8 {
+    250
+}
+
+pub fn capped(value: u8) -> u8
+    ensures { result ≤ types.impl-Window-ALL }
+{
+    if value > Window::ALL { Window::ALL } else { value }
+}

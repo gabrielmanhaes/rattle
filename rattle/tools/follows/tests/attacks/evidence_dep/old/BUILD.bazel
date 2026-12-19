@@ -1,0 +1,6 @@
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "x",
+    deps = ["//tools/follows/tests/attacks/evidence_dep/d1:d"],
+)

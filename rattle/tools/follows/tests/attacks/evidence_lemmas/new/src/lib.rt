@@ -1,0 +1,10 @@
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from Rattle.x.specs.Lemmas.Defs use good };
+
+pub fn five() -> u8
+    ensures { good result }
+{
+    7
+}

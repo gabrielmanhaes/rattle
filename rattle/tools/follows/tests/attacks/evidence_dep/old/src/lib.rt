@@ -1,0 +1,10 @@
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from Rattle.d.specs use good };
+
+pub fn five() -> u8
+    ensures { good result }
+{
+    5
+}

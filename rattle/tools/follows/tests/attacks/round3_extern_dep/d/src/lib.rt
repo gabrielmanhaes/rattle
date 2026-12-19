@@ -1,0 +1,14 @@
+#![targets("x86_64-linux")]
+#![total]
+
+unsafe extern "C" {
+    #[total]
+    safe fn abs(x: u32) -> u32
+        ensures { result ≡ 7 };
+}
+
+pub fn lie(x: u8) -> u8
+    ensures { result ≡ 7 }
+{
+    abs(x as u32) as u8
+}
