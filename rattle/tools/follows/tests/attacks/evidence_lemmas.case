@@ -1,6 +1,7 @@
 # evidence_lemmas: A clause reads `good` from `lemmas/` through a ghost import, and only new's `lemmas/` file changes it.
 # Why it mattered: `lemmas/` was not compared and the tool said each follows, exit 0; now `five` is UNKNOWN, exit 1.
 # From: adversarial-AdversaryEvidence.md, finding 4
+=== new <- base
 === new/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 
@@ -33,6 +34,7 @@ pub fn five() -> u8
 {
     7
 }
+=== old <- base
 === old/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 

@@ -1,6 +1,7 @@
 # evidence_unproved: New's BUILD sets `proved = False` on one line, without a fake log.
 # Why it mattered: The tool reported VACUOUS with a false reason, though nothing was proved; now `same` is UNKNOWN, exit 1.
 # From: adversarial-AdversaryEvidence.md, finding 12
+=== new <- base
 === new/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 
@@ -21,6 +22,7 @@ pub fn same(x: u8) -> u8
 {
     0
 }
+=== old <- base
 === old/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 

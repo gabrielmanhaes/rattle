@@ -1,6 +1,7 @@
 # evidence_vac: New's proofs give the canaries a weaker prefix-scoped tactic than the restated function, under an old `requires` that can't hold.
 # Why it mattered: Vacuity was hidden and the tool said "new is stronger", exit 0; now `same` is NOT SHOWN, exit 1.
 # From: adversarial-AdversaryEvidence.md, finding 9
+=== new <- base
 === new/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 
@@ -35,6 +36,7 @@ pub fn same(x: u8) -> u8
 {
     x
 }
+=== old <- base
 === old/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 

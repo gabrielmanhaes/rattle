@@ -1,6 +1,7 @@
 # evidence_uncf: A function named `uses` gets a numbered AnTT name (`restated-uses-item-1`) and fails.
 # Why it mattered: Its failure was blamed on the implementation's own proofs and made unrelated `same` UNKNOWN; now `uses` is DOES NOT FOLLOW and `same` UNKNOWN, exit 1.
 # From: adversarial-AdversaryEvidence.md, finding 11
+=== new <- base
 === new/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 
@@ -27,6 +28,7 @@ pub fn uses(x: u8) -> u8
 {
     0
 }
+=== old <- base
 === old/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 

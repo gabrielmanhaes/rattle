@@ -57,6 +57,8 @@ pub struct Function_ {
     pub result: String,
     /// Whether it has a `total_if` or `panics_only_if` clause, which takes the place of a mark.
     pub says_when_it_ends: bool,
+    /// Those clauses, as `total_if { .. }` or `panics_only_if { .. }`.
+    pub ending: Vec<String>,
     /// What a call passes: each parameter's name, with `self` first for a method that has it.
     pub arguments: Vec<String>,
     /// Whether calling it twice with the same arguments is possible and leaves them as they were: each parameter is a
@@ -302,6 +304,7 @@ fn read_function(
     let mut preconditions = Vec::new();
     let mut postconditions = Vec::new();
     let mut says_when_it_ends = false;
+    let mut ending = Vec::new();
     for index in 0..clauses.len() {
         let clause = clauses.element(index);
         let keyword = clause.keyword().as_str();
@@ -312,7 +315,10 @@ fn read_function(
         if keyword == "ensures" {
             postconditions.push(String::from(clause.text().as_str().trim()));
         }
-        says_when_it_ends |= keyword == "total_if" || keyword == "panics_only_if";
+        if keyword == "total_if" || keyword == "panics_only_if" {
+            says_when_it_ends = true;
+            ending.push(format!("{keyword} {{ {} }}", clause.text().as_str().trim()));
+        }
         if clause.has_star() {
             refuse("it has a starred clause");
         } else if clause.name().map(|it| it.as_str()) == Some("io") {
@@ -416,6 +422,7 @@ fn read_function(
         parameters: typed,
         result,
         says_when_it_ends,
+        ending,
         arguments,
         repeatable,
         signature,

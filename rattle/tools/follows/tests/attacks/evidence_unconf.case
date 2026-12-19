@@ -1,6 +1,7 @@
 # evidence_unconf: New's crate is unconfined (`#![dialect(Rust)]`, `main` without a clause) and its `same` prints.
 # Why it mattered: The IO change went unnoticed and the tool said each follows, exit 0; now `same` is REFUSED, exit 1.
 # From: adversarial-AdversaryEvidence.md, finding 5
+=== new <- base
 === new/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 
@@ -27,6 +28,7 @@ pub fn same(x: u8) -> u8
 }
 
 fn main() {}
+=== old <- base
 === old/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 

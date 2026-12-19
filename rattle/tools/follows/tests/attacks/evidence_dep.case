@@ -1,6 +1,7 @@
 # evidence_dep: Old and new depend on two different packages that both build a crate named `d`, whose `good` spec differs.
 # Why it mattered: The clause `good result` meant the new dependency's definition and the tool said each follows, exit 0; now `five` is UNKNOWN, exit 1.
 # From: adversarial-AdversaryEvidence.md, finding 3
+=== d1 <- base
 === d1/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 
@@ -24,6 +25,7 @@ good x = x ≡ 5
 #![total]
 
 pub fn unused() {}
+=== d2 <- base
 === d2/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 
@@ -47,6 +49,7 @@ good x = x ≡ x
 #![total]
 
 pub fn unused() {}
+=== new <- base
 === new/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 
@@ -72,6 +75,7 @@ pub fn five() -> u8
 {
     7
 }
+=== old <- base
 === old/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 

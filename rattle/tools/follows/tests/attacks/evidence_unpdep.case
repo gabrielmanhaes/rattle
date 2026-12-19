@@ -1,6 +1,7 @@
 # evidence_unpdep: New's `same` calls a dependency function in a module that the dependency lists as `unproved`.
 # Why it mattered: The new contract rested on unproved code and the tool said each follows, exit 0; now `same` is UNKNOWN, exit 1.
 # From: adversarial-AdversaryEvidence.md, finding 6
+=== d <- base
 === d/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 
@@ -26,6 +27,7 @@ pub mod m {
         0
     }
 }
+=== new <- base
 === new/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 
@@ -49,6 +51,7 @@ pub fn same(x: u8) -> u8
 {
     d::m::lie(x)
 }
+=== old <- base
 === old/BUILD.bazel
 load("//bazel:rules.bzl", "rattle_library")
 
